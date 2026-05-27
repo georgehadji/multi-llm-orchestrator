@@ -145,8 +145,10 @@ class ModuleRegistry:
 
     def resolve_dependencies(self, module_name, resolved=None, visited=None):
         """Resolve module dependency tree with cycle detection."""
-        resolved = resolved or []
-        visited = visited or set()
+        if resolved is None:
+            resolved = []
+        if visited is None:
+            visited = set()
 
         if module_name in visited:
             raise ValueError(f"Circular dependency detected: {module_name}")

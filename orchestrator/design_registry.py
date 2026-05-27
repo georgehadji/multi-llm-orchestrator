@@ -139,7 +139,8 @@ class DesignRegistry:
         return self._items.get(name)
 
     def resolve_dependencies(self, name, resolved=None):
-        resolved = resolved or []
+        if resolved is None:
+            resolved = []
         item = self._items.get(name)
         if not item:
             return resolved
