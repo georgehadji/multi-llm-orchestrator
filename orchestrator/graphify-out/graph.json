@@ -26649,7 +26649,7 @@
       "source_file": "copy_generator.py",
       "source_location": "L650",
       "id": "copy_generator_generate_about_copy",
-      "community": 828,
+      "community": 748,
       "norm_label": "generate_about_copy()"
     },
     {
@@ -27018,7 +27018,7 @@
       "source_file": "copy_generator.py",
       "source_location": "L654",
       "id": "copy_generator_rationale_654",
-      "community": 828,
+      "community": 748,
       "norm_label": "generate about page copy.      args:         tone: copy tone         keyword"
     },
     {
@@ -27198,7 +27198,7 @@
       "source_file": "cost.py",
       "source_location": "L391",
       "id": "orchestrator_cost_budgethierarchy_remaining",
-      "community": 0,
+      "community": 967,
       "norm_label": ".remaining()"
     },
     {
@@ -27441,7 +27441,7 @@
       "source_file": "cost.py",
       "source_location": "L392",
       "id": "orchestrator_cost_rationale_392",
-      "community": 0,
+      "community": 967,
       "norm_label": "return remaining budget at the specified level.          parameters         -"
     },
     {
@@ -37566,7 +37566,7 @@
       "source_file": "federated_learning.py",
       "source_location": "L78",
       "id": "federated_learning_privacybudget_can_spend",
-      "community": 959,
+      "community": 1,
       "norm_label": ".can_spend()"
     },
     {
@@ -37575,7 +37575,7 @@
       "source_file": "federated_learning.py",
       "source_location": "L82",
       "id": "federated_learning_privacybudget_spend",
-      "community": 959,
+      "community": 1,
       "norm_label": ".spend()"
     },
     {
@@ -37602,7 +37602,7 @@
       "source_file": "federated_learning.py",
       "source_location": "L102",
       "id": "federated_learning_modelinsight",
-      "community": 1,
+      "community": 453,
       "norm_label": "modelinsight"
     },
     {
@@ -37611,7 +37611,7 @@
       "source_file": "federated_learning.py",
       "source_location": "L127",
       "id": "federated_learning_modelinsight_anonymize",
-      "community": 1,
+      "community": 453,
       "norm_label": ".anonymize()"
     },
     {
@@ -37620,7 +37620,7 @@
       "source_file": "federated_learning.py",
       "source_location": "L144",
       "id": "federated_learning_modelinsight_to_dict",
-      "community": 1,
+      "community": 453,
       "norm_label": ".to_dict()"
     },
     {
@@ -37890,7 +37890,7 @@
       "source_file": "federated_learning.py",
       "source_location": "L79",
       "id": "federated_learning_rationale_79",
-      "community": 959,
+      "community": 1,
       "norm_label": "check if we can spend epsilon budget."
     },
     {
@@ -37899,7 +37899,7 @@
       "source_file": "federated_learning.py",
       "source_location": "L83",
       "id": "federated_learning_rationale_83",
-      "community": 959,
+      "community": 1,
       "norm_label": "spend privacy budget."
     },
     {
@@ -37926,7 +37926,7 @@
       "source_file": "federated_learning.py",
       "source_location": "L103",
       "id": "federated_learning_rationale_103",
-      "community": 1,
+      "community": 453,
       "norm_label": "a single model performance insight."
     },
     {
@@ -37935,7 +37935,7 @@
       "source_file": "federated_learning.py",
       "source_location": "L128",
       "id": "federated_learning_rationale_128",
-      "community": 1,
+      "community": 453,
       "norm_label": "create anonymized version for sharing."
     },
     {
@@ -45621,7 +45621,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L180",
       "id": "image_optimizer_webpoptimizer",
-      "community": 555,
+      "community": 855,
       "norm_label": "webpoptimizer"
     },
     {
@@ -45630,7 +45630,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L187",
       "id": "image_optimizer_webpoptimizer_optimize",
-      "community": 876,
+      "community": 855,
       "norm_label": ".optimize()"
     },
     {
@@ -45639,7 +45639,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L208",
       "id": "image_optimizer_webpoptimizer_get_format",
-      "community": 555,
+      "community": 855,
       "norm_label": ".get_format()"
     },
     {
@@ -45648,7 +45648,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L212",
       "id": "image_optimizer_webpoptimizer_is_available",
-      "community": 555,
+      "community": 855,
       "norm_label": ".is_available()"
     },
     {
@@ -45657,7 +45657,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L217",
       "id": "image_optimizer_avifoptimizer",
-      "community": 855,
+      "community": 555,
       "norm_label": "avifoptimizer"
     },
     {
@@ -45666,7 +45666,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L224",
       "id": "image_optimizer_avifoptimizer_optimize",
-      "community": 855,
+      "community": 876,
       "norm_label": ".optimize()"
     },
     {
@@ -45675,7 +45675,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L239",
       "id": "image_optimizer_avifoptimizer_get_format",
-      "community": 855,
+      "community": 555,
       "norm_label": ".get_format()"
     },
     {
@@ -45684,7 +45684,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L243",
       "id": "image_optimizer_avifoptimizer_is_available",
-      "community": 855,
+      "community": 555,
       "norm_label": ".is_available()"
     },
     {
@@ -46134,7 +46134,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L181",
       "id": "image_optimizer_rationale_181",
-      "community": 555,
+      "community": 855,
       "norm_label": "webp optimization strategy.      google's modern image format with superior co"
     },
     {
@@ -46143,7 +46143,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L188",
       "id": "image_optimizer_rationale_188",
-      "community": 876,
+      "community": 855,
       "norm_label": "optimize to webp format."
     },
     {
@@ -46152,7 +46152,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L213",
       "id": "image_optimizer_rationale_213",
-      "community": 555,
+      "community": 855,
       "norm_label": "check if webp is available."
     },
     {
@@ -46161,7 +46161,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L218",
       "id": "image_optimizer_rationale_218",
-      "community": 855,
+      "community": 555,
       "norm_label": "avif optimization strategy.      next-gen format with best compression."
     },
     {
@@ -46170,7 +46170,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L225",
       "id": "image_optimizer_rationale_225",
-      "community": 855,
+      "community": 876,
       "norm_label": "optimize to avif format."
     },
     {
@@ -46179,7 +46179,7 @@
       "source_file": "image_optimizer.py",
       "source_location": "L244",
       "id": "image_optimizer_rationale_244",
-      "community": 855,
+      "community": 555,
       "norm_label": "check if avif is available."
     },
     {
@@ -49509,7 +49509,7 @@
       "source_file": "knowledge_graph.py",
       "source_location": "L73",
       "id": "knowledge_graph_edgetype",
-      "community": 453,
+      "community": 354,
       "norm_label": "edgetype"
     },
     {
@@ -49563,7 +49563,7 @@
       "source_file": "knowledge_graph.py",
       "source_location": "L145",
       "id": "knowledge_graph_similaritymatch",
-      "community": 453,
+      "community": 328,
       "norm_label": "similaritymatch"
     },
     {
@@ -49752,7 +49752,7 @@
       "source_file": "knowledge_graph.py",
       "source_location": "L759",
       "id": "knowledge_graph_performanceknowledgegraph_find_optimal_path",
-      "community": 354,
+      "community": 453,
       "norm_label": ".find_optimal_path()"
     },
     {
@@ -49806,7 +49806,7 @@
       "source_file": "knowledge_graph.py",
       "source_location": "L74",
       "id": "knowledge_graph_rationale_74",
-      "community": 453,
+      "community": 354,
       "norm_label": "types of relationships in the graph."
     },
     {
@@ -49842,7 +49842,7 @@
       "source_file": "knowledge_graph.py",
       "source_location": "L146",
       "id": "knowledge_graph_rationale_146",
-      "community": 453,
+      "community": 328,
       "norm_label": "a similarity match result."
     },
     {
@@ -50004,7 +50004,7 @@
       "source_file": "knowledge_graph.py",
       "source_location": "L765",
       "id": "knowledge_graph_rationale_765",
-      "community": 354,
+      "community": 453,
       "norm_label": "find optimal paths in the graph using bfs with pruning.          useful for un"
     },
     {
@@ -76068,7 +76068,7 @@
       "source_file": "quality_control.py",
       "source_location": "L64",
       "id": "quality_control_testresult",
-      "community": 193,
+      "community": 629,
       "norm_label": "testresult"
     },
     {
@@ -76257,7 +76257,7 @@
       "source_file": "quality_control.py",
       "source_location": "L365",
       "id": "quality_control_testrunner",
-      "community": 193,
+      "community": 629,
       "norm_label": "testrunner"
     },
     {
@@ -76266,7 +76266,7 @@
       "source_file": "quality_control.py",
       "source_location": "L368",
       "id": "quality_control_testrunner_run_tests",
-      "community": 193,
+      "community": 629,
       "norm_label": ".run_tests()"
     },
     {
@@ -76275,7 +76275,7 @@
       "source_file": "quality_control.py",
       "source_location": "L385",
       "id": "quality_control_testrunner_run_pytest",
-      "community": 193,
+      "community": 629,
       "norm_label": "._run_pytest()"
     },
     {
@@ -76284,7 +76284,7 @@
       "source_file": "quality_control.py",
       "source_location": "L455",
       "id": "quality_control_testrunner_run_performance_tests",
-      "community": 193,
+      "community": 629,
       "norm_label": "._run_performance_tests()"
     },
     {
@@ -76293,7 +76293,7 @@
       "source_file": "quality_control.py",
       "source_location": "L509",
       "id": "quality_control_testrunner_run_security_checks",
-      "community": 193,
+      "community": 629,
       "norm_label": "._run_security_checks()"
     },
     {
@@ -76311,7 +76311,7 @@
       "source_file": "quality_control.py",
       "source_location": "L561",
       "id": "quality_control_qualitycontroller_init",
-      "community": 193,
+      "community": 629,
       "norm_label": ".__init__()"
     },
     {
@@ -76320,7 +76320,7 @@
       "source_file": "quality_control.py",
       "source_location": "L571",
       "id": "quality_control_qualitycontroller_load_baseline",
-      "community": 193,
+      "community": 629,
       "norm_label": "._load_baseline()"
     },
     {
@@ -76572,7 +76572,7 @@
       "source_file": "quality_control.py",
       "source_location": "L366",
       "id": "quality_control_rationale_366",
-      "community": 193,
+      "community": 629,
       "norm_label": "test execution engine."
     },
     {
@@ -76581,7 +76581,7 @@
       "source_file": "quality_control.py",
       "source_location": "L373",
       "id": "quality_control_rationale_373",
-      "community": 193,
+      "community": 629,
       "norm_label": "run tests at specified level."
     },
     {
@@ -76590,7 +76590,7 @@
       "source_file": "quality_control.py",
       "source_location": "L386",
       "id": "quality_control_rationale_386",
-      "community": 193,
+      "community": 629,
       "norm_label": "run pytest and collect results."
     },
     {
@@ -76599,7 +76599,7 @@
       "source_file": "quality_control.py",
       "source_location": "L456",
       "id": "quality_control_rationale_456",
-      "community": 193,
+      "community": 629,
       "norm_label": "run performance benchmarks."
     },
     {
@@ -76608,7 +76608,7 @@
       "source_file": "quality_control.py",
       "source_location": "L510",
       "id": "quality_control_rationale_510",
-      "community": 193,
+      "community": 629,
       "norm_label": "run security vulnerability checks."
     },
     {
@@ -76626,7 +76626,7 @@
       "source_file": "quality_control.py",
       "source_location": "L572",
       "id": "quality_control_rationale_572",
-      "community": 193,
+      "community": 629,
       "norm_label": "load quality baseline."
     },
     {
@@ -76905,7 +76905,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L1",
       "id": "quick_actions_py",
-      "community": 563,
+      "community": 18,
       "norm_label": "quick_actions.py"
     },
     {
@@ -76914,7 +76914,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L19",
       "id": "quick_actions_quickactionkind",
-      "community": 563,
+      "community": 18,
       "norm_label": "quickactionkind"
     },
     {
@@ -76923,7 +76923,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L33",
       "id": "quick_actions_quickaction",
-      "community": 563,
+      "community": 18,
       "norm_label": "quickaction"
     },
     {
@@ -76932,7 +76932,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L42",
       "id": "quick_actions_quickaction_to_dict",
-      "community": 563,
+      "community": 18,
       "norm_label": ".to_dict()"
     },
     {
@@ -76941,7 +76941,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L51",
       "id": "quick_actions_quickactionresolver",
-      "community": 563,
+      "community": 18,
       "norm_label": "quickactionresolver"
     },
     {
@@ -76950,7 +76950,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L61",
       "id": "quick_actions_quickactionresolver_init",
-      "community": 563,
+      "community": 18,
       "norm_label": ".__init__()"
     },
     {
@@ -76959,7 +76959,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L114",
       "id": "quick_actions_quickactionresolver_suggest",
-      "community": 563,
+      "community": 18,
       "norm_label": ".suggest()"
     },
     {
@@ -76968,7 +76968,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L168",
       "id": "quick_actions_present",
-      "community": 563,
+      "community": 18,
       "norm_label": "present()"
     },
     {
@@ -76977,7 +76977,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L176",
       "id": "quick_actions_quickactionresolver_resolve",
-      "community": 563,
+      "community": 18,
       "norm_label": ".resolve()"
     },
     {
@@ -76986,7 +76986,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L1",
       "id": "quick_actions_rationale_1",
-      "community": 563,
+      "community": 18,
       "norm_label": "quickactionresolver \u2014 contextual actions after plan mode. ====================="
     },
     {
@@ -76995,7 +76995,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L20",
       "id": "quick_actions_rationale_20",
-      "community": 563,
+      "community": 18,
       "norm_label": "kinds of quick actions available after plan creation."
     },
     {
@@ -77004,7 +77004,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L34",
       "id": "quick_actions_rationale_34",
-      "community": 563,
+      "community": 18,
       "norm_label": "a single suggested quick action."
     },
     {
@@ -77013,7 +77013,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L52",
       "id": "quick_actions_rationale_52",
-      "community": 563,
+      "community": 18,
       "norm_label": "resolves which quick actions to suggest based on plan state.      usage:"
     },
     {
@@ -77022,7 +77022,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L122",
       "id": "quick_actions_rationale_122",
-      "community": 563,
+      "community": 18,
       "norm_label": "suggest contextual quick actions based on plan state.          args:"
     },
     {
@@ -77040,7 +77040,7 @@
       "source_file": "quick_actions.py",
       "source_location": "L177",
       "id": "quick_actions_rationale_177",
-      "community": 563,
+      "community": 18,
       "norm_label": "resolve a hotkey to a quickaction."
     },
     {
@@ -77544,7 +77544,7 @@
       "source_file": "red_team.py",
       "source_location": "L1",
       "id": "red_team_py",
-      "community": 140,
+      "community": 31,
       "norm_label": "red_team.py"
     },
     {
@@ -77571,7 +77571,7 @@
       "source_file": "red_team.py",
       "source_location": "L74",
       "id": "red_team_attackscenario",
-      "community": 140,
+      "community": 31,
       "norm_label": "attackscenario"
     },
     {
@@ -77580,7 +77580,7 @@
       "source_file": "red_team.py",
       "source_location": "L89",
       "id": "red_team_vulnerabilityfinding",
-      "community": 140,
+      "community": 31,
       "norm_label": "vulnerabilityfinding"
     },
     {
@@ -77589,7 +77589,7 @@
       "source_file": "red_team.py",
       "source_location": "L106",
       "id": "red_team_scenarioresult",
-      "community": 140,
+      "community": 31,
       "norm_label": "scenarioresult"
     },
     {
@@ -77598,7 +77598,7 @@
       "source_file": "red_team.py",
       "source_location": "L120",
       "id": "red_team_redteamreport",
-      "community": 140,
+      "community": 31,
       "norm_label": "redteamreport"
     },
     {
@@ -77607,7 +77607,7 @@
       "source_file": "red_team.py",
       "source_location": "L134",
       "id": "red_team_summary",
-      "community": 140,
+      "community": 31,
       "norm_label": "summary()"
     },
     {
@@ -77625,7 +77625,7 @@
       "source_file": "red_team.py",
       "source_location": "L153",
       "id": "red_team_redteamframework_init",
-      "community": 140,
+      "community": 31,
       "norm_label": ".__init__()"
     },
     {
@@ -77634,7 +77634,7 @@
       "source_file": "red_team.py",
       "source_location": "L159",
       "id": "red_team_redteamframework_setup_default_scenarios",
-      "community": 140,
+      "community": 31,
       "norm_label": "._setup_default_scenarios()"
     },
     {
@@ -77643,7 +77643,7 @@
       "source_file": "red_team.py",
       "source_location": "L292",
       "id": "red_team_redteamframework_register_scenario",
-      "community": 140,
+      "community": 31,
       "norm_label": ".register_scenario()"
     },
     {
@@ -77679,7 +77679,7 @@
       "source_file": "red_team.py",
       "source_location": "L309",
       "id": "red_team_redteamframework_run_scenario",
-      "community": 140,
+      "community": 31,
       "norm_label": ".run_scenario()"
     },
     {
@@ -77688,7 +77688,7 @@
       "source_file": "red_team.py",
       "source_location": "L364",
       "id": "red_team_redteamframework_run_all_scenarios",
-      "community": 140,
+      "community": 31,
       "norm_label": ".run_all_scenarios()"
     },
     {
@@ -77697,7 +77697,7 @@
       "source_file": "red_team.py",
       "source_location": "L378",
       "id": "red_team_redteamframework_add_finding",
-      "community": 140,
+      "community": 31,
       "norm_label": ".add_finding()"
     },
     {
@@ -77706,7 +77706,7 @@
       "source_file": "red_team.py",
       "source_location": "L383",
       "id": "red_team_redteamframework_create_finding",
-      "community": 140,
+      "community": 31,
       "norm_label": ".create_finding()"
     },
     {
@@ -77715,7 +77715,7 @@
       "source_file": "red_team.py",
       "source_location": "L409",
       "id": "red_team_redteamframework_generate_report",
-      "community": 140,
+      "community": 31,
       "norm_label": ".generate_report()"
     },
     {
@@ -77724,7 +77724,7 @@
       "source_file": "red_team.py",
       "source_location": "L438",
       "id": "red_team_redteamframework_export_report_json",
-      "community": 140,
+      "community": 31,
       "norm_label": ".export_report_json()"
     },
     {
@@ -77760,7 +77760,7 @@
       "source_file": "red_team.py",
       "source_location": "L1",
       "id": "red_team_rationale_1",
-      "community": 140,
+      "community": 31,
       "norm_label": "red-teaming framework \u2014 stress testing methodology for the orchestrator ======="
     },
     {
@@ -77787,7 +77787,7 @@
       "source_file": "red_team.py",
       "source_location": "L75",
       "id": "red_team_rationale_75",
-      "community": 140,
+      "community": 31,
       "norm_label": "definition of an attack scenario to test."
     },
     {
@@ -77796,7 +77796,7 @@
       "source_file": "red_team.py",
       "source_location": "L90",
       "id": "red_team_rationale_90",
-      "community": 140,
+      "community": 31,
       "norm_label": "a vulnerability discovered during testing."
     },
     {
@@ -77805,7 +77805,7 @@
       "source_file": "red_team.py",
       "source_location": "L107",
       "id": "red_team_rationale_107",
-      "community": 140,
+      "community": 31,
       "norm_label": "result of running an attack scenario."
     },
     {
@@ -77814,7 +77814,7 @@
       "source_file": "red_team.py",
       "source_location": "L121",
       "id": "red_team_rationale_121",
-      "community": 140,
+      "community": 31,
       "norm_label": "comprehensive red-team assessment report."
     },
     {
@@ -77832,7 +77832,7 @@
       "source_file": "red_team.py",
       "source_location": "L160",
       "id": "red_team_rationale_160",
-      "community": 140,
+      "community": 31,
       "norm_label": "set up default attack scenarios based on the paper's findings."
     },
     {
@@ -77841,7 +77841,7 @@
       "source_file": "red_team.py",
       "source_location": "L293",
       "id": "red_team_rationale_293",
-      "community": 140,
+      "community": 31,
       "norm_label": "register a new attack scenario."
     },
     {
@@ -77877,7 +77877,7 @@
       "source_file": "red_team.py",
       "source_location": "L315",
       "id": "red_team_rationale_315",
-      "community": 140,
+      "community": 31,
       "norm_label": "run a single attack scenario.          args:             scenario_id: id of t"
     },
     {
@@ -77886,7 +77886,7 @@
       "source_file": "red_team.py",
       "source_location": "L369",
       "id": "red_team_rationale_369",
-      "community": 140,
+      "community": 31,
       "norm_label": "run all registered attack scenarios."
     },
     {
@@ -77895,7 +77895,7 @@
       "source_file": "red_team.py",
       "source_location": "L379",
       "id": "red_team_rationale_379",
-      "community": 140,
+      "community": 31,
       "norm_label": "add a vulnerability finding."
     },
     {
@@ -77904,7 +77904,7 @@
       "source_file": "red_team.py",
       "source_location": "L392",
       "id": "red_team_rationale_392",
-      "community": 140,
+      "community": 31,
       "norm_label": "create and add a vulnerability finding."
     },
     {
@@ -77913,7 +77913,7 @@
       "source_file": "red_team.py",
       "source_location": "L413",
       "id": "red_team_rationale_413",
-      "community": 140,
+      "community": 31,
       "norm_label": "generate a comprehensive red-team report."
     },
     {
@@ -77922,7 +77922,7 @@
       "source_file": "red_team.py",
       "source_location": "L439",
       "id": "red_team_rationale_439",
-      "community": 140,
+      "community": 31,
       "norm_label": "export report to json file."
     },
     {
@@ -78489,7 +78489,7 @@
       "source_file": "reranker.py",
       "source_location": "L1",
       "id": "reranker_py",
-      "community": 31,
+      "community": 140,
       "norm_label": "reranker.py"
     },
     {
@@ -78498,7 +78498,7 @@
       "source_file": "reranker.py",
       "source_location": "L41",
       "id": "reranker_rerankresult",
-      "community": 31,
+      "community": 140,
       "norm_label": "rerankresult"
     },
     {
@@ -78525,7 +78525,7 @@
       "source_file": "reranker.py",
       "source_location": "L99",
       "id": "reranker_llmreranker_rerank",
-      "community": 31,
+      "community": 140,
       "norm_label": ".rerank()"
     },
     {
@@ -78534,7 +78534,7 @@
       "source_file": "reranker.py",
       "source_location": "L144",
       "id": "reranker_llmreranker_score_result",
-      "community": 31,
+      "community": 140,
       "norm_label": "._score_result()"
     },
     {
@@ -78543,7 +78543,7 @@
       "source_file": "reranker.py",
       "source_location": "L193",
       "id": "reranker_llmreranker_call_llm",
-      "community": 31,
+      "community": 140,
       "norm_label": "._call_llm()"
     },
     {
@@ -78552,7 +78552,7 @@
       "source_file": "reranker.py",
       "source_location": "L241",
       "id": "reranker_llmreranker_mock_score",
-      "community": 31,
+      "community": 140,
       "norm_label": "._mock_score()"
     },
     {
@@ -78561,7 +78561,7 @@
       "source_file": "reranker.py",
       "source_location": "L271",
       "id": "reranker_llmreranker_rerank_batch",
-      "community": 31,
+      "community": 140,
       "norm_label": ".rerank_batch()"
     },
     {
@@ -78570,7 +78570,7 @@
       "source_file": "reranker.py",
       "source_location": "L300",
       "id": "reranker_get_reranker",
-      "community": 31,
+      "community": 140,
       "norm_label": "get_reranker()"
     },
     {
@@ -78579,7 +78579,7 @@
       "source_file": "reranker.py",
       "source_location": "L308",
       "id": "reranker_rerank_results",
-      "community": 31,
+      "community": 140,
       "norm_label": "rerank_results()"
     },
     {
@@ -78588,7 +78588,7 @@
       "source_file": "reranker.py",
       "source_location": "L1",
       "id": "reranker_rationale_1",
-      "community": 31,
+      "community": 140,
       "norm_label": "llm re-ranking \u2014 quality-based result re-ranking =============================="
     },
     {
@@ -78597,7 +78597,7 @@
       "source_file": "reranker.py",
       "source_location": "L42",
       "id": "reranker_rationale_42",
-      "community": 31,
+      "community": 140,
       "norm_label": "re-ranking result for a single document."
     },
     {
@@ -78624,7 +78624,7 @@
       "source_file": "reranker.py",
       "source_location": "L106",
       "id": "reranker_rationale_106",
-      "community": 31,
+      "community": 140,
       "norm_label": "re-rank search results by relevance.          args:             query: search"
     },
     {
@@ -78633,7 +78633,7 @@
       "source_file": "reranker.py",
       "source_location": "L150",
       "id": "reranker_rationale_150",
-      "community": 31,
+      "community": 140,
       "norm_label": "score a single result for relevance."
     },
     {
@@ -78642,7 +78642,7 @@
       "source_file": "reranker.py",
       "source_location": "L194",
       "id": "reranker_rationale_194",
-      "community": 31,
+      "community": 140,
       "norm_label": "call llm for re-ranking score."
     },
     {
@@ -78651,7 +78651,7 @@
       "source_file": "reranker.py",
       "source_location": "L242",
       "id": "reranker_rationale_242",
-      "community": 31,
+      "community": 140,
       "norm_label": "mock scoring when llm not available."
     },
     {
@@ -78660,7 +78660,7 @@
       "source_file": "reranker.py",
       "source_location": "L277",
       "id": "reranker_rationale_277",
-      "community": 31,
+      "community": 140,
       "norm_label": "re-rank multiple query results in batch.          args:             queries:"
     },
     {
@@ -78669,7 +78669,7 @@
       "source_file": "reranker.py",
       "source_location": "L301",
       "id": "reranker_rationale_301",
-      "community": 31,
+      "community": 140,
       "norm_label": "get or create re-ranker instance."
     },
     {
@@ -78678,7 +78678,7 @@
       "source_file": "reranker.py",
       "source_location": "L314",
       "id": "reranker_rationale_314",
-      "community": 31,
+      "community": 140,
       "norm_label": "convenience function for re-ranking."
     },
     {
@@ -89262,7 +89262,7 @@
       "source_file": "task_factory.py",
       "source_location": "L1",
       "id": "task_factory_py",
-      "community": 0,
+      "community": 1337,
       "norm_label": "task_factory.py"
     },
     {
@@ -89271,7 +89271,7 @@
       "source_file": "task_factory.py",
       "source_location": "L1",
       "id": "task_factory_rationale_1",
-      "community": 0,
+      "community": 1337,
       "norm_label": "task factory \u2014 backward-compatibility shim ===================================="
     },
     {
@@ -92520,7 +92520,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L1",
       "id": "tool_guardrails_py",
-      "community": 18,
+      "community": 650,
       "norm_label": "tool_guardrails.py"
     },
     {
@@ -92529,7 +92529,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L40",
       "id": "tool_guardrails_guardraildecision",
-      "community": 18,
+      "community": 650,
       "norm_label": "guardraildecision"
     },
     {
@@ -92538,7 +92538,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L47",
       "id": "tool_guardrails_guardrailresult",
-      "community": 18,
+      "community": 650,
       "norm_label": "guardrailresult"
     },
     {
@@ -92547,7 +92547,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L61",
       "id": "tool_guardrails_is_allowed",
-      "community": 18,
+      "community": 650,
       "norm_label": "is_allowed()"
     },
     {
@@ -92556,7 +92556,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L65",
       "id": "tool_guardrails_is_blocked",
-      "community": 18,
+      "community": 650,
       "norm_label": "is_blocked()"
     },
     {
@@ -92565,7 +92565,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L102",
       "id": "tool_guardrails_check_destructive",
-      "community": 18,
+      "community": 650,
       "norm_label": "_check_destructive()"
     },
     {
@@ -92592,7 +92592,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L146",
       "id": "tool_guardrails_toolcallguardrailcontroller_check",
-      "community": 18,
+      "community": 650,
       "norm_label": ".check()"
     },
     {
@@ -92601,7 +92601,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L1",
       "id": "tool_guardrails_rationale_1",
-      "community": 18,
+      "community": 650,
       "norm_label": "tool call guardrails \u2014 runtime safety checks =================================="
     },
     {
@@ -92610,7 +92610,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L48",
       "id": "tool_guardrails_rationale_48",
-      "community": 18,
+      "community": 650,
       "norm_label": "result of a guardrail check.      attributes:         decision: allow \u2192 proce"
     },
     {
@@ -92619,7 +92619,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L103",
       "id": "tool_guardrails_rationale_103",
-      "community": 18,
+      "community": 650,
       "norm_label": "check output for destructive patterns.      returns a description string if a"
     },
     {
@@ -92646,7 +92646,7 @@
       "source_file": "tool_guardrails.py",
       "source_location": "L151",
       "id": "tool_guardrails_rationale_151",
-      "community": 18,
+      "community": 650,
       "norm_label": "check generated output against guardrails.          three checks in order:"
     },
     {
@@ -96066,7 +96066,7 @@
       "source_file": "agents/base.py",
       "source_location": "L1",
       "id": "agents_base_py",
-      "community": 266,
+      "community": 22,
       "norm_label": "base.py"
     },
     {
@@ -96192,7 +96192,7 @@
       "source_file": "agents/base.py",
       "source_location": "L1",
       "id": "agents_base_rationale_1",
-      "community": 266,
+      "community": 22,
       "norm_label": "agentbase \u2014 abstract base class for all specialized agents ===================="
     },
     {
@@ -96264,7 +96264,7 @@
       "source_file": "agents/coordinator.py",
       "source_location": "L1",
       "id": "agents_coordinator_py",
-      "community": 266,
+      "community": 22,
       "norm_label": "coordinator.py"
     },
     {
@@ -96390,7 +96390,7 @@
       "source_file": "agents/coordinator.py",
       "source_location": "L1",
       "id": "agents_coordinator_rationale_1",
-      "community": 266,
+      "community": 22,
       "norm_label": "agentorchestrator \u2014 coordinates specialized agents toward a goal =============="
     },
     {
@@ -98487,7 +98487,7 @@
       "source_file": "agents/user.py",
       "source_location": "L1",
       "id": "agents_user_py",
-      "community": 376,
+      "community": 22,
       "norm_label": "user.py"
     },
     {
@@ -98622,7 +98622,7 @@
       "source_file": "agents/user.py",
       "source_location": "L1",
       "id": "agents_user_rationale_1",
-      "community": 376,
+      "community": 22,
       "norm_label": "useragent \u2014 talks to the user in natural language =============================="
     },
     {
@@ -102690,7 +102690,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L60",
       "id": "analysis_projections_py_eventbus",
-      "community": 627,
+      "community": 725,
       "norm_label": "eventbus"
     },
     {
@@ -102699,7 +102699,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L65",
       "id": "analysis_projections_projection_subscribe_to",
-      "community": 627,
+      "community": 725,
       "norm_label": ".subscribe_to()"
     },
     {
@@ -102753,7 +102753,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L97",
       "id": "analysis_projections_persistentprojection_init",
-      "community": 627,
+      "community": 725,
       "norm_label": ".__init__()"
     },
     {
@@ -102762,7 +102762,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L97",
       "id": "analysis_projections_py_path",
-      "community": 627,
+      "community": 725,
       "norm_label": "path"
     },
     {
@@ -102798,7 +102798,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L143",
       "id": "analysis_projections_modelperformancestats_update_success",
-      "community": 650,
+      "community": 542,
       "norm_label": ".update_success()"
     },
     {
@@ -102816,7 +102816,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L162",
       "id": "analysis_projections_modelperformancestats_update_failure",
-      "community": 650,
+      "community": 509,
       "norm_label": ".update_failure()"
     },
     {
@@ -102879,7 +102879,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L216",
       "id": "analysis_projections_modelperformanceprojection_init",
-      "community": 582,
+      "community": 725,
       "norm_label": ".__init__()"
     },
     {
@@ -102888,7 +102888,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L232",
       "id": "analysis_projections_modelperformanceprojection_subscribe_to_events",
-      "community": 582,
+      "community": 725,
       "norm_label": "._subscribe_to_events()"
     },
     {
@@ -102897,7 +102897,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L239",
       "id": "analysis_projections_modelperformanceprojection_get_or_create_stats",
-      "community": 650,
+      "community": 582,
       "norm_label": "._get_or_create_stats()"
     },
     {
@@ -102906,7 +102906,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L255",
       "id": "analysis_projections_modelperformanceprojection_on_task_completed",
-      "community": 650,
+      "community": 582,
       "norm_label": ".on_task_completed()"
     },
     {
@@ -102915,7 +102915,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L255",
       "id": "taskcompletedevent",
-      "community": 650,
+      "community": 582,
       "norm_label": "taskcompletedevent"
     },
     {
@@ -102924,7 +102924,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L271",
       "id": "analysis_projections_modelperformanceprojection_on_task_failed",
-      "community": 650,
+      "community": 582,
       "norm_label": ".on_task_failed()"
     },
     {
@@ -102933,7 +102933,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L271",
       "id": "taskfailedevent",
-      "community": 650,
+      "community": 582,
       "norm_label": "taskfailedevent"
     },
     {
@@ -103041,7 +103041,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L465",
       "id": "analysis_projections_modelperformanceprojection_load",
-      "community": 582,
+      "community": 509,
       "norm_label": ".load()"
     },
     {
@@ -103059,7 +103059,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L504",
       "id": "analysis_projections_modelperformanceprojection_rebuild",
-      "community": 582,
+      "community": 781,
       "norm_label": ".rebuild()"
     },
     {
@@ -103086,7 +103086,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L546",
       "id": "analysis_projections_budgetprojection_init",
-      "community": 627,
+      "community": 725,
       "norm_label": ".__init__()"
     },
     {
@@ -103113,7 +103113,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L566",
       "id": "analysis_projections_budgetprojection_get_budget_status",
-      "community": 509,
+      "community": 417,
       "norm_label": ".get_budget_status()"
     },
     {
@@ -103203,7 +103203,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L66",
       "id": "analysis_projections_rationale_66",
-      "community": 627,
+      "community": 725,
       "norm_label": "subscribe to an event type."
     },
     {
@@ -103275,7 +103275,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L144",
       "id": "analysis_projections_rationale_144",
-      "community": 650,
+      "community": 542,
       "norm_label": "update stats with a successful task."
     },
     {
@@ -103284,7 +103284,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L163",
       "id": "analysis_projections_rationale_163",
-      "community": 650,
+      "community": 509,
       "norm_label": "update stats with a failed task."
     },
     {
@@ -103329,7 +103329,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L233",
       "id": "analysis_projections_rationale_233",
-      "community": 582,
+      "community": 725,
       "norm_label": "subscribe to relevant events."
     },
     {
@@ -103338,7 +103338,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L244",
       "id": "analysis_projections_rationale_244",
-      "community": 650,
+      "community": 582,
       "norm_label": "get or create stats for a model/task_type pair."
     },
     {
@@ -103347,7 +103347,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L256",
       "id": "analysis_projections_rationale_256",
-      "community": 650,
+      "community": 582,
       "norm_label": "handle task completion."
     },
     {
@@ -103419,7 +103419,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L466",
       "id": "analysis_projections_rationale_466",
-      "community": 582,
+      "community": 509,
       "norm_label": "load projection state from sqlite."
     },
     {
@@ -103437,7 +103437,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L505",
       "id": "analysis_projections_rationale_505",
-      "community": 582,
+      "community": 781,
       "norm_label": "rebuild projection from event history."
     },
     {
@@ -103473,7 +103473,7 @@
       "source_file": "analysis/projections.py",
       "source_location": "L567",
       "id": "analysis_projections_rationale_567",
-      "community": 509,
+      "community": 417,
       "norm_label": "get current budget status for a project."
     },
     {
@@ -105646,13 +105646,13 @@
       "norm_label": ".should_halt()"
     },
     {
-      "label": "Budget Enforcer \u2014 Budget Monitoring & Enforcement ==============================",
+      "label": "Budget Enforcer \u2014 Budget Monitoring & Enforcement =============================",
       "file_type": "rationale",
       "source_file": "application/budget_enforcer.py",
       "source_location": "L1",
       "id": "application_budget_enforcer_rationale_1",
       "community": 0,
-      "norm_label": "budget enforcer \u2014 budget monitoring & enforcement =============================="
+      "norm_label": "budget enforcer \u2014 budget monitoring & enforcement ============================="
     },
     {
       "label": "Enforces budget constraints during project execution.      Responsibilities:",
@@ -105664,49 +105664,49 @@
       "norm_label": "enforces budget constraints during project execution.      responsibilities:"
     },
     {
-      "label": "Initialize budget enforcer.          Args:             budget: Budget object to",
+      "label": "Initialize budget enforcer.          Args:             budget: Budget object",
       "file_type": "rationale",
       "source_file": "application/budget_enforcer.py",
       "source_location": "L67",
       "id": "application_budget_enforcer_rationale_67",
       "community": 916,
-      "norm_label": "initialize budget enforcer.          args:             budget: budget object to"
+      "norm_label": "initialize budget enforcer.          args:             budget: budget object"
     },
     {
-      "label": "Check if budget allows continued execution.          FIX #5: Budget checked with",
+      "label": "Check if budget allows continued execution.          FIX #5: Budget checked wi",
       "file_type": "rationale",
       "source_file": "application/budget_enforcer.py",
       "source_location": "L95",
       "id": "application_budget_enforcer_rationale_95",
       "community": 322,
-      "norm_label": "check if budget allows continued execution.          fix #5: budget checked with"
+      "norm_label": "check if budget allows continued execution.          fix #5: budget checked wi"
     },
     {
-      "label": "Check budget during task execution (mid-task).          Args:             iterat",
+      "label": "Check budget during task execution (mid-task).          Args:             ite",
       "file_type": "rationale",
       "source_file": "application/budget_enforcer.py",
       "source_location": "L138",
       "id": "application_budget_enforcer_rationale_138",
       "community": 322,
-      "norm_label": "check budget during task execution (mid-task).          args:             iterat"
+      "norm_label": "check budget during task execution (mid-task).          args:             ite"
     },
     {
-      "label": "Enforce budget phase partition limits.          FEAT: Budget phase partition enf",
+      "label": "Enforce budget phase partition limits.          FEAT: Budget phase partition e",
       "file_type": "rationale",
       "source_file": "application/budget_enforcer.py",
       "source_location": "L167",
       "id": "application_budget_enforcer_rationale_167",
       "community": 322,
-      "norm_label": "enforce budget phase partition limits.          feat: budget phase partition enf"
+      "norm_label": "enforce budget phase partition limits.          feat: budget phase partition e"
     },
     {
-      "label": "Record task execution cost.          Args:             task_id: Task identifier",
+      "label": "Record task execution cost.          Args:             task_id: Task identifi",
       "file_type": "rationale",
       "source_file": "application/budget_enforcer.py",
       "source_location": "L216",
       "id": "application_budget_enforcer_rationale_216",
       "community": 322,
-      "norm_label": "record task execution cost.          args:             task_id: task identifier"
+      "norm_label": "record task execution cost.          args:             task_id: task identifi"
     },
     {
       "label": "Check and log budget threshold warnings.",
@@ -105718,22 +105718,22 @@
       "norm_label": "check and log budget threshold warnings."
     },
     {
-      "label": "Get current budget status.          Returns:             Dictionary with budget",
+      "label": "Get current budget status.          Returns:             Dictionary with budg",
       "file_type": "rationale",
       "source_file": "application/budget_enforcer.py",
       "source_location": "L264",
       "id": "application_budget_enforcer_rationale_264",
       "community": 322,
-      "norm_label": "get current budget status.          returns:             dictionary with budget"
+      "norm_label": "get current budget status.          returns:             dictionary with budg"
     },
     {
-      "label": "Predict cost for remaining tasks.          Args:             tasks: Remaining ta",
+      "label": "Predict cost for remaining tasks.          Args:             tasks: Remaining",
       "file_type": "rationale",
       "source_file": "application/budget_enforcer.py",
       "source_location": "L289",
       "id": "application_budget_enforcer_rationale_289",
       "community": 322,
-      "norm_label": "predict cost for remaining tasks.          args:             tasks: remaining ta"
+      "norm_label": "predict cost for remaining tasks.          args:             tasks: remaining"
     },
     {
       "label": "Reset session tracking (for resumed projects).",
@@ -105862,13 +105862,13 @@
       "norm_label": "_launch_build()"
     },
     {
-      "label": "CLI chat mode \u2014 interactive spec-gathering session in the terminal.  Invoked via",
+      "label": "CLI chat mode \u2014 interactive spec-gathering session in the terminal.  Invoked v",
       "file_type": "rationale",
       "source_file": "application/chat_cli.py",
       "source_location": "L1",
       "id": "application_chat_cli_rationale_1",
       "community": 183,
-      "norm_label": "cli chat mode \u2014 interactive spec-gathering session in the terminal.  invoked via"
+      "norm_label": "cli chat mode \u2014 interactive spec-gathering session in the terminal.  invoked v"
     },
     {
       "label": "Full interactive chat loop \u2014 blocks until spec is ready, then builds.",
@@ -106249,13 +106249,13 @@
       "norm_label": "._compute_confidence()"
     },
     {
-      "label": "ConversationAgent \u2014 Interactive spec-gathering dialogue.  Drives a back-and-fort",
+      "label": "ConversationAgent \u2014 Interactive spec-gathering dialogue.  Drives a back-and-fo",
       "file_type": "rationale",
       "source_file": "application/conversation_agent.py",
       "source_location": "L1",
       "id": "application_conversation_agent_rationale_1",
       "community": 658,
-      "norm_label": "conversationagent \u2014 interactive spec-gathering dialogue.  drives a back-and-fort"
+      "norm_label": "conversationagent \u2014 interactive spec-gathering dialogue.  drives a back-and-fo"
     },
     {
       "label": "Structured output produced by the conversation; fed directly into the orchestrat",
@@ -106915,13 +106915,13 @@
       "norm_label": "exception"
     },
     {
-      "label": "DecomposerService \u2014 stable project decomposition interface. ====================",
+      "label": "DecomposerService \u2014 stable project decomposition interface. ===================",
       "file_type": "rationale",
       "source_file": "application/decomposer.py",
       "source_location": "L1",
       "id": "application_decomposer_rationale_1",
       "community": 0,
-      "norm_label": "decomposerservice \u2014 stable project decomposition interface. ===================="
+      "norm_label": "decomposerservice \u2014 stable project decomposition interface. ==================="
     },
     {
       "label": "Outcome of a decomposition call.",
@@ -106942,13 +106942,13 @@
       "norm_label": "monotonic counters for decomposition calls."
     },
     {
-      "label": "Application-layer service for project decomposition.      Usage:         self._d",
+      "label": "Application-layer service for project decomposition.      Usage:         self",
       "file_type": "rationale",
       "source_file": "application/decomposer.py",
       "source_location": "L87",
       "id": "application_decomposer_rationale_87",
       "community": 279,
-      "norm_label": "application-layer service for project decomposition.      usage:         self._d"
+      "norm_label": "application-layer service for project decomposition.      usage:         self"
     },
     {
       "label": "Decompose project into an ordered task dict. Never raises.",
@@ -107680,13 +107680,13 @@
       "norm_label": "._failed_result()"
     },
     {
-      "label": "ExecutorService \u2014 stable task execution interface. =============================",
+      "label": "ExecutorService \u2014 stable task execution interface. ============================",
       "file_type": "rationale",
       "source_file": "application/executor.py",
       "source_location": "L1",
       "id": "application_executor_rationale_1",
       "community": 0,
-      "norm_label": "executorservice \u2014 stable task execution interface. ============================="
+      "norm_label": "executorservice \u2014 stable task execution interface. ============================"
     },
     {
       "label": "Wrapper around TaskResult that adds execution-level metadata.",
@@ -107707,13 +107707,13 @@
       "norm_label": "monotonic counters \u2014 never decremented."
     },
     {
-      "label": "Application-layer service for single-task execution.      Usage:         self._e",
+      "label": "Application-layer service for single-task execution.      Usage:         self",
       "file_type": "rationale",
       "source_file": "application/executor.py",
       "source_location": "L93",
       "id": "application_executor_rationale_93",
       "community": 268,
-      "norm_label": "application-layer service for single-task execution.      usage:         self._e"
+      "norm_label": "application-layer service for single-task execution.      usage:         self"
     },
     {
       "label": "Execute task and return structured ExecutorResult.",
@@ -107923,121 +107923,121 @@
       "norm_label": "int"
     },
     {
-      "label": "Fallback Handler \u2014 Circuit Breaker & Model Health ==============================",
+      "label": "Fallback Handler \u2014 Circuit Breaker & Model Health =============================",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L1",
       "id": "application_fallback_handler_rationale_1",
       "community": 0,
-      "norm_label": "fallback handler \u2014 circuit breaker & model health =============================="
+      "norm_label": "fallback handler \u2014 circuit breaker & model health ============================="
     },
     {
-      "label": "Manages model health, circuit breaker, and fallback routing.      Responsibiliti",
+      "label": "Manages model health, circuit breaker, and fallback routing.      Responsibili",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L26",
       "id": "application_fallback_handler_rationale_26",
       "community": 75,
-      "norm_label": "manages model health, circuit breaker, and fallback routing.      responsibiliti"
+      "norm_label": "manages model health, circuit breaker, and fallback routing.      responsibili"
     },
     {
-      "label": "Initialize fallback handler.          Args:             adaptive_router: Optiona",
+      "label": "Initialize fallback handler.          Args:             adaptive_router: Opti",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L49",
       "id": "application_fallback_handler_rationale_49",
       "community": 977,
-      "norm_label": "initialize fallback handler.          args:             adaptive_router: optiona"
+      "norm_label": "initialize fallback handler.          args:             adaptive_router: opti"
     },
     {
-      "label": "Get list of healthy models suitable for task type.          Uses routing table t",
+      "label": "Get list of healthy models suitable for task type.          Uses routing table",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L74",
       "id": "application_fallback_handler_rationale_74",
       "community": 259,
-      "norm_label": "get list of healthy models suitable for task type.          uses routing table t"
+      "norm_label": "get list of healthy models suitable for task type.          uses routing table"
     },
     {
-      "label": "Select best model for task type.          Args:             task_type: Type of t",
+      "label": "Select best model for task type.          Args:             task_type: Type o",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L125",
       "id": "application_fallback_handler_rationale_125",
       "community": 259,
-      "norm_label": "select best model for task type.          args:             task_type: type of t"
+      "norm_label": "select best model for task type.          args:             task_type: type o"
     },
     {
-      "label": "Select a reviewer model for cross-model review.          Invariants:         1.",
+      "label": "Select a reviewer model for cross-model review.          Invariants:",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L158",
       "id": "application_fallback_handler_rationale_158",
       "community": 259,
-      "norm_label": "select a reviewer model for cross-model review.          invariants:         1."
+      "norm_label": "select a reviewer model for cross-model review.          invariants:"
     },
     {
-      "label": "Record successful model execution.          Resets failure counter and removes f",
+      "label": "Record successful model execution.          Resets failure counter and removes",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L201",
       "id": "application_fallback_handler_rationale_201",
       "community": 259,
-      "norm_label": "record successful model execution.          resets failure counter and removes f"
+      "norm_label": "record successful model execution.          resets failure counter and removes"
     },
     {
-      "label": "Record model failure.          Implements circuit breaker pattern:         - Inc",
+      "label": "Record model failure.          Implements circuit breaker pattern:         -",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L230",
       "id": "application_fallback_handler_rationale_230",
       "community": 259,
-      "norm_label": "record model failure.          implements circuit breaker pattern:         - inc"
+      "norm_label": "record model failure.          implements circuit breaker pattern:         -"
     },
     {
-      "label": "Trip circuit breaker for model.          Args:             model: Model to mark",
+      "label": "Trip circuit breaker for model.          Args:             model: Model to ma",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L263",
       "id": "application_fallback_handler_rationale_263",
       "community": 259,
-      "norm_label": "trip circuit breaker for model.          args:             model: model to mark"
+      "norm_label": "trip circuit breaker for model.          args:             model: model to ma"
     },
     {
-      "label": "Check if model is in cooldown period.          Args:             model: Model to",
+      "label": "Check if model is in cooldown period.          Args:             model: Model",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L283",
       "id": "application_fallback_handler_rationale_283",
       "community": 259,
-      "norm_label": "check if model is in cooldown period.          args:             model: model to"
+      "norm_label": "check if model is in cooldown period.          args:             model: model"
     },
     {
-      "label": "Check if model is healthy and available.          Args:             model: Model",
+      "label": "Check if model is healthy and available.          Args:             model: Mo",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L305",
       "id": "application_fallback_handler_rationale_305",
       "community": 259,
-      "norm_label": "check if model is healthy and available.          args:             model: model"
+      "norm_label": "check if model is healthy and available.          args:             model: mo"
     },
     {
-      "label": "Get detailed status for a model.          Args:             model: Model to chec",
+      "label": "Get detailed status for a model.          Args:             model: Model to c",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L322",
       "id": "application_fallback_handler_rationale_322",
       "community": 259,
-      "norm_label": "get detailed status for a model.          args:             model: model to chec"
+      "norm_label": "get detailed status for a model.          args:             model: model to c"
     },
     {
-      "label": "Manually reset model state (for recovery).          Args:             model: Mod",
+      "label": "Manually reset model state (for recovery).          Args:             model:",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L347",
       "id": "application_fallback_handler_rationale_347",
       "community": 259,
-      "norm_label": "manually reset model state (for recovery).          args:             model: mod"
+      "norm_label": "manually reset model state (for recovery).          args:             model:"
     },
     {
       "label": "Reset all model state (for testing/recovery).",
@@ -108049,13 +108049,13 @@
       "norm_label": "reset all model state (for testing/recovery)."
     },
     {
-      "label": "Get summary of model health.          Returns:             Dictionary with healt",
+      "label": "Get summary of model health.          Returns:             Dictionary with he",
       "file_type": "rationale",
       "source_file": "application/fallback_handler.py",
       "source_location": "L373",
       "id": "application_fallback_handler_rationale_373",
       "community": 259,
-      "norm_label": "get summary of model health.          returns:             dictionary with healt"
+      "norm_label": "get summary of model health.          returns:             dictionary with he"
     },
     {
       "label": "git_bridge.py",
@@ -108130,13 +108130,13 @@
       "norm_label": "float"
     },
     {
-      "label": "Null-safe bridge to the optional git integration.  P3-5 of REFACTORING_PLAN_V7.m",
+      "label": "Null-safe bridge to the optional git integration.  P3-5 of REFACTORING_PLAN_V7",
       "file_type": "rationale",
       "source_file": "application/git_bridge.py",
       "source_location": "L1",
       "id": "application_git_bridge_rationale_1",
       "community": 702,
-      "norm_label": "null-safe bridge to the optional git integration.  p3-5 of refactoring_plan_v7.m"
+      "norm_label": "null-safe bridge to the optional git integration.  p3-5 of refactoring_plan_v7"
     },
     {
       "label": "Wraps the optional git integration with null-safety and error suppression.",
@@ -108148,13 +108148,13 @@
       "norm_label": "wraps the optional git integration with null-safety and error suppression."
     },
     {
-      "label": "Create a final commit for a completed project.          Returns the commit hash,",
+      "label": "Create a final commit for a completed project.          Returns the commit has",
       "file_type": "rationale",
       "source_file": "application/git_bridge.py",
       "source_location": "L32",
       "id": "application_git_bridge_rationale_32",
       "community": 702,
-      "norm_label": "create a final commit for a completed project.          returns the commit hash,"
+      "norm_label": "create a final commit for a completed project.          returns the commit has"
     },
     {
       "label": "model_health_tracker.py",
@@ -108733,40 +108733,40 @@
       "norm_label": ".dry_run()"
     },
     {
-      "label": "ProjectRunner \u2014 Milestone 3 of ARCHITECTURE_COMPLIANCE_PLAN.md =================",
+      "label": "ProjectRunner \u2014 Milestone 3 of ARCHITECTURE_COMPLIANCE_PLAN.md ================",
       "file_type": "rationale",
       "source_file": "application/project_runner.py",
       "source_location": "L1",
       "id": "application_project_runner_rationale_1",
       "community": 0,
-      "norm_label": "projectrunner \u2014 milestone 3 of architecture_compliance_plan.md ================="
+      "norm_label": "projectrunner \u2014 milestone 3 of architecture_compliance_plan.md ================"
     },
     {
-      "label": "Coordinates ``run_project`` and ``dry_run`` on behalf of Orchestrator.      All",
+      "label": "Coordinates ``run_project`` and ``dry_run`` on behalf of Orchestrator.      Al",
       "file_type": "rationale",
       "source_file": "application/project_runner.py",
       "source_location": "L38",
       "id": "application_project_runner_rationale_38",
       "community": 393,
-      "norm_label": "coordinates ``run_project`` and ``dry_run`` on behalf of orchestrator.      all"
+      "norm_label": "coordinates ``run_project`` and ``dry_run`` on behalf of orchestrator.      al"
     },
     {
-      "label": "Decompose project \u2192 execute tasks \u2192 return final ProjectState.          Preserve",
+      "label": "Decompose project \u2192 execute tasks \u2192 return final ProjectState.          Preser",
       "file_type": "rationale",
       "source_file": "application/project_runner.py",
       "source_location": "L86",
       "id": "application_project_runner_rationale_86",
       "community": 393,
-      "norm_label": "decompose project \u2192 execute tasks \u2192 return final projectstate.          preserve"
+      "norm_label": "decompose project \u2192 execute tasks \u2192 return final projectstate.          preser"
     },
     {
-      "label": "Decompose and build an execution plan WITHOUT running any tasks.          Makes",
+      "label": "Decompose and build an execution plan WITHOUT running any tasks.          Make",
       "file_type": "rationale",
       "source_file": "application/project_runner.py",
       "source_location": "L280",
       "id": "application_project_runner_rationale_280",
       "community": 393,
-      "norm_label": "decompose and build an execution plan without running any tasks.          makes"
+      "norm_label": "decompose and build an execution plan without running any tasks.          make"
     },
     {
       "label": "project_runner_deps.py",
@@ -108886,22 +108886,22 @@
       "norm_label": "._restore_budget()"
     },
     {
-      "label": "Resume from checkpoint \u2014 restores budget and executes remaining tasks.  P3-3 of",
+      "label": "Resume from checkpoint \u2014 restores budget and executes remaining tasks.  P3-3 o",
       "file_type": "rationale",
       "source_file": "application/resumption_service.py",
       "source_location": "L1",
       "id": "application_resumption_service_rationale_1",
       "community": 0,
-      "norm_label": "resume from checkpoint \u2014 restores budget and executes remaining tasks.  p3-3 of"
+      "norm_label": "resume from checkpoint \u2014 restores budget and executes remaining tasks.  p3-3 o"
     },
     {
-      "label": "Resumes a partially-completed project from a saved :class:`ProjectState`.      D",
+      "label": "Resumes a partially-completed project from a saved :class:`ProjectState`.",
       "file_type": "rationale",
       "source_file": "application/resumption_service.py",
       "source_location": "L19",
       "id": "application_resumption_service_rationale_19",
       "community": 783,
-      "norm_label": "resumes a partially-completed project from a saved :class:`projectstate`.      d"
+      "norm_label": "resumes a partially-completed project from a saved :class:`projectstate`."
     },
     {
       "label": "Resume execution from *state*, return the updated state.",
@@ -109039,22 +109039,22 @@
       "norm_label": "._run_epoch_safe()"
     },
     {
-      "label": "SkillManager \u2014 Facade over all per-TaskType SkillOptimizers ====================",
+      "label": "SkillManager \u2014 Facade over all per-TaskType SkillOptimizers ===================",
       "file_type": "rationale",
       "source_file": "application/skill_manager.py",
       "source_location": "L1",
       "id": "application_skill_manager_rationale_1",
       "community": 0,
-      "norm_label": "skillmanager \u2014 facade over all per-tasktype skilloptimizers ===================="
+      "norm_label": "skillmanager \u2014 facade over all per-tasktype skilloptimizers ==================="
     },
     {
-      "label": "Manages one :class:`SkillOptimizer` per :class:`TaskType`.      Instantiate in `",
+      "label": "Manages one :class:`SkillOptimizer` per :class:`TaskType`.      Instantiate in",
       "file_type": "rationale",
       "source_file": "application/skill_manager.py",
       "source_location": "L35",
       "id": "application_skill_manager_rationale_35",
       "community": 102,
-      "norm_label": "manages one :class:`skilloptimizer` per :class:`tasktype`.      instantiate in `"
+      "norm_label": "manages one :class:`skilloptimizer` per :class:`tasktype`.      instantiate in"
     },
     {
       "label": "Persist trajectory and fire an epoch when the buffer is full.",
@@ -109291,13 +109291,13 @@
       "norm_label": "._update_guidance_block()"
     },
     {
-      "label": "SkillOptimizer \u2014 Per-TaskType text-space optimization loop =====================",
+      "label": "SkillOptimizer \u2014 Per-TaskType text-space optimization loop ====================",
       "file_type": "rationale",
       "source_file": "application/skill_optimizer.py",
       "source_location": "L1",
       "id": "application_skill_optimizer_rationale_1",
       "community": 0,
-      "norm_label": "skilloptimizer \u2014 per-tasktype text-space optimization loop ====================="
+      "norm_label": "skilloptimizer \u2014 per-tasktype text-space optimization loop ===================="
     },
     {
       "label": "Return the bundled starter skill doc for task_type, or a minimal default.",
@@ -109309,13 +109309,13 @@
       "norm_label": "return the bundled starter skill doc for task_type, or a minimal default."
     },
     {
-      "label": "Runs one optimization epoch for a single TaskType.      Instantiated once per Ta",
+      "label": "Runs one optimization epoch for a single TaskType.      Instantiated once per",
       "file_type": "rationale",
       "source_file": "application/skill_optimizer.py",
       "source_location": "L69",
       "id": "application_skill_optimizer_rationale_69",
       "community": 102,
-      "norm_label": "runs one optimization epoch for a single tasktype.      instantiated once per ta"
+      "norm_label": "runs one optimization epoch for a single tasktype.      instantiated once per"
     },
     {
       "label": "Run one optimization epoch; return the outcome.",
@@ -109363,40 +109363,40 @@
       "norm_label": "extract a json patch array from a possibly noisy llm response."
     },
     {
-      "label": "Drop patches that push the total token_cost over edit_budget.          Patches a",
+      "label": "Drop patches that push the total token_cost over edit_budget.          Patches",
       "file_type": "rationale",
       "source_file": "application/skill_optimizer.py",
       "source_location": "L323",
       "id": "application_skill_optimizer_rationale_323",
       "community": 102,
-      "norm_label": "drop patches that push the total token_cost over edit_budget.          patches a"
+      "norm_label": "drop patches that push the total token_cost over edit_budget.          patches"
     },
     {
-      "label": "Apply a list of SkillPatch ops to the skill document text.          The ``## Gui",
+      "label": "Apply a list of SkillPatch ops to the skill document text.          The ``## G",
       "file_type": "rationale",
       "source_file": "application/skill_optimizer.py",
       "source_location": "L339",
       "id": "application_skill_optimizer_rationale_339",
       "community": 102,
-      "norm_label": "apply a list of skillpatch ops to the skill document text.          the ``## gui"
+      "norm_label": "apply a list of skillpatch ops to the skill document text.          the ``## g"
     },
     {
-      "label": "Cheap proxy for val-set improvement without extra LLM calls.          Strategy:",
+      "label": "Cheap proxy for val-set improvement without extra LLM calls.          Strategy",
       "file_type": "rationale",
       "source_file": "application/skill_optimizer.py",
       "source_location": "L383",
       "id": "application_skill_optimizer_rationale_383",
       "community": 102,
-      "norm_label": "cheap proxy for val-set improvement without extra llm calls.          strategy:"
+      "norm_label": "cheap proxy for val-set improvement without extra llm calls.          strategy"
     },
     {
-      "label": "Rebuild the protected ## Guidance block from accepted epoch lessons.          Ma",
+      "label": "Rebuild the protected ## Guidance block from accepted epoch lessons.",
       "file_type": "rationale",
       "source_file": "application/skill_optimizer.py",
       "source_location": "L413",
       "id": "application_skill_optimizer_rationale_413",
       "community": 102,
-      "norm_label": "rebuild the protected ## guidance block from accepted epoch lessons.          ma"
+      "norm_label": "rebuild the protected ## guidance block from accepted epoch lessons."
     },
     {
       "label": "skill_store.py",
@@ -109588,22 +109588,22 @@
       "norm_label": ".load_negative_feedback()"
     },
     {
-      "label": "SkillStore \u2014 async SQLite persistence for SkillOpt =============================",
+      "label": "SkillStore \u2014 async SQLite persistence for SkillOpt ============================",
       "file_type": "rationale",
       "source_file": "application/skill_store.py",
       "source_location": "L1",
       "id": "application_skill_store_rationale_1",
       "community": 0,
-      "norm_label": "skillstore \u2014 async sqlite persistence for skillopt ============================="
+      "norm_label": "skillstore \u2014 async sqlite persistence for skillopt ============================"
     },
     {
-      "label": "SQLite-backed implementation of SkillStorePort.      Call ``await store.connect(",
+      "label": "SQLite-backed implementation of SkillStorePort.      Call ``await store.connec",
       "file_type": "rationale",
       "source_file": "application/skill_store.py",
       "source_location": "L111",
       "id": "application_skill_store_rationale_111",
       "community": 250,
-      "norm_label": "sqlite-backed implementation of skillstoreport.      call ``await store.connect("
+      "norm_label": "sqlite-backed implementation of skillstoreport.      call ``await store.connec"
     },
     {
       "label": "Open both databases and ensure schemas exist.",
@@ -128475,7 +128475,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L199",
       "id": "engine_core_a2a_protocol_a2aclient_invoke_vertex_ai_agent",
-      "community": 347,
+      "community": 593,
       "norm_label": "._invoke_vertex_ai_agent()"
     },
     {
@@ -128520,7 +128520,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L400",
       "id": "engine_core_a2a_protocol_a2aclient_format_task_for_azure",
-      "community": 709,
+      "community": 347,
       "norm_label": "._format_task_for_azure()"
     },
     {
@@ -128529,7 +128529,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L417",
       "id": "engine_core_a2a_protocol_a2aclient_format_task_for_openai_assistant",
-      "community": 593,
+      "community": 347,
       "norm_label": "._format_task_for_openai_assistant()"
     },
     {
@@ -128646,7 +128646,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L620",
       "id": "engine_core_a2a_protocol_agentcard",
-      "community": 667,
+      "community": 548,
       "norm_label": "agentcard"
     },
     {
@@ -128664,7 +128664,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L659",
       "id": "engine_core_a2a_protocol_tasksendrequest",
-      "community": 548,
+      "community": 667,
       "norm_label": "tasksendrequest"
     },
     {
@@ -128673,7 +128673,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L671",
       "id": "engine_core_a2a_protocol_taskresult",
-      "community": 548,
+      "community": 667,
       "norm_label": "taskresult"
     },
     {
@@ -128709,7 +128709,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L709",
       "id": "engine_core_a2a_protocol_a2aqueuemanager_register_agent",
-      "community": 667,
+      "community": 548,
       "norm_label": ".register_agent()"
     },
     {
@@ -128718,7 +128718,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L718",
       "id": "engine_core_a2a_protocol_a2aqueuemanager_send_task",
-      "community": 548,
+      "community": 667,
       "norm_label": ".send_task()"
     },
     {
@@ -128853,7 +128853,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L200",
       "id": "engine_core_a2a_protocol_rationale_200",
-      "community": 347,
+      "community": 593,
       "norm_label": "invoke a vertex ai agent."
     },
     {
@@ -128898,7 +128898,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L401",
       "id": "engine_core_a2a_protocol_rationale_401",
-      "community": 709,
+      "community": 347,
       "norm_label": "format a task for azure ai."
     },
     {
@@ -128907,7 +128907,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L418",
       "id": "engine_core_a2a_protocol_rationale_418",
-      "community": 593,
+      "community": 347,
       "norm_label": "format a task for openai assistant."
     },
     {
@@ -129015,7 +129015,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L621",
       "id": "engine_core_a2a_protocol_rationale_621",
-      "community": 667,
+      "community": 548,
       "norm_label": "metadata card for a registered agent."
     },
     {
@@ -129042,7 +129042,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L660",
       "id": "engine_core_a2a_protocol_rationale_660",
-      "community": 548,
+      "community": 667,
       "norm_label": "request to dispatch a task to a target agent."
     },
     {
@@ -129051,7 +129051,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L672",
       "id": "engine_core_a2a_protocol_rationale_672",
-      "community": 548,
+      "community": 667,
       "norm_label": "result returned by a2aqueuemanager.send_task().      optional fields (output,"
     },
     {
@@ -129069,7 +129069,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L710",
       "id": "engine_core_a2a_protocol_rationale_710",
-      "community": 667,
+      "community": 548,
       "norm_label": "register an agent with an optional async message handler."
     },
     {
@@ -129078,7 +129078,7 @@
       "source_file": "engine_core/a2a_protocol.py",
       "source_location": "L719",
       "id": "engine_core_a2a_protocol_rationale_719",
-      "community": 548,
+      "community": 667,
       "norm_label": "dispatch a task to the target agent and await its result."
     },
     {
@@ -130554,7 +130554,7 @@
       "source_file": "engine_core/engine_deps.py",
       "source_location": "L1",
       "id": "engine_core_engine_deps_py",
-      "community": 667,
+      "community": 548,
       "norm_label": "engine_deps.py"
     },
     {
@@ -130563,7 +130563,7 @@
       "source_file": "engine_core/engine_deps.py",
       "source_location": "L1",
       "id": "engine_core_engine_deps_rationale_1",
-      "community": 667,
+      "community": 548,
       "norm_label": "engine_deps \u2014 all optional/try-except imports for the orchestrator ============"
     },
     {
@@ -157410,7 +157410,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L1",
       "id": "infrastructure_streaming_py",
-      "community": 612,
+      "community": 202,
       "norm_label": "streaming.py"
     },
     {
@@ -157428,7 +157428,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L88",
       "id": "infrastructure_streaming_pipelineevent",
-      "community": 725,
+      "community": 436,
       "norm_label": "pipelineevent"
     },
     {
@@ -157509,7 +157509,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L133",
       "id": "infrastructure_streaming_pipelinestage",
-      "community": 436,
+      "community": 202,
       "norm_label": "pipelinestage"
     },
     {
@@ -157536,7 +157536,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L144",
       "id": "infrastructure_streaming_pipelinestage_report_progress",
-      "community": 436,
+      "community": 202,
       "norm_label": "._report_progress()"
     },
     {
@@ -157545,7 +157545,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L150",
       "id": "infrastructure_streaming_pipelinestage_execute",
-      "community": 725,
+      "community": 202,
       "norm_label": ".execute()"
     },
     {
@@ -157554,7 +157554,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L150",
       "id": "infrastructure_streaming_py_streamingcontext",
-      "community": 725,
+      "community": 202,
       "norm_label": "streamingcontext"
     },
     {
@@ -157752,7 +157752,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L552",
       "id": "infrastructure_streaming_streamingpipeline_emit_to_bus",
-      "community": 725,
+      "community": 436,
       "norm_label": "._emit_to_bus()"
     },
     {
@@ -157761,7 +157761,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L561",
       "id": "infrastructure_streaming_streamingpipeline_to_domain_event",
-      "community": 725,
+      "community": 436,
       "norm_label": "._to_domain_event()"
     },
     {
@@ -157770,7 +157770,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L561",
       "id": "infrastructure_streaming_py_domainevent",
-      "community": 725,
+      "community": 436,
       "norm_label": "domainevent"
     },
     {
@@ -157779,7 +157779,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L603",
       "id": "infrastructure_streaming_websocketstreaminghandler",
-      "community": 612,
+      "community": 613,
       "norm_label": "websocketstreaminghandler"
     },
     {
@@ -157788,7 +157788,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L606",
       "id": "infrastructure_streaming_websocketstreaminghandler_init",
-      "community": 612,
+      "community": 613,
       "norm_label": ".__init__()"
     },
     {
@@ -157797,7 +157797,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L609",
       "id": "infrastructure_streaming_websocketstreaminghandler_handle",
-      "community": 436,
+      "community": 613,
       "norm_label": ".handle()"
     },
     {
@@ -157860,7 +157860,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L1",
       "id": "infrastructure_streaming_rationale_1",
-      "community": 612,
+      "community": 202,
       "norm_label": "streaming pipeline for real-time project execution ============================"
     },
     {
@@ -157878,7 +157878,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L89",
       "id": "infrastructure_streaming_rationale_89",
-      "community": 725,
+      "community": 436,
       "norm_label": "event emitted during streaming pipeline execution."
     },
     {
@@ -157896,7 +157896,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L134",
       "id": "infrastructure_streaming_rationale_134",
-      "community": 436,
+      "community": 202,
       "norm_label": "abstract base class for pipeline stages."
     },
     {
@@ -157914,7 +157914,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L145",
       "id": "infrastructure_streaming_rationale_145",
-      "community": 436,
+      "community": 202,
       "norm_label": "report progress if callback is set."
     },
     {
@@ -157923,7 +157923,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L155",
       "id": "infrastructure_streaming_rationale_155",
-      "community": 725,
+      "community": 202,
       "norm_label": "execute the stage and emit events."
     },
     {
@@ -158022,7 +158022,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L553",
       "id": "infrastructure_streaming_rationale_553",
-      "community": 725,
+      "community": 436,
       "norm_label": "convert pipeline event to domain event and emit to bus."
     },
     {
@@ -158031,7 +158031,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L562",
       "id": "infrastructure_streaming_rationale_562",
-      "community": 725,
+      "community": 436,
       "norm_label": "convert pipeline event to domain event."
     },
     {
@@ -158040,7 +158040,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L604",
       "id": "infrastructure_streaming_rationale_604",
-      "community": 612,
+      "community": 613,
       "norm_label": "helper for streaming pipeline events over websocket."
     },
     {
@@ -158049,7 +158049,7 @@
       "source_file": "infrastructure/streaming.py",
       "source_location": "L616",
       "id": "infrastructure_streaming_rationale_616",
-      "community": 436,
+      "community": 613,
       "norm_label": "handle websocket connection with streaming execution.          usage (fastapi)"
     },
     {
@@ -161469,7 +161469,7 @@
       "source_file": "integrations/github_sync.py",
       "source_location": "L177",
       "id": "integrations_github_sync_githubsync",
-      "community": 132,
+      "community": 57,
       "norm_label": "githubsync"
     },
     {
@@ -161478,7 +161478,7 @@
       "source_file": "integrations/github_sync.py",
       "source_location": "L185",
       "id": "integrations_github_sync_githubsync_init",
-      "community": 132,
+      "community": 57,
       "norm_label": ".__init__()"
     },
     {
@@ -161496,7 +161496,7 @@
       "source_file": "integrations/github_sync.py",
       "source_location": "L250",
       "id": "integrations_github_sync_githubsync_disconnect",
-      "community": 132,
+      "community": 57,
       "norm_label": ".disconnect()"
     },
     {
@@ -161649,7 +161649,7 @@
       "source_file": "integrations/github_sync.py",
       "source_location": "L534",
       "id": "integrations_github_sync_githubsync_get_stats",
-      "community": 132,
+      "community": 57,
       "norm_label": ".get_stats()"
     },
     {
@@ -161658,7 +161658,7 @@
       "source_file": "integrations/github_sync.py",
       "source_location": "L534",
       "id": "integrations_github_sync_py_any",
-      "community": 132,
+      "community": 57,
       "norm_label": "any"
     },
     {
@@ -161775,7 +161775,7 @@
       "source_file": "integrations/github_sync.py",
       "source_location": "L178",
       "id": "integrations_github_sync_rationale_178",
-      "community": 132,
+      "community": 57,
       "norm_label": "two-way github synchronization.      provides seamless integration between ai"
     },
     {
@@ -161793,7 +161793,7 @@
       "source_file": "integrations/github_sync.py",
       "source_location": "L251",
       "id": "integrations_github_sync_rationale_251",
-      "community": 132,
+      "community": 57,
       "norm_label": "disconnect from repository."
     },
     {
@@ -164142,7 +164142,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L852",
       "id": "integrations_slack_integration_py_any",
-      "community": 463,
+      "community": 563,
       "norm_label": "any"
     },
     {
@@ -164151,7 +164151,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L881",
       "id": "integrations_slack_integration_templaterunner",
-      "community": 463,
+      "community": 563,
       "norm_label": "templaterunner"
     },
     {
@@ -164160,7 +164160,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L889",
       "id": "integrations_slack_integration_templaterunner_run_template",
-      "community": 463,
+      "community": 563,
       "norm_label": ".run_template()"
     },
     {
@@ -164169,7 +164169,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L909",
       "id": "integrations_slack_integration_templaterunner_get_dashboard_url",
-      "community": 463,
+      "community": 563,
       "norm_label": ".get_dashboard_url()"
     },
     {
@@ -164196,7 +164196,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L936",
       "id": "integrations_slack_integration_slashcommandhandler_verify_signature",
-      "community": 523,
+      "community": 563,
       "norm_label": ".verify_signature()"
     },
     {
@@ -164259,7 +164259,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L1178",
       "id": "integrations_slack_integration_slackendpointhandler",
-      "community": 523,
+      "community": 563,
       "norm_label": "slackendpointhandler"
     },
     {
@@ -164268,7 +164268,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L1208",
       "id": "integrations_slack_integration_slackendpointhandler_init",
-      "community": 523,
+      "community": 563,
       "norm_label": ".__init__()"
     },
     {
@@ -164277,7 +164277,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L1217",
       "id": "integrations_slack_integration_slackendpointhandler_handle_request",
-      "community": 523,
+      "community": 563,
       "norm_label": ".handle_request()"
     },
     {
@@ -164709,7 +164709,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L882",
       "id": "integrations_slack_integration_rationale_882",
-      "community": 463,
+      "community": 563,
       "norm_label": "abstract interface for running templates.      implement this to integrate wit"
     },
     {
@@ -164718,7 +164718,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L895",
       "id": "integrations_slack_integration_rationale_895",
-      "community": 463,
+      "community": 563,
       "norm_label": "run a template and return the run id.          args:             template_nam"
     },
     {
@@ -164727,7 +164727,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L910",
       "id": "integrations_slack_integration_rationale_910",
-      "community": 463,
+      "community": 563,
       "norm_label": "get the dashboard url for a run."
     },
     {
@@ -164745,7 +164745,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L942",
       "id": "integrations_slack_integration_rationale_942",
-      "community": 523,
+      "community": 563,
       "norm_label": "verify slack request signature.          args:             timestamp: x-slack"
     },
     {
@@ -164808,7 +164808,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L1179",
       "id": "integrations_slack_integration_rationale_1179",
-      "community": 523,
+      "community": 563,
       "norm_label": "http endpoint handler for slack slash commands.      works with fastapi, starl"
     },
     {
@@ -164817,7 +164817,7 @@
       "source_file": "integrations/slack_integration.py",
       "source_location": "L1218",
       "id": "integrations_slack_integration_rationale_1218",
-      "community": 523,
+      "community": 563,
       "norm_label": "handle an incoming http request.          works with fastapi/starlette request"
     },
     {
@@ -164880,7 +164880,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L1",
       "id": "integrations_swiftstack_integration_py",
-      "community": 132,
+      "community": 57,
       "norm_label": "swiftstack_integration.py"
     },
     {
@@ -164889,7 +164889,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L57",
       "id": "integrations_swiftstack_integration_swiftstackconfig",
-      "community": 132,
+      "community": 57,
       "norm_label": "swiftstackconfig"
     },
     {
@@ -164898,7 +164898,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L83",
       "id": "integrations_swiftstack_integration_swiftstackconfig_post_init",
-      "community": 132,
+      "community": 57,
       "norm_label": ".__post_init__()"
     },
     {
@@ -164907,7 +164907,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L100",
       "id": "integrations_swiftstack_integration_swiftstackintegration",
-      "community": 132,
+      "community": 57,
       "norm_label": "swiftstackintegration"
     },
     {
@@ -164916,7 +164916,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L108",
       "id": "integrations_swiftstack_integration_swiftstackintegration_init",
-      "community": 132,
+      "community": 57,
       "norm_label": ".__init__()"
     },
     {
@@ -164925,7 +164925,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L134",
       "id": "integrations_swiftstack_integration_swiftstackintegration_initialize_components",
-      "community": 132,
+      "community": 57,
       "norm_label": "._initialize_components()"
     },
     {
@@ -164934,7 +164934,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L167",
       "id": "integrations_swiftstack_integration_swiftstackintegration_generate_fullstack",
-      "community": 132,
+      "community": 57,
       "norm_label": ".generate_fullstack()"
     },
     {
@@ -164943,7 +164943,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L167",
       "id": "integrations_swiftstack_integration_py_str",
-      "community": 132,
+      "community": 57,
       "norm_label": "str"
     },
     {
@@ -164952,7 +164952,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L167",
       "id": "integrations_swiftstack_integration_py_bool",
-      "community": 132,
+      "community": 57,
       "norm_label": "bool"
     },
     {
@@ -164961,7 +164961,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L167",
       "id": "fullstackapp",
-      "community": 132,
+      "community": 57,
       "norm_label": "fullstackapp"
     },
     {
@@ -164970,7 +164970,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L243",
       "id": "integrations_swiftstack_integration_swiftstackintegration_import_api",
-      "community": 132,
+      "community": 57,
       "norm_label": ".import_api()"
     },
     {
@@ -164979,7 +164979,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L243",
       "id": "apiintegration",
-      "community": 132,
+      "community": 57,
       "norm_label": "apiintegration"
     },
     {
@@ -164988,7 +164988,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L291",
       "id": "integrations_swiftstack_integration_swiftstackintegration_generate_database",
-      "community": 132,
+      "community": 57,
       "norm_label": ".generate_database()"
     },
     {
@@ -164997,7 +164997,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L291",
       "id": "integrations_swiftstack_integration_py_any",
-      "community": 132,
+      "community": 57,
       "norm_label": "any"
     },
     {
@@ -165006,7 +165006,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L345",
       "id": "integrations_swiftstack_integration_swiftstackintegration_get_component",
-      "community": 132,
+      "community": 57,
       "norm_label": ".get_component()"
     },
     {
@@ -165015,7 +165015,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L345",
       "id": "integrations_swiftstack_integration_py_component",
-      "community": 132,
+      "community": 57,
       "norm_label": "component"
     },
     {
@@ -165024,7 +165024,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L361",
       "id": "integrations_swiftstack_integration_swiftstackintegration_start_preview",
-      "community": 132,
+      "community": 57,
       "norm_label": ".start_preview()"
     },
     {
@@ -165033,7 +165033,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L361",
       "id": "integrations_swiftstack_integration_py_int",
-      "community": 132,
+      "community": 57,
       "norm_label": "int"
     },
     {
@@ -165042,7 +165042,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L386",
       "id": "integrations_swiftstack_integration_swiftstackintegration_get_stats",
-      "community": 132,
+      "community": 57,
       "norm_label": ".get_stats()"
     },
     {
@@ -165051,7 +165051,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L432",
       "id": "integrations_swiftstack_integration_get_swiftstack_integration",
-      "community": 132,
+      "community": 57,
       "norm_label": "get_swiftstack_integration()"
     },
     {
@@ -165060,7 +165060,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L442",
       "id": "integrations_swiftstack_integration_reset_swiftstack_integration",
-      "community": 132,
+      "community": 57,
       "norm_label": "reset_swiftstack_integration()"
     },
     {
@@ -165069,7 +165069,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L448",
       "id": "integrations_swiftstack_integration_generate_app",
-      "community": 132,
+      "community": 57,
       "norm_label": "generate_app()"
     },
     {
@@ -165078,7 +165078,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L1",
       "id": "integrations_swiftstack_integration_rationale_1",
-      "community": 132,
+      "community": 57,
       "norm_label": "swiftstack integration \u2014 unified interface for all swiftstack-inspired features"
     },
     {
@@ -165087,7 +165087,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L58",
       "id": "integrations_swiftstack_integration_rationale_58",
-      "community": 132,
+      "community": 57,
       "norm_label": "swiftstack features configuration."
     },
     {
@@ -165096,7 +165096,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L84",
       "id": "integrations_swiftstack_integration_rationale_84",
-      "community": 132,
+      "community": 57,
       "norm_label": "post-initialization processing."
     },
     {
@@ -165105,7 +165105,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L101",
       "id": "integrations_swiftstack_integration_rationale_101",
-      "community": 132,
+      "community": 57,
       "norm_label": "unified integration for all swiftstack-inspired features.      provides a sing"
     },
     {
@@ -165114,7 +165114,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L109",
       "id": "integrations_swiftstack_integration_rationale_109",
-      "community": 132,
+      "community": 57,
       "norm_label": "initialize swiftstack integration.          args:             config: integra"
     },
     {
@@ -165123,7 +165123,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L135",
       "id": "integrations_swiftstack_integration_rationale_135",
-      "community": 132,
+      "community": 57,
       "norm_label": "initialize enabled components."
     },
     {
@@ -165132,7 +165132,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L177",
       "id": "integrations_swiftstack_integration_rationale_177",
-      "community": 132,
+      "community": 57,
       "norm_label": "generate complete full-stack application.          args:             descript"
     },
     {
@@ -165141,7 +165141,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L252",
       "id": "integrations_swiftstack_integration_rationale_252",
-      "community": 132,
+      "community": 57,
       "norm_label": "import api integration.          args:             spec_url: openapi spec url"
     },
     {
@@ -165150,7 +165150,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L299",
       "id": "integrations_swiftstack_integration_rationale_299",
-      "community": 132,
+      "community": 57,
       "norm_label": "generate database schema and models.          args:             description:"
     },
     {
@@ -165159,7 +165159,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L346",
       "id": "integrations_swiftstack_integration_rationale_346",
-      "community": 132,
+      "community": 57,
       "norm_label": "get pre-built component.          args:             type: component type"
     },
     {
@@ -165168,7 +165168,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L366",
       "id": "integrations_swiftstack_integration_rationale_366",
-      "community": 132,
+      "community": 57,
       "norm_label": "start preview server.          args:             project_path: project path"
     },
     {
@@ -165177,7 +165177,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L387",
       "id": "integrations_swiftstack_integration_rationale_387",
-      "community": 132,
+      "community": 57,
       "norm_label": "get integration statistics."
     },
     {
@@ -165186,7 +165186,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L435",
       "id": "integrations_swiftstack_integration_rationale_435",
-      "community": 132,
+      "community": 57,
       "norm_label": "get or create default swiftstack integration."
     },
     {
@@ -165195,7 +165195,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L443",
       "id": "integrations_swiftstack_integration_rationale_443",
-      "community": 132,
+      "community": 57,
       "norm_label": "reset default integration (for testing)."
     },
     {
@@ -165204,7 +165204,7 @@
       "source_file": "integrations/swiftstack_integration.py",
       "source_location": "L453",
       "id": "integrations_swiftstack_integration_rationale_453",
-      "community": 132,
+      "community": 57,
       "norm_label": "quick app generation.      args:         description: project description"
     },
     {
@@ -182997,7 +182997,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L1",
       "id": "operations_issue_tracking_py",
-      "community": 629,
+      "community": 471,
       "norm_label": "issue_tracking.py"
     },
     {
@@ -183006,7 +183006,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L52",
       "id": "operations_issue_tracking_issueseverity",
-      "community": 629,
+      "community": 471,
       "norm_label": "issueseverity"
     },
     {
@@ -183015,7 +183015,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L61",
       "id": "operations_issue_tracking_issuetype",
-      "community": 629,
+      "community": 471,
       "norm_label": "issuetype"
     },
     {
@@ -183024,7 +183024,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L73",
       "id": "operations_issue_tracking_qualityissue",
-      "community": 629,
+      "community": 471,
       "norm_label": "qualityissue"
     },
     {
@@ -183087,7 +183087,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L161",
       "id": "operations_issue_tracking_backlogitem",
-      "community": 629,
+      "community": 373,
       "norm_label": "backlogitem"
     },
     {
@@ -183096,7 +183096,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L184",
       "id": "operations_issue_tracking_riceresult",
-      "community": 610,
+      "community": 850,
       "norm_label": "riceresult"
     },
     {
@@ -183132,7 +183132,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L230",
       "id": "operations_issue_tracking_issuetrackerservice_from_env",
-      "community": 471,
+      "community": 373,
       "norm_label": ".from_env()"
     },
     {
@@ -183186,7 +183186,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L284",
       "id": "operations_issue_tracking_issuetrackerservice_fetch_backlog_issues",
-      "community": 629,
+      "community": 373,
       "norm_label": ".fetch_backlog_issues()"
     },
     {
@@ -183195,7 +183195,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L297",
       "id": "operations_issue_tracking_issuetrackerservice_update_issue_rice",
-      "community": 610,
+      "community": 850,
       "norm_label": ".update_issue_rice()"
     },
     {
@@ -183312,7 +183312,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L584",
       "id": "operations_issue_tracking_jiraissuetrackerservice_update_issue_rice",
-      "community": 373,
+      "community": 850,
       "norm_label": ".update_issue_rice()"
     },
     {
@@ -183681,7 +183681,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L1",
       "id": "operations_issue_tracking_rationale_1",
-      "community": 629,
+      "community": 471,
       "norm_label": "issue tracking integration for multi-llm orchestrator ========================="
     },
     {
@@ -183690,7 +183690,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L53",
       "id": "operations_issue_tracking_rationale_53",
-      "community": 629,
+      "community": 471,
       "norm_label": "severity levels for issues."
     },
     {
@@ -183699,7 +183699,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L62",
       "id": "operations_issue_tracking_rationale_62",
-      "community": 629,
+      "community": 471,
       "norm_label": "types of issues from quality gates."
     },
     {
@@ -183708,7 +183708,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L74",
       "id": "operations_issue_tracking_rationale_74",
-      "community": 629,
+      "community": 471,
       "norm_label": "a single quality issue from the quality gate."
     },
     {
@@ -183762,7 +183762,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L162",
       "id": "operations_issue_tracking_rationale_162",
-      "community": 629,
+      "community": 373,
       "norm_label": "backlog item for rice syncing."
     },
     {
@@ -183789,7 +183789,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L231",
       "id": "operations_issue_tracking_rationale_231",
-      "community": 471,
+      "community": 373,
       "norm_label": "factory method to create appropriate service from environment."
     },
     {
@@ -183834,7 +183834,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L288",
       "id": "operations_issue_tracking_rationale_288",
-      "community": 629,
+      "community": 373,
       "norm_label": "fetch backlog items for rice scoring.          args:             status_filte"
     },
     {
@@ -183843,7 +183843,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L303",
       "id": "operations_issue_tracking_rationale_303",
-      "community": 610,
+      "community": 850,
       "norm_label": "update an issue with rice score and priority.          args:             issu"
     },
     {
@@ -183933,7 +183933,7 @@
       "source_file": "operations/issue_tracking.py",
       "source_location": "L590",
       "id": "operations_issue_tracking_rationale_590",
-      "community": 373,
+      "community": 850,
       "norm_label": "update jira issue with rice score and priority."
     },
     {
@@ -188109,7 +188109,7 @@
       "source_file": "plugin/plugins.py",
       "source_location": "L94",
       "id": "plugin_plugins_pluginmanifest_from_dict",
-      "community": 133,
+      "community": 407,
       "norm_label": ".from_dict()"
     },
     {
@@ -188145,7 +188145,7 @@
       "source_file": "plugin/plugins.py",
       "source_location": "L115",
       "id": "plugin_plugins_pluginmanifest_to_dict",
-      "community": 133,
+      "community": 407,
       "norm_label": ".to_dict()"
     },
     {
@@ -188388,7 +188388,7 @@
       "source_file": "plugin/plugins.py",
       "source_location": "L95",
       "id": "plugin_plugins_rationale_95",
-      "community": 133,
+      "community": 407,
       "norm_label": "create manifest from dictionary."
     },
     {
@@ -188406,7 +188406,7 @@
       "source_file": "plugin/plugins.py",
       "source_location": "L116",
       "id": "plugin_plugins_rationale_116",
-      "community": 133,
+      "community": 407,
       "norm_label": "convert to dictionary."
     },
     {
@@ -191799,7 +191799,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L81",
       "id": "product_product_manager_py_str",
-      "community": 809,
+      "community": 684,
       "norm_label": "str"
     },
     {
@@ -191817,7 +191817,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L92",
       "id": "product_product_manager_feature",
-      "community": 810,
+      "community": 683,
       "norm_label": "feature"
     },
     {
@@ -191826,7 +191826,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L113",
       "id": "product_product_manager_feature_to_dict",
-      "community": 810,
+      "community": 683,
       "norm_label": ".to_dict()"
     },
     {
@@ -191871,7 +191871,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L154",
       "id": "product_product_manager_featureflagmanager",
-      "community": 885,
+      "community": 685,
       "norm_label": "featureflagmanager"
     },
     {
@@ -191880,7 +191880,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L157",
       "id": "product_product_manager_featureflagmanager_init",
-      "community": 885,
+      "community": 685,
       "norm_label": ".__init__()"
     },
     {
@@ -191907,7 +191907,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L204",
       "id": "product_product_manager_featureflagmanager_update_rollout",
-      "community": 809,
+      "community": 684,
       "norm_label": ".update_rollout()"
     },
     {
@@ -191925,7 +191925,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L226",
       "id": "product_product_manager_sentimentanalyzer",
-      "community": 927,
+      "community": 685,
       "norm_label": "sentimentanalyzer"
     },
     {
@@ -191934,7 +191934,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L273",
       "id": "product_product_manager_sentimentanalyzer_analyze",
-      "community": 927,
+      "community": 684,
       "norm_label": ".analyze()"
     },
     {
@@ -192051,7 +192051,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L510",
       "id": "product_product_manager_productmanager_generate_roadmap",
-      "community": 809,
+      "community": 810,
       "norm_label": ".generate_roadmap()"
     },
     {
@@ -192087,7 +192087,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L619",
       "id": "product_product_manager_productmanager_persist_features",
-      "community": 810,
+      "community": 683,
       "norm_label": "._persist_features()"
     },
     {
@@ -192168,7 +192168,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L93",
       "id": "product_product_manager_rationale_93",
-      "community": 810,
+      "community": 683,
       "norm_label": "product feature definition."
     },
     {
@@ -192195,7 +192195,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L155",
       "id": "product_product_manager_rationale_155",
-      "community": 885,
+      "community": 685,
       "norm_label": "manage feature flags for a/b testing and gradual rollout."
     },
     {
@@ -192222,7 +192222,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L205",
       "id": "product_product_manager_rationale_205",
-      "community": 809,
+      "community": 684,
       "norm_label": "update rollout percentage."
     },
     {
@@ -192240,7 +192240,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L227",
       "id": "product_product_manager_rationale_227",
-      "community": 927,
+      "community": 685,
       "norm_label": "simple sentiment analysis for feedback."
     },
     {
@@ -192249,7 +192249,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L274",
       "id": "product_product_manager_rationale_274",
-      "community": 927,
+      "community": 684,
       "norm_label": "analyze sentiment of text.          returns:             score from -1 (negat"
     },
     {
@@ -192330,7 +192330,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L511",
       "id": "product_product_manager_rationale_511",
-      "community": 809,
+      "community": 810,
       "norm_label": "generate product roadmap visualization."
     },
     {
@@ -192366,7 +192366,7 @@
       "source_file": "product/product_manager.py",
       "source_location": "L620",
       "id": "product_product_manager_rationale_620",
-      "community": 810,
+      "community": 683,
       "norm_label": "save features to disk."
     },
     {
@@ -194751,7 +194751,7 @@
       "source_file": "quality/adaptive_templates.py",
       "source_location": "L80",
       "id": "quality_adaptive_templates_templatevariant_render",
-      "community": 568,
+      "community": 498,
       "norm_label": ".render()"
     },
     {
@@ -194769,7 +194769,7 @@
       "source_file": "quality/adaptive_templates.py",
       "source_location": "L89",
       "id": "quality_adaptive_templates_templatevariant_get_hash",
-      "community": 498,
+      "community": 568,
       "norm_label": ".get_hash()"
     },
     {
@@ -195219,7 +195219,7 @@
       "source_file": "quality/adaptive_templates.py",
       "source_location": "L81",
       "id": "quality_adaptive_templates_rationale_81",
-      "community": 568,
+      "community": 498,
       "norm_label": "render the template with variables."
     },
     {
@@ -195228,7 +195228,7 @@
       "source_file": "quality/adaptive_templates.py",
       "source_location": "L90",
       "id": "quality_adaptive_templates_rationale_90",
-      "community": 498,
+      "community": 568,
       "norm_label": "get hash of template for versioning."
     },
     {
@@ -197955,7 +197955,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L81",
       "id": "quality_quality_control_qualityissue",
-      "community": 374,
+      "community": 959,
       "norm_label": "qualityissue"
     },
     {
@@ -197991,7 +197991,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L103",
       "id": "quality_quality_control_codemetrics",
-      "community": 967,
+      "community": 374,
       "norm_label": "codemetrics"
     },
     {
@@ -198000,7 +198000,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L115",
       "id": "quality_quality_control_codemetrics_quality_score",
-      "community": 772,
+      "community": 374,
       "norm_label": ".quality_score()"
     },
     {
@@ -198009,7 +198009,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L115",
       "id": "quality_quality_control_py_float",
-      "community": 772,
+      "community": 374,
       "norm_label": "float"
     },
     {
@@ -198054,7 +198054,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L161",
       "id": "quality_quality_control_qualityreport_quality_score",
-      "community": 772,
+      "community": 411,
       "norm_label": ".quality_score()"
     },
     {
@@ -198144,7 +198144,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L274",
       "id": "quality_quality_control_staticanalyzer_calculate_maintainability",
-      "community": 772,
+      "community": 374,
       "norm_label": "._calculate_maintainability()"
     },
     {
@@ -198153,7 +198153,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L274",
       "id": "quality_quality_control_py_int",
-      "community": 772,
+      "community": 374,
       "norm_label": "int"
     },
     {
@@ -198162,7 +198162,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L284",
       "id": "quality_quality_control_staticanalyzer_check_line_length",
-      "community": 374,
+      "community": 959,
       "norm_label": "._check_line_length()"
     },
     {
@@ -198189,7 +198189,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L351",
       "id": "quality_quality_control_staticanalyzer_empty_metrics",
-      "community": 967,
+      "community": 374,
       "norm_label": "._empty_metrics()"
     },
     {
@@ -198198,7 +198198,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L363",
       "id": "quality_quality_control_staticanalyzer_get_issues",
-      "community": 374,
+      "community": 959,
       "norm_label": ".get_issues()"
     },
     {
@@ -198360,7 +198360,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L104",
       "id": "quality_quality_control_rationale_104",
-      "community": 967,
+      "community": 374,
       "norm_label": "code quality metrics."
     },
     {
@@ -198369,7 +198369,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L116",
       "id": "quality_quality_control_rationale_116",
-      "community": 772,
+      "community": 374,
       "norm_label": "calculate overall quality score (0-100)."
     },
     {
@@ -198405,7 +198405,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L162",
       "id": "quality_quality_control_rationale_162",
-      "community": 772,
+      "community": 411,
       "norm_label": "calculate overall quality score."
     },
     {
@@ -198468,7 +198468,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L275",
       "id": "quality_quality_control_rationale_275",
-      "community": 772,
+      "community": 374,
       "norm_label": "calculate maintainability index (simplified)."
     },
     {
@@ -198477,7 +198477,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L285",
       "id": "quality_quality_control_rationale_285",
-      "community": 374,
+      "community": 959,
       "norm_label": "check for long lines."
     },
     {
@@ -198504,7 +198504,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L352",
       "id": "quality_quality_control_rationale_352",
-      "community": 967,
+      "community": 374,
       "norm_label": "return empty metrics for unparseable file."
     },
     {
@@ -198513,7 +198513,7 @@
       "source_file": "quality/quality_control.py",
       "source_location": "L364",
       "id": "quality_quality_control_rationale_364",
-      "community": 374,
+      "community": 959,
       "norm_label": "get all discovered issues."
     },
     {
@@ -210645,7 +210645,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L1",
       "id": "safety_security_templates_py",
-      "community": 46,
+      "community": 132,
       "norm_label": "security_templates.py"
     },
     {
@@ -210654,7 +210654,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L32",
       "id": "safety_security_templates_compose",
-      "community": 46,
+      "community": 132,
       "norm_label": "compose()"
     },
     {
@@ -210663,7 +210663,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L54",
       "id": "safety_security_templates_pipe",
-      "community": 46,
+      "community": 132,
       "norm_label": "pipe()"
     },
     {
@@ -210672,7 +210672,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L69",
       "id": "safety_security_templates_validate_not_empty",
-      "community": 46,
+      "community": 132,
       "norm_label": "validate_not_empty()"
     },
     {
@@ -210681,7 +210681,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L69",
       "id": "safety_security_templates_py_any",
-      "community": 46,
+      "community": 132,
       "norm_label": "any"
     },
     {
@@ -210690,7 +210690,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L69",
       "id": "safety_security_templates_py_bool",
-      "community": 46,
+      "community": 132,
       "norm_label": "bool"
     },
     {
@@ -210699,7 +210699,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L80",
       "id": "safety_security_templates_validate_min_length",
-      "community": 46,
+      "community": 132,
       "norm_label": "validate_min_length()"
     },
     {
@@ -210708,7 +210708,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L80",
       "id": "safety_security_templates_py_int",
-      "community": 46,
+      "community": 132,
       "norm_label": "int"
     },
     {
@@ -210726,7 +210726,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L89",
       "id": "safety_security_templates_validate_max_length",
-      "community": 46,
+      "community": 132,
       "norm_label": "validate_max_length()"
     },
     {
@@ -210735,7 +210735,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L98",
       "id": "safety_security_templates_validate_regex",
-      "community": 46,
+      "community": 132,
       "norm_label": "validate_regex()"
     },
     {
@@ -210825,7 +210825,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L274",
       "id": "safety_security_templates_authtemplate",
-      "community": 46,
+      "community": 132,
       "norm_label": "authtemplate"
     },
     {
@@ -210834,7 +210834,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L281",
       "id": "safety_security_templates_authtemplate_validate",
-      "community": 46,
+      "community": 132,
       "norm_label": "._validate()"
     },
     {
@@ -210852,7 +210852,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L549",
       "id": "safety_security_templates_rbactemplate",
-      "community": 46,
+      "community": 132,
       "norm_label": "rbactemplate"
     },
     {
@@ -210861,7 +210861,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L556",
       "id": "safety_security_templates_rbactemplate_validate",
-      "community": 46,
+      "community": 132,
       "norm_label": "._validate()"
     },
     {
@@ -210960,7 +210960,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L1",
       "id": "safety_security_templates_rationale_1",
-      "community": 46,
+      "community": 132,
       "norm_label": "security templates generator \u2014 template method + functional composition ======="
     },
     {
@@ -210969,7 +210969,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L33",
       "id": "safety_security_templates_rationale_33",
-      "community": 46,
+      "community": 132,
       "norm_label": "compose multiple functions: f(g(h(x))).      functional programming: pure func"
     },
     {
@@ -210978,7 +210978,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L55",
       "id": "safety_security_templates_rationale_55",
-      "community": 46,
+      "community": 132,
       "norm_label": "pipe functions left to right: h(g(f(x))).      functional programming: more re"
     },
     {
@@ -210987,7 +210987,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L70",
       "id": "safety_security_templates_rationale_70",
-      "community": 46,
+      "community": 132,
       "norm_label": "pure function: validate value is not empty."
     },
     {
@@ -210996,7 +210996,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L81",
       "id": "safety_security_templates_rationale_81",
-      "community": 46,
+      "community": 132,
       "norm_label": "pure function factory: validate minimum length."
     },
     {
@@ -211005,7 +211005,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L90",
       "id": "safety_security_templates_rationale_90",
-      "community": 46,
+      "community": 132,
       "norm_label": "pure function factory: validate maximum length."
     },
     {
@@ -211014,7 +211014,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L99",
       "id": "safety_security_templates_rationale_99",
-      "community": 46,
+      "community": 132,
       "norm_label": "pure function factory: validate against regex pattern."
     },
     {
@@ -211095,7 +211095,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L275",
       "id": "safety_security_templates_rationale_275",
-      "community": 46,
+      "community": 132,
       "norm_label": "authentication template generator.      generates jwt-based authentication cod"
     },
     {
@@ -211104,7 +211104,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L282",
       "id": "safety_security_templates_rationale_282",
-      "community": 46,
+      "community": 132,
       "norm_label": "validate auth configuration (pure function composition)."
     },
     {
@@ -211122,7 +211122,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L550",
       "id": "safety_security_templates_rationale_550",
-      "community": 46,
+      "community": 132,
       "norm_label": "role-based access control template generator.      generates rbac middleware a"
     },
     {
@@ -211131,7 +211131,7 @@
       "source_file": "safety/security_templates.py",
       "source_location": "L557",
       "id": "safety_security_templates_rationale_557",
-      "community": 46,
+      "community": 132,
       "norm_label": "validate rbac configuration."
     },
     {
@@ -221661,7 +221661,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L1",
       "id": "vcs_service_py",
-      "community": 575,
+      "community": 478,
       "norm_label": "service.py"
     },
     {
@@ -221715,7 +221715,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L72",
       "id": "vcs_service_prcomment_compute_hash",
-      "community": 540,
+      "community": 575,
       "norm_label": ".compute_hash()"
     },
     {
@@ -221769,7 +221769,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L120",
       "id": "vcs_service_gitservice",
-      "community": 575,
+      "community": 478,
       "norm_label": "gitservice"
     },
     {
@@ -221796,7 +221796,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L128",
       "id": "vcs_service_py_int",
-      "community": 478,
+      "community": 575,
       "norm_label": "int"
     },
     {
@@ -221895,7 +221895,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L247",
       "id": "vcs_service_githubservice_create_check_run",
-      "community": 478,
+      "community": 540,
       "norm_label": ".create_check_run()"
     },
     {
@@ -221913,7 +221913,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L286",
       "id": "vcs_service_githubservice_post_pr_comment",
-      "community": 540,
+      "community": 575,
       "norm_label": ".post_pr_comment()"
     },
     {
@@ -222039,7 +222039,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L1",
       "id": "vcs_service_rationale_1",
-      "community": 575,
+      "community": 478,
       "norm_label": "git integration for multi-llm orchestrator ===================================="
     },
     {
@@ -222084,7 +222084,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L73",
       "id": "vcs_service_rationale_73",
-      "community": 540,
+      "community": 575,
       "norm_label": "compute unique hash for deduplication."
     },
     {
@@ -222120,7 +222120,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L121",
       "id": "vcs_service_rationale_121",
-      "community": 575,
+      "community": 478,
       "norm_label": "abstract base class for git platform integration."
     },
     {
@@ -222219,7 +222219,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L254",
       "id": "vcs_service_rationale_254",
-      "community": 478,
+      "community": 540,
       "norm_label": "create a new github check run."
     },
     {
@@ -222237,7 +222237,7 @@
       "source_file": "vcs/service.py",
       "source_location": "L291",
       "id": "vcs_service_rationale_291",
-      "community": 540,
+      "community": 575,
       "norm_label": "post a pr review comment (inline on code)."
     },
     {
@@ -370269,9 +370269,9 @@
       "source_file": "logging.py",
       "source_location": "L30",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "logging_py",
-      "target": "orchestrator_logging_configure_logging",
-      "confidence_score": 1.0
+      "target": "orchestrator_logging_configure_logging"
     },
     {
       "relation": "contains",
@@ -370279,9 +370279,9 @@
       "source_file": "logging.py",
       "source_location": "L93",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "logging_py",
-      "target": "orchestrator_logging_fallback_configure",
-      "confidence_score": 1.0
+      "target": "orchestrator_logging_fallback_configure"
     },
     {
       "relation": "contains",
@@ -370289,9 +370289,9 @@
       "source_file": "logging.py",
       "source_location": "L103",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "logging_py",
-      "target": "orchestrator_logging_get_logger",
-      "confidence_score": 1.0
+      "target": "orchestrator_logging_get_logger"
     },
     {
       "relation": "rationale_for",
@@ -370309,9 +370309,9 @@
       "source_file": "logging.py",
       "source_location": "L1",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_rationale_1",
-      "target": "logging_py",
-      "confidence_score": 1.0
+      "target": "logging_py"
     },
     {
       "relation": "references",
@@ -370320,9 +370320,9 @@
       "source_file": "logging.py",
       "source_location": "L30",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_configure_logging",
-      "target": "logging_py_bool",
-      "confidence_score": 1.0
+      "target": "logging_py_bool"
     },
     {
       "relation": "references",
@@ -370331,9 +370331,9 @@
       "source_file": "logging.py",
       "source_location": "L30",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_configure_logging",
-      "target": "logging_py_str",
-      "confidence_score": 1.0
+      "target": "logging_py_str"
     },
     {
       "relation": "calls",
@@ -370342,9 +370342,9 @@
       "source_file": "logging.py",
       "source_location": "L90",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_configure_logging",
-      "target": "orchestrator_logging_fallback_configure",
-      "confidence_score": 1.0
+      "target": "orchestrator_logging_fallback_configure"
     },
     {
       "relation": "rationale_for",
@@ -370352,9 +370352,9 @@
       "source_file": "logging.py",
       "source_location": "L34",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_rationale_34",
-      "target": "orchestrator_logging_configure_logging",
-      "confidence_score": 1.0
+      "target": "orchestrator_logging_configure_logging"
     },
     {
       "relation": "references",
@@ -370363,9 +370363,9 @@
       "source_file": "logging.py",
       "source_location": "L93",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_fallback_configure",
-      "target": "logging_py_str",
-      "confidence_score": 1.0
+      "target": "logging_py_str"
     },
     {
       "relation": "references",
@@ -370374,9 +370374,9 @@
       "source_file": "logging.py",
       "source_location": "L103",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_get_logger",
-      "target": "logging_py_str",
-      "confidence_score": 1.0
+      "target": "logging_py_str"
     },
     {
       "relation": "rationale_for",
@@ -370384,9 +370384,9 @@
       "source_file": "logging.py",
       "source_location": "L94",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_rationale_94",
-      "target": "orchestrator_logging_fallback_configure",
-      "confidence_score": 1.0
+      "target": "orchestrator_logging_fallback_configure"
     },
     {
       "relation": "references",
@@ -370395,9 +370395,9 @@
       "source_file": "logging.py",
       "source_location": "L103",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_get_logger",
-      "target": "logging_py_any",
-      "confidence_score": 1.0
+      "target": "logging_py_any"
     },
     {
       "relation": "rationale_for",
@@ -370405,9 +370405,9 @@
       "source_file": "logging.py",
       "source_location": "L104",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "orchestrator_logging_rationale_104",
-      "target": "orchestrator_logging_get_logger",
-      "confidence_score": 1.0
+      "target": "orchestrator_logging_get_logger"
     },
     {
       "relation": "contains",
@@ -716958,5 +716958,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "8296af3203403a897c21f04dcf5bcefecc97e718"
+  "built_at_commit": "3ec96d301400011d9628825faaeec1ccdbc2eae0"
 }
