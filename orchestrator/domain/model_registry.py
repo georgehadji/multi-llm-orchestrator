@@ -175,6 +175,12 @@ class ModelRegistry:
     # NOTE: anthropic/claude-{opus,sonnet,haiku}-N-M (hyphen) are intentionally
     # NOT listed — OpenRouter normalizes them server-side (verified live call).
     UNAVAILABLE_MODELS = {
+        # OpenRouter retires these on 2026-12-31 (claude-opus-4.1: 2027-01-08).
+        # Same vendor where one fits; no other Microsoft model is live, so phi-4
+        # uses the fallback it was already paired with.
+        "anthropic/claude-opus-4.1": "anthropic/claude-opus-5",
+        "microsoft/phi-4": "google/gemma-3-27b-it",
+        "mistralai/codestral-2508": "mistralai/mistral-large-2512",
         # Dead on the live catalogue 2026-12-27 (CI "OpenRouter Model Audit"),
         # except the two Google image previews, which OpenRouter retires on
         # 2026-12-28. All targets verified live the same day, every entry one hop.
@@ -220,7 +226,7 @@ class ModelRegistry:
         #   qwen3-max / qwen3-max-thinking -> qwen3.7-max: current Qwen flagship.
         #   poolside/laguna-s-2.1 -> qwen3-coder-next: no poolside/ provider is
         #     live; this is a coding-agent substitute chosen by a maintainer.
-        "anthropic/claude-opus-4": "anthropic/claude-opus-4.1",
+        "anthropic/claude-opus-4": "anthropic/claude-opus-5",
         "anthropic/claude-sonnet-4": "anthropic/claude-sonnet-4.5",
         "openai/o1": "openai/gpt-5.2",
         "openai/o1-pro": "openai/gpt-5.6-sol-pro",
@@ -278,7 +284,7 @@ class ModelRegistry:
         # OpenAI — gpt-5-codex retired, replaced by the 5.1-codex family
         "openai/gpt-5-codex": "openai/gpt-5.1-codex-max",
         # Mistral — devstral-2512 no longer on OpenRouter under any id
-        "mistralai/devstral-2512": "mistralai/codestral-2508",
+        "mistralai/devstral-2512": "mistralai/mistral-large-2512",
         # Meta — 405B not on OpenRouter
         "meta-llama/llama-3.1-405b-instruct": "meta-llama/llama-3.3-70b-instruct",
         # xAI — grok-4-mini not on OpenRouter; use grok-4.20

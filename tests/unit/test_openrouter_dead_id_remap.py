@@ -15,12 +15,16 @@ import pytest
 
 from orchestrator.domain.model_registry import ModelRegistry
 from orchestrator.infrastructure.llm_client import UnifiedClient
-from orchestrator.models import COST_TABLE, Model
+from orchestrator.models import COST_TABLE, FALLBACK_CHAIN, ROUTING_TABLE, Model, TaskType
 
 pytestmark = pytest.mark.unit
 
 APPROVED_REMAP = {
-    "anthropic/claude-opus-4": "anthropic/claude-opus-4.1",
+    "anthropic/claude-opus-4": "anthropic/claude-opus-5",
+    "anthropic/claude-opus-4.1": "anthropic/claude-opus-5",
+    "microsoft/phi-4": "google/gemma-3-27b-it",
+    "mistralai/codestral-2508": "mistralai/mistral-large-2512",
+    "mistralai/devstral-2512": "mistralai/mistral-large-2512",
     "anthropic/claude-sonnet-4": "anthropic/claude-sonnet-4.5",
     "openai/o1": "openai/gpt-5.2",
     "openai/o1-pro": "openai/gpt-5.6-sol-pro",
@@ -77,11 +81,27 @@ def test_no_redirect_chains():
     assert chained == {}, f"UNAVAILABLE_MODELS has multi-hop chains: {chained}"
 
 
+def test_no_fallback_is_sent_to_the_same_model_as_the_primary():
+    """Compare the IDs after redirection: two entries can end up as one model."""
+    image_models = ROUTING_TABLE[TaskType.IMAGE_GEN]
+
+    def sent_id(model):
+        replacement = ModelRegistry.get_replacement_model(model.value) or model.value
+        # Same rule as UnifiedClient.call: an image model is never swapped for a text one.
+        new = Model._value2member_map_.get(replacement, model)
+        return replacement if (model in image_models) == (new in image_models) else model.value
+
+    same = [m.value for m, fallback in FALLBACK_CHAIN.items() if sent_id(m) == sent_id(fallback)]
+    assert same == [], f"a failed call would be retried on the same model: {same}"
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "model,sent_id,charged_as",
     [
         (Model.ZHIPU_GLM_5_TURBO, "z-ai/glm-5.2", Model("z-ai/glm-5.2")),
+        (Model.PHI_4, "google/gemma-3-27b-it", Model.GEMMA_3_27B),
+        (Model.CODESTRAL_2508, "mistralai/mistral-large-2512", Model.MISTRAL_LARGE_2512),
         # The replacement is not in Model, so the old price stands in for it.
         (Model.XIAOMI_MIMO_V2_5_PRO, "xiaomi/mimo-v2.6-pro", Model.XIAOMI_MIMO_V2_5_PRO),
         (Model.GPT_5_IMAGE, "openai/gpt-5.4-image-2", Model("openai/gpt-5.4-image-2")),
