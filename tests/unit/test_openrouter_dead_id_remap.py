@@ -81,10 +81,17 @@ def test_no_redirect_chains():
     assert chained == {}, f"UNAVAILABLE_MODELS has multi-hop chains: {chained}"
 
 
-def test_phi_4_falls_back_to_a_different_model_than_its_replacement():
-    assert FALLBACK_CHAIN[Model.PHI_4].value != ModelRegistry.get_replacement_model(
-        "microsoft/phi-4"
-    )
+@pytest.mark.parametrize(
+    "model",
+    [Model.PHI_4, Model.LLAMA_3_3_70B, Model.LONGCAT_2_0, Model.ZHIPU_GLM_5_TURBO],
+)
+def test_fallback_is_sent_to_a_different_model_than_the_primary(model):
+    """Compare the IDs after redirection: two entries can end up as one model."""
+
+    def sent_id(m):
+        return ModelRegistry.get_replacement_model(m.value) or m.value
+
+    assert sent_id(FALLBACK_CHAIN[model]) != sent_id(model)
 
 
 @pytest.mark.asyncio
