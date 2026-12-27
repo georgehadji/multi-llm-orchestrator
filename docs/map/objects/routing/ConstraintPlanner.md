@@ -3,49 +3,57 @@ type: object
 cluster: routing
 universe: leftover
 status: verified
-verified: 2026-10-22 at 26fbe258 (source unchanged since d74829e6)
+verified: 2026-12-26 at f22cd993
 entity: orchestrator/planner.py
 ---
 
 # ConstraintPlanner
 
-Picks a model for a task by filtering on health, policy, capability, budget and rate limits, then scoring the survivors. Built by the container, but its selection methods are only called from tests.
+Picks a model for a task by filtering on health, policy, capability, budget and rate limits, then scoring the survivors. The container builds it, but its selection methods are only called from tests. A run uses it as a holder of model profiles.
 
 ## Why this shape
 
-Selection is split into filters plus a pluggable optimization backend (`GreedyBackend` by default) so a different strategy can be swapped in, with an optional shadow backend for comparison (`planner.py:175-210`). The static `FALLBACK_CHAIN` is meant to be replaced at runtime by `replan()` (`planner.py:346-349`).
+Selection is split into filters plus a pluggable optimization backend (`GreedyBackend` by default) so a different strategy can be swapped in, with an optional shadow backend for comparison. `replan` is meant to replace the static `FALLBACK_CHAIN`.
 
 ## Shape
 
-- Constructor: `profiles`, `policy_engine`, `api_health`, optional `backend`, `cost_predictor`, `shadow_backend` (`planner.py:175-190`).
-- `select_model` (`:216`), `select_reviewer` (cross-provider first, `:270`), `replan` (`:335`).
-- Five filters in `_apply_filters`: API health, policy, capability for the task type, budget, rate limit (`:378-475`).
-- `_estimate_typical_cost` uses `CostPredictor` when it has learned data, else token-count pricing (`:477-497`).
-- `_score` is quality × trust ÷ (estimated cost + ε) (`:499-511`).
+- Constructor: `profiles`, `policy_engine`, `api_health`, optional `backend`, `cost_predictor`, `shadow_backend`.
+- `select_model`, `select_reviewer` (cross-provider first), `replan`.
+- Five filters in `_apply_filters`: API health, policy, capability for the task type, budget, rate limit.
+- `_estimate_typical_cost` uses `CostPredictor` when it has learned data, else token-count pricing.
+- `_score` is quality times trust, divided by estimated cost plus a small constant.
 
-Citations: `orchestrator/planner.py:165-511`
+Citations: `orchestrator/planner.py`, `ConstraintPlanner`
+
+## Which code picks the model in a run
+
+1. `orchestrator/engine_core/pipeline_executor.py`, `PipelineExecutor.execute` and `orchestrator/engine_core/stages/generate.py`, `GenerateStage.process` use `task.preferred_model`, else `orchestrator/model_selector.py`, `ModelSelector.select`: the first healthy model for the task type.
+2. If that call fails, `GenerateStage` tries one hop of `FALLBACK_CHAIN`.
+3. If the score is low, `EnhancedSelfConsistencyStage` retries with the `FALLBACK_CHAIN` entry.
+4. The reviewer comes from `orchestrator/engine_core/utilities.py`, `_select_reviewer`.
+5. Decomposition uses `ModelSelector.decomposition_model`, which reads its own list, `_RELIABLE_DECOMPOSITION_MODELS`.
 
 ## Connected to
 
-- **owns:** the shared `RateLimitTracker` (`planner.py:190`).
-- **owned-by:** the container builds it without a `cost_predictor` or backend (`engine_core/container.py:611-613`); it is held as `planner` (`:220`).
-- **joins:** `engine.py:806` and `:837` read `self._c.planner._profiles`; the profiles are `ModelProfile` from `policy.py:77`.
-- **looks-like-but-is-not:** `application/fallback_handler.py` has its own `select_model` (`:136`) and `select_reviewer` (`:169`) that read `ROUTING_TABLE` directly (`:103-106`), and `task_executor.py:179` calls that one.
+- **owns:** a `RateLimitTracker`. Nothing records into it: `orchestrator/engine.py`, `Orchestrator._record_success` looks for the tracker on `ProjectPlanner`, which has none, and swallows the error.
+- **owned-by:** `orchestrator/engine_core/container.py`, `ServiceContainer`, which builds it without a `cost_predictor`.
+- **joins:** `Orchestrator._apply_warm_start` and `orchestrator/agents/pool.py` read its `_profiles`, a map of `orchestrator/policy.py`, `ModelProfile`.
+- **looks-like-but-is-not:** `orchestrator/application/fallback_handler.py`, `FallbackHandler` has methods with the same names, but nothing in `orchestrator/` constructs it. `ProjectPlanner` orders tasks and picks no model.
 
 ## If you change this
 
-- **Hits:** `tests/unit/test_planner.py` and `tests/integration/test_acr_parity.py:61-62` (the only callers of its selection methods that I found); `container.py`; `engine.py`'s use of `_profiles`.
-- **Does not hit:** the model actually chosen at run time. `FallbackHandler` does that, so editing the planner's filters or scoring does not change production routing.
-- **Predictor not wired:** the container builds the planner without a `CostPredictor` (`container.py:611-613`), so `_estimate_typical_cost` uses the static estimate by default.
-- **Caveat:** a grep for `select_model(`, `select_reviewer` and `.replan(` found no production callers. A call through a dynamic name would not show.
+- **Hits:** `tests/unit/test_planner.py` and `tests/integration/test_acr_parity.py`; and, for `_profiles` only, the readers above.
+- **Does not hit:** the model chosen at run time, so policy, budget and rate-limit filters here do not constrain a run. The `ORCH_ACR_BACKEND` setting swaps this planner's backend, so it does not change a run's choice either.
+- **Caveat:** a search for `select_model(`, `select_reviewer(` and `.replan(` found no production callers. A call through a dynamic name would not show.
 
 ## Surfaces
 
 | Surface | Role |
 |---|---|
-| `engine.py` | reads `_profiles` |
+| `orchestrator/engine.py`, `orchestrator/agents/pool.py` | reads `_profiles` |
 | tests | calls the selection methods |
 
 ## See
 
-- Source: `orchestrator/planner.py:165`; [CostPredictor](../money/CostPredictor.md)
+- [Model](Model.md), [CostPredictor](../money/CostPredictor.md)
+- Checked against the working tree, which had uncommitted edits to `orchestrator/engine.py` and `orchestrator/engine_core/container.py`.

@@ -3,7 +3,7 @@ type: object
 cluster: work
 universe: live
 status: verified
-verified: 2026-10-22 at 80161d2c (source unchanged since d74829e6)
+verified: 2026-12-26 at f22cd993
 entity: orchestrator/models.py
 ---
 
@@ -13,38 +13,41 @@ The whole run in one serializable object: description, criteria, budget, tasks, 
 
 ## Why this shape
 
-Resume needs everything in one blob. All eight fields are written and read back by `_state_to_dict` / `_state_from_dict` (`infrastructure/state.py:202-225`), so unlike `Task` and `TaskResult` nothing is dropped.
+Resume needs everything in one blob. All eight fields are written and read back by `_state_to_dict` and `_state_from_dict`, so nothing is dropped at this level. The [Task](Task.md) and [TaskResult](TaskResult.md) objects inside it do lose fields.
 
 ## Shape
 
-- `project_description`, `success_criteria`, `budget: Budget | None` (`models.py:1195-1199`).
-- `tasks: dict[str, Task]`, `results: dict[str, TaskResult]` (`models.py:1201-1203`).
-- `api_health: dict[str, bool]`, `status = PARTIAL_SUCCESS`, `execution_order: list[str]` (`models.py:1205-1209`).
-- `Budget` is imported into `models.py` from `budget.py` (`models.py:1054`), so `models.Budget` works but the class lives in `budget.py:36`.
+- `project_description`, `success_criteria`, `budget: Budget | None`.
+- `tasks: dict[str, Task]`, `results: dict[str, TaskResult]`.
+- `api_health: dict[str, bool]`, `status = PARTIAL_SUCCESS`, `execution_order: list[str]`.
+- There is no `project_id` field. The id is the key in the `projects` table, passed separately to `StateManager.save_project`.
 
-Citations: `orchestrator/models.py:1191-1209`
+Citations: `orchestrator/models.py`, `ProjectState`; `orchestrator/infrastructure/state.py`, `_state_to_dict`
 
 ## Connected to
 
-- **owns:** [Task](Task.md), [TaskResult](TaskResult.md), a `Budget`, a `ProjectStatus` ([WorkEnums](WorkEnums.md)).
-- **owned-by:** returned by `Orchestrator.run_project` (`engine.py:955`) and `run_job` (`engine.py:1080`).
-- **joins:** stored by `StateManager.save_project` / `save_checkpoint` / `load_project` (`infrastructure/state.py:349`, `:378`, `:423`).
-- **looks-like-but-is-not:** `BudgetHierarchy` (`cost.py:136`) is cross-run and is not stored here.
+- **owns:** [Task](Task.md), [TaskResult](TaskResult.md), a [Budget](../money/Budget.md), a `ProjectStatus` ([WorkEnums](WorkEnums.md)).
+- **owned-by:** returned by `orchestrator/engine.py`, `Orchestrator.run_project` and `Orchestrator.run_job`.
+- **joins:** built by `orchestrator/engine_core/state_coordinator.py`, `StateCoordinator.make_state`; stored by `orchestrator/infrastructure/state.py`, `StateManager.save_project` and read by `StateManager.load_project`.
+- **looks-like-but-is-not:** `BudgetHierarchy` is cross-run and is not stored here.
 
 ## If you change this
 
-- **Hits:** `_state_to_dict` / `_state_from_dict`; `infrastructure/state_migration.py`; `engine_core/state_coordinator.py`, `engine_core/pipeline_runner.py`, `application/resumption_service.py`; about 32 files reference it.
-- **Does not hit:** `Verdict`, and `BudgetHierarchy`.
-- **Old checkpoints:** a new required field breaks `_state_from_dict` for saved blobs; give it a default and read it with `d.get`.
+- **Hits:** `_state_to_dict` and `_state_from_dict`; `StateCoordinator.make_state`, which names each field; `orchestrator/application/project_runner.py`, `ProjectRunner.run_project`; `orchestrator/application/resumption_service.py`, `ResumptionService.resume`; `orchestrator/output_writer.py`, `_write_summary_json`.
+- **Does not hit:** `Verdict` and `BudgetHierarchy`. `StateManager.save_checkpoint` also takes this object, but only tests call it, so the `checkpoints` table has no live writer.
+- **Old saves:** a new required field makes `_state_from_dict` fail. `StateManager._deserialize_state` then logs a warning and returns `None`, and the run starts from the beginning instead of resuming. Give a new field a default and read it with `d.get`.
+- **None budget:** the type allows `budget=None`, but `_state_to_dict` reads the budget without a check, so such a state cannot be saved.
+- Tests: `tests/unit/test_audit_wave_c.py`, `test_c2_project_runner_wires_a_partial_state_save`; `tests/integration/test_project_runner.py`, `test_run_project_resumes_partial_state`.
 
 ## Surfaces
 
 | Surface | Role |
 |---|---|
-| `engine.py`, `application/project_runner.py` | writes |
-| `infrastructure/state.py` | reads and writes |
-| `api_server.py`, `dashboard_core/core.py`, writers | reads |
+| `StateCoordinator`, `ProjectRunner`, `ResumptionService` | writes |
+| `orchestrator/infrastructure/state.py` | reads and writes |
+| `orchestrator/output_writer.py`, `orchestrator/entrypoints/cli_dispatch.py` | reads |
 
 ## See
 
-- Source: `orchestrator/models.py:1191`
+- Process: [save-and-resume-run](../../processes/save-and-resume-run.md)
+- Checked against the working tree, which had uncommitted edits to `orchestrator/engine.py` and `orchestrator/application/project_runner.py`.

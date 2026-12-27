@@ -115,6 +115,10 @@ class FeatureFlags(BaseSettings):
     # ── taste-skill design quality gates ──────────────────────────────────
     taste_skill_enabled: bool = True  # Inject taste-skill anti-slop prefix for frontend tasks
     image_reference_pipeline: bool = False  # Pre-generate text visual context before code gen
+    # Award-winning-site design brief (awwwards-mcp via npx) for LLM website builds.
+    # Opt-in: runs a third-party npm package and sends it the client's name, industry and description.
+    # Best effort: no npx, no network or a timeout just skips it.
+    awwwards_enabled: bool = False
 
     # ── Reranking gates ───────────────────────────────────────────────────
     vs_reranking_enabled: bool = False  # CandidateSelector for VS: score top-k candidates

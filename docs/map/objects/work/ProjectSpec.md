@@ -3,7 +3,7 @@ type: object
 cluster: work
 universe: leftover
 status: verified
-verified: 2026-10-22 at 80161d2c (source unchanged since d74829e6)
+verified: 2026-12-26 at f22cd993
 entity: orchestrator/models.py
 ---
 
@@ -13,22 +13,22 @@ Input for App Store asset generation: a name, a description and criteria. It is 
 
 ## Why this shape
 
-Three plain strings, documented as "Project specification for App Store asset generation" (`models.py:1377-1398`).
+Three plain strings, documented as "Project specification for App Store asset generation".
 
 ## Shape
 
-- `name`, `description=""`, `criteria=""` (`models.py:1394-1398`).
+- `name`, `description=""`, `criteria=""`.
 
-Citations: `orchestrator/models.py:1376-1398`
+Citations: `orchestrator/models.py`, `ProjectSpec`
 
 ## Who uses it
 
-`app_store_assets.py:32,114` and `appbuilder/store_assets.py:32,114` only. Narrow use, so `leftover`, not `live` for the main path.
+Only `orchestrator/app_store_assets.py`, `AppStoreAssetGenerator` and `orchestrator/appbuilder/store_assets.py`, `AppStoreAssetGenerator`. No other module was found that calls either generator, so it is `leftover`.
 
 ## Connected to
 
 - **owns / owned-by:** none.
-- **looks-like-but-is-not:** `ProjectSpec` in `application/conversation_agent.py:40`. That one holds `project_description`, `success_criteria`, `target_users`, `core_features`, `tech_stack`, `platform` and feeds the orchestrator from chat. `entrypoints/chat_cli.py:149` mentions "ProjectSpec" in a docstring; which class it means was not checked.
+- **looks-like-but-is-not:** `orchestrator/application/conversation_agent.py`, `ProjectSpec`. That one holds `project_description`, `success_criteria`, `core_features`, `platform` and more, and feeds the orchestrator from chat through `to_orchestrator_args`.
 
 ## If you change this
 
@@ -39,8 +39,4 @@ Citations: `orchestrator/models.py:1376-1398`
 
 | Surface | Role |
 |---|---|
-| `app_store_assets.py`, `appbuilder/store_assets.py` | reads |
-
-## See
-
-- Source: `orchestrator/models.py:1376`; chat version `orchestrator/application/conversation_agent.py:40`
+| `orchestrator/app_store_assets.py`, `orchestrator/appbuilder/store_assets.py` | reads |

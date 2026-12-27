@@ -1,44 +1,40 @@
 # Noun index
 
-One line per noun. Paths are relative to `orchestrator/`. All entries are `stub`: named from an inventory, not yet verified against source. Universe is `live` unless stated.
+One line per noun. Universe is `live` unless stated. Entries under `work`, `routing` and `money` have a card with its own date and commit. Entries under `ports` and `pipeline` are stubs: names from an inventory, not checked against source.
 
 ## work
-All verified 2026-10-22 at 80161d2c.
-- [ProjectState](work/ProjectState.md) — verified — `models.py:1192`
-- [Task](work/Task.md) — verified — `models.py:1077`
-- [TaskResult](work/TaskResult.md) — verified — `models.py:1125`
-- [AttemptRecord](work/AttemptRecord.md) — verified — `models.py:1177`
-- [Verdict](work/Verdict.md) — verified — `models.py:1062`
-- [WorkEnums](work/WorkEnums.md) (`TaskType`, `TaskStatus`, `ProjectStatus`) — verified — `models.py:65,838,823`
-- [ProjectSpec](work/ProjectSpec.md) — verified, leftover (App Store assets only) — `models.py:1377`
-- [JobSpec](work/JobSpec.md) — verified, ghost (no importer; live one is `policy.py:227`) — `models.py:1220`
+- [ProjectState](work/ProjectState.md) — the whole run, saved and resumed — `orchestrator/models.py`
+- [Task](work/Task.md) — one unit of work — `orchestrator/models.py`
+- [TaskResult](work/TaskResult.md) — what one task produced — `orchestrator/models.py`
+- [AttemptRecord](work/AttemptRecord.md) — one low-scoring attempt — `orchestrator/models.py`
+- [WorkEnums](work/WorkEnums.md) (`TaskType`, `TaskStatus`, `ProjectStatus`, `RESUMABLE_STATUSES`) — `orchestrator/models.py`
+- [Verdict](work/Verdict.md) — ghost, no run builds a verifier — `orchestrator/models.py`
+- [ProjectSpec](work/ProjectSpec.md) — leftover, App Store assets only — `orchestrator/models.py`
+- [JobSpec](work/JobSpec.md) — ghost, no importer; the live one is in `orchestrator/policy.py` — `orchestrator/models.py`
 
 ## routing
-All verified 2026-10-22 at 26fbe258.
-- [Model](routing/Model.md) (with `ROUTING_TABLE`, `FALLBACK_CHAIN`, `COST_TABLE`) — verified — `models.py:138`
-- [ModelRegistry](routing/ModelRegistry.md) (with `ModelConfig`) — verified — `domain/model_registry.py:49`
-- [ConstraintPlanner](routing/ConstraintPlanner.md) — verified, leftover (selection only called from tests) — `planner.py:165`
-- [CapabilityVector](routing/CapabilityVector.md) — verified, ghost (inert field) — `domain/capability_vector.py:19`
-- [PhasePolicy](routing/PhasePolicy.md) (with `Phase`, `ReasoningEffort`) — verified, ghost (only tests import it) — `domain/phase_policy.py:62`
+- [Model](routing/Model.md) (with `ROUTING_TABLE`, `FALLBACK_CHAIN`, `COST_TABLE`) — `orchestrator/models.py`
+- [ModelRegistry](routing/ModelRegistry.md) (with `ModelConfig`) — reasoning pipelines and audit scripts only — `orchestrator/domain/model_registry.py`
+- [ConstraintPlanner](routing/ConstraintPlanner.md) — leftover, selection only called from tests — `orchestrator/planner.py`
+- [CapabilityVector](routing/CapabilityVector.md) — ghost, inert field — `orchestrator/domain/capability_vector.py`
+- [PhasePolicy](routing/PhasePolicy.md) (with `Phase`, `ReasoningEffort`) — ghost, only tests import it — `orchestrator/domain/phase_policy.py`
 
 ## money
-All verified 2026-10-22 at 3b5f746d.
-- [Budget](money/Budget.md) — verified — `budget.py:36`
-- [BudgetHierarchy](money/BudgetHierarchy.md) — verified — `cost.py:136`
-- [CostPredictor](money/CostPredictor.md) — verified — `cost.py:499`
-- [CostForecaster](money/CostForecaster.md) (with `ForecastReport`, `RiskLevel`) — verified, ghost (no call site found) — `cost.py:580`
-- [TokenBudgetManager](money/TokenBudgetManager.md) — verified, ghost (no live caller) — `infrastructure/token_budget.py:136`
+- [Budget](money/Budget.md) — spend and time of one run — `orchestrator/budget.py`
+- [BudgetHierarchy](money/BudgetHierarchy.md) — caps across runs, only if the caller passes one — `orchestrator/cost.py`
+- [CostPredictor](money/CostPredictor.md) — ghost, accepted and stored but never used — `orchestrator/cost.py`
+- [CostForecaster](money/CostForecaster.md) (with `ForecastReport`, `RiskLevel`) — ghost, no call site found — `orchestrator/cost.py`
+- [TokenBudgetManager](money/TokenBudgetManager.md) — ghost, no live caller — `orchestrator/infrastructure/token_budget.py`
 
-## ports
-- Port protocols (Cache, State, Event, Config, LLMClient, Planner, Telemetry, Tracing, PolicyEngine, HookRegistry, Validator, TaskExecutor, TaskQueue, SkillStore) — stub — `domain/ports.py`
-- `Null*` adapters — stub — `domain/ports.py`
-- `StateManager` — stub — `infrastructure/state.py`
-- `UnifiedClient`, `APIResponse` — stub — `infrastructure/llm_client.py`
+## ports (stubs)
+- Port protocols and `Null*` adapters — `orchestrator/domain/ports.py`
+- `StateManager` — `orchestrator/infrastructure/state.py`
+- `UnifiedClient`, `APIResponse` — `orchestrator/infrastructure/llm_client.py`
 
-## pipeline
-- `TaskPipeline`, `PipelineContext`, `PipelineStage` — stub — `engine_core/pipeline.py`
-- Stages (generate, critique, evaluate, validate, preflight, constitution gate) — stub — `engine_core/stages/`
-- `ProjectConstitution` — stub — `domain/constitution.py`
+## pipeline (stubs)
+- `TaskPipeline`, `PipelineContext`, `PipelineStage` — `orchestrator/engine_core/pipeline.py`
+- Stages — `orchestrator/engine_core/stages/`
+- `ProjectConstitution` — `orchestrator/domain/constitution.py`
 
-## leftover (not nouns, listed so nobody builds on them)
-- `state.py`, `api_clients.py` — shims over `infrastructure/`
+## leftover files (not nouns, listed so nobody builds on them)
+- `orchestrator/state.py`, `orchestrator/api_clients.py` — shims over `orchestrator/infrastructure/`
