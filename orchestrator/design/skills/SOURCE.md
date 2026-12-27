@@ -37,7 +37,7 @@
 
 ## awwwards-mcp (not vendored, run at build time)
 
-`design/awwwards_client.py` runs the npm package `awwwards-mcp` (https://github.com/INSANE0777/Awwwards-mcp, MIT, Node >= 22.13) through `npx -y awwwards-mcp@<pinned version>` and asks it for a design brief before an LLM website build. The version is pinned in `PACKAGE`; bump it deliberately, and prefer a release at least two weeks old. On by default; `ORCH_AWWWARDS_ENABLED=false` turns it off. The upstream README limits use to personal, non-commercial inspiration, and screenshots and content stay with Awwwards and the site creators.
+`design/awwwards_client.py` runs the npm package `awwwards-mcp` (https://github.com/INSANE0777/Awwwards-mcp, MIT, Node >= 22.13) through `npx -y awwwards-mcp@<pinned version>` and asks it for a design brief before an LLM website build. The version is pinned in `PACKAGE`; bump it deliberately, and prefer a release at least two weeks old. Off by default; `ORCH_AWWWARDS_ENABLED=true` turns it on. The package gets only the environment variables listed in `_ENV_KEYS`, never API keys. It still runs as the current user, so it can read files that user can read, including a `.env` file. The upstream README limits use to personal, non-commercial inspiration, and screenshots and content stay with Awwwards and the site creators.
 
 ## To refresh
 
