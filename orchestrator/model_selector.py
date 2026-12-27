@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from .domain.model_registry import ModelRegistry
 from .models import Model, TaskType, get_provider
 
 if TYPE_CHECKING:
@@ -162,12 +163,18 @@ class ModelSelector:
                 "_COMPLEXITY_KEYWORDS/_TECH_STACK_KEYWORDS are declared but not "
                 "wired into this selection"
             )
+
+        # Structured decomposition calls OpenRouter directly, not through UnifiedClient,
+        # so nothing would swap a retired model for its replacement.
+        def usable(m: Model) -> bool:
+            return self._health.get(m, True) and not ModelRegistry.get_replacement_model(m.value)
+
         for m in _RELIABLE_DECOMPOSITION_MODELS:
-            if self._health.get(m, True):
+            if usable(m):
                 return m
 
         # Fallback: find any healthy model, preferring cheaper
-        healthy = [m for m in Model if self._health.get(m, True)]
+        healthy = [m for m in Model if usable(m)]
         if not healthy:
             return Model.GPT_4O_MINI  # Ultimate fallback
         return min(healthy, key=lambda m: self._costs.get_cost(m)["output"])
