@@ -2,10 +2,22 @@
 Unit tests for PipelineContext dataclass and its invariants.
 """
 
+import json
+
 import pytest
 
 from orchestrator.engine_core.pipeline import PipelineContext
-from orchestrator.models import Task, TaskResult, TaskStatus, TaskType
+from orchestrator.budget import Budget
+from orchestrator.models import (
+    AttemptRecord,
+    Model,
+    ProjectState,
+    ProjectStatus,
+    Task,
+    TaskResult,
+    TaskStatus,
+    TaskType,
+)
 
 
 @pytest.fixture
@@ -91,3 +103,46 @@ def test_attempt_history_defaults(sample_task):
 
     result = ctx.to_task_result(TaskStatus.DEGRADED)
     assert result.attempt_history == []
+
+
+@pytest.mark.unit
+def test_retried_task_is_written_to_summary_json(sample_task, tmp_path):
+    """The writer reads every AttemptRecord field, so the result must keep them all."""
+    from orchestrator.output_writer import write_output_dir
+
+    record = AttemptRecord(
+        attempt_num=0,
+        model_used="gpt-4o-mini",
+        output_snippet="first try",
+        failure_reason="Score 0.500 below threshold 0.850",
+        validators_failed=["ruff"],
+        score=0.5,
+    )
+    ctx = PipelineContext(
+        task=sample_task, output="done", score=0.9, model=Model.GPT_4O_MINI, attempt=1
+    )
+    ctx.attempt_history.append(record)
+    result = ctx.to_task_result()
+    assert result.attempt_history == [record]
+
+    state = ProjectState(
+        project_description="d",
+        success_criteria="s",
+        budget=Budget(max_usd=1.0),
+        tasks={sample_task.id: sample_task},
+        results={sample_task.id: result},
+        status=ProjectStatus.SUCCESS,
+        execution_order=[sample_task.id],
+    )
+    out = write_output_dir(state, tmp_path / "out")
+
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["tasks"][0]["attempt_history"] == [
+        {
+            "attempt_num": 0,
+            "model_used": "gpt-4o-mini",
+            "output_snippet": "first try",
+            "failure_reason": "Score 0.500 below threshold 0.850",
+            "validators_failed": ["ruff"],
+        }
+    ]
