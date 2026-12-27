@@ -51,6 +51,10 @@ def _get_vs_sampler(client):
 logger = logging.getLogger("orchestrator.engine_core.stages.self_consistency")
 
 
+# Attempts per task. The unattended guard reads it as the run's retry cap.
+MAX_TASK_ATTEMPTS = 2
+
+
 class EnhancedSelfConsistencyStage:
     """Check if output quality meets threshold; signal retry if not.
 
@@ -72,14 +76,14 @@ class EnhancedSelfConsistencyStage:
     @classmethod
     def build_kwargs(cls, **deps):
         return {
-            "max_attempts": 2,
+            "max_attempts": MAX_TASK_ATTEMPTS,
             "quality_threshold": 0.7,
             "ara_strategy": deps.get("ara_strategy"),
         }
 
     def __init__(
         self,
-        max_attempts: int = 2,
+        max_attempts: int = MAX_TASK_ATTEMPTS,
         quality_threshold: float = 0.7,
         ara_strategy: Any = None,
         verifier: Any = None,
