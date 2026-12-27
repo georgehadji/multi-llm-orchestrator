@@ -15,7 +15,7 @@
   "meta-llama/llama-4-scout": "meta-llama/llama-3.3-70b-instruct",
   "meta-llama/llama-3.3-70b-instruct": "nousresearch/hermes-3-llama-3.1-70b",
   "meta-llama/llama-3.1-405b-instruct": "anthropic/claude-sonnet-5",
-  "microsoft/phi-4": "google/gemma-3-27b-it",
+  "microsoft/phi-4": "meta-llama/llama-3.3-70b-instruct",
   "google/gemma-3-27b-it": "meta-llama/llama-3.3-70b-instruct",
   "nousresearch/hermes-3-llama-3.1-70b": "meta-llama/llama-3.3-70b-instruct",
   "openrouter/auto": "meta-llama/llama-3.3-70b-instruct",

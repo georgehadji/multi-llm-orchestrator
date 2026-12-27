@@ -157,7 +157,7 @@ class Model(Enum):
     QWEN_NEXT_80B = "qwen/qwen3-next-80b-a3b-instruct"
     GLM_4_7_FLASH = "z-ai/glm-4.7-flash"
     MINIMAX_M2_5 = "minimax/minimax-m2.5"
-    DEVSTRAL_2512 = "mistralai/devstral-2512"  # DEPRECATED — retired, use CODESTRAL_2508
+    DEVSTRAL_2512 = "mistralai/devstral-2512"  # DEPRECATED — retired, use MISTRAL_LARGE_2512
     CODESTRAL_2508 = "mistralai/codestral-2508"  # $0.30/$0.90, 256K ctx, coding specialist
     MISTRAL_LARGE_2512 = "mistralai/mistral-large-2512"
     GLM_5 = "z-ai/glm-5"

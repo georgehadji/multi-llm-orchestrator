@@ -15,12 +15,16 @@ import pytest
 
 from orchestrator.domain.model_registry import ModelRegistry
 from orchestrator.infrastructure.llm_client import UnifiedClient
-from orchestrator.models import COST_TABLE, Model
+from orchestrator.models import COST_TABLE, FALLBACK_CHAIN, Model
 
 pytestmark = pytest.mark.unit
 
 APPROVED_REMAP = {
-    "anthropic/claude-opus-4": "anthropic/claude-opus-4.1",
+    "anthropic/claude-opus-4": "anthropic/claude-opus-5",
+    "anthropic/claude-opus-4.1": "anthropic/claude-opus-5",
+    "microsoft/phi-4": "google/gemma-3-27b-it",
+    "mistralai/codestral-2508": "mistralai/mistral-large-2512",
+    "mistralai/devstral-2512": "mistralai/mistral-large-2512",
     "anthropic/claude-sonnet-4": "anthropic/claude-sonnet-4.5",
     "openai/o1": "openai/gpt-5.2",
     "openai/o1-pro": "openai/gpt-5.6-sol-pro",
@@ -77,11 +81,19 @@ def test_no_redirect_chains():
     assert chained == {}, f"UNAVAILABLE_MODELS has multi-hop chains: {chained}"
 
 
+def test_phi_4_falls_back_to_a_different_model_than_its_replacement():
+    assert FALLBACK_CHAIN[Model.PHI_4].value != ModelRegistry.get_replacement_model(
+        "microsoft/phi-4"
+    )
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "model,sent_id,charged_as",
     [
         (Model.ZHIPU_GLM_5_TURBO, "z-ai/glm-5.2", Model("z-ai/glm-5.2")),
+        (Model.PHI_4, "google/gemma-3-27b-it", Model.GEMMA_3_27B),
+        (Model.CODESTRAL_2508, "mistralai/mistral-large-2512", Model.MISTRAL_LARGE_2512),
         # The replacement is not in Model, so the old price stands in for it.
         (Model.XIAOMI_MIMO_V2_5_PRO, "xiaomi/mimo-v2.6-pro", Model.XIAOMI_MIMO_V2_5_PRO),
         (Model.GPT_5_IMAGE, "openai/gpt-5.4-image-2", Model("openai/gpt-5.4-image-2")),
