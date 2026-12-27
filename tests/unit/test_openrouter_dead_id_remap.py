@@ -15,7 +15,7 @@ import pytest
 
 from orchestrator.domain.model_registry import ModelRegistry
 from orchestrator.infrastructure.llm_client import UnifiedClient
-from orchestrator.models import COST_TABLE, FALLBACK_CHAIN, Model
+from orchestrator.models import COST_TABLE, FALLBACK_CHAIN, ROUTING_TABLE, Model, TaskType
 
 pytestmark = pytest.mark.unit
 
@@ -81,17 +81,18 @@ def test_no_redirect_chains():
     assert chained == {}, f"UNAVAILABLE_MODELS has multi-hop chains: {chained}"
 
 
-@pytest.mark.parametrize(
-    "model",
-    [Model.PHI_4, Model.LLAMA_3_3_70B, Model.LONGCAT_2_0, Model.ZHIPU_GLM_5_TURBO],
-)
-def test_fallback_is_sent_to_a_different_model_than_the_primary(model):
+def test_no_fallback_is_sent_to_the_same_model_as_the_primary():
     """Compare the IDs after redirection: two entries can end up as one model."""
+    image_models = ROUTING_TABLE[TaskType.IMAGE_GEN]
 
-    def sent_id(m):
-        return ModelRegistry.get_replacement_model(m.value) or m.value
+    def sent_id(model):
+        replacement = ModelRegistry.get_replacement_model(model.value) or model.value
+        # Same rule as UnifiedClient.call: an image model is never swapped for a text one.
+        new = Model._value2member_map_.get(replacement, model)
+        return replacement if (model in image_models) == (new in image_models) else model.value
 
-    assert sent_id(FALLBACK_CHAIN[model]) != sent_id(model)
+    same = [m.value for m, fallback in FALLBACK_CHAIN.items() if sent_id(m) == sent_id(fallback)]
+    assert same == [], f"a failed call would be retried on the same model: {same}"
 
 
 @pytest.mark.asyncio
