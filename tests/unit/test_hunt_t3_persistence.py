@@ -206,18 +206,23 @@ async def test_t3b1_07_rollback_signals_failed_content_restore(tmp_path: Path) -
 
 
 @pytest.mark.asyncio
-async def test_t3b1_08_rapid_captures_get_distinct_point_ids(tmp_path: Path) -> None:
+async def test_t3b1_08_rapid_captures_get_distinct_point_ids(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Fires T3B1-08 without the fix; passes with it. Violated property:
     point_id must uniquely identify the restore point the caller created,
-    even across two capture() calls issued within the same wall-clock
-    second (the original int(time.time()) truncation collides here)."""
+    even across two capture() calls that read the same clock value. The
+    clock is frozen because Windows can advance it only about once a
+    millisecond, so the collision would otherwise come and go."""
+    from orchestrator.state_mgmt import restore_points
     from orchestrator.state_mgmt.restore_points import RestorePointManager
 
+    monkeypatch.setattr(restore_points.time, "time_ns", lambda: 1_700_000_000_000_000_000)
     mgr = RestorePointManager(storage_dir=str(tmp_path))
     p1 = await mgr.capture(label="first")
-    p2 = await mgr.capture(label="second")  # same wall-clock second as p1
+    p2 = await mgr.capture(label="second")  # same clock value as p1
 
-    assert p1.point_id != p2.point_id, "two captures in the same second collided"
+    assert p1.point_id != p2.point_id, "two captures at the same clock value collided"
 
     discarded = await mgr.discard_from(p2.point_id)
     assert discarded == 1, "discard_from acted on the wrong (older) colliding point"
