@@ -1,18 +1,25 @@
 """Unit tests for the awwwards-mcp design-brief client.
 
 The real server is never started: tests drive the client against a tiny fake
-MCP server (newline-delimited JSON-RPC over stdio) written to a temp file.
+MCP server (newline-delimited JSON-RPC over stdio) written to a temp file. Its
+search results copy the card format of awwwards-mcp 1.22.1.
 """
 
+import asyncio
+import socket
 import sys
 import textwrap
 
 import pytest
 
 FAKE_SERVER = textwrap.dedent("""
-    import json, os, sys, time
+    import json, os, socket, sys, time
 
     MODE = sys.argv[1] if len(sys.argv) > 1 else "ok"
+    if len(sys.argv) > 2:  # listen for as long as this process lives
+        listener = socket.create_server(("127.0.0.1", 0))
+        with open(sys.argv[2], "w") as f:
+            f.write(str(listener.getsockname()[1]))
     for line in sys.stdin:
         msg = json.loads(line)
         if "id" not in msg:
@@ -28,11 +35,13 @@ FAKE_SERVER = textwrap.dedent("""
             args = msg["params"]["arguments"]
             if name == "search_sites":
                 if MODE == "one_site":
-                    text = "A https://www.awwwards.com/sites/alpha"
+                    text = "1. A (slug: alpha) | live: https://a.example/"
                 else:
-                    text = ("A https://www.awwwards.com/sites/alpha\\n"
-                            "B https://www.awwwards.com/sites/beta-two\\n"
-                            "C https://www.awwwards.com/sites/alpha")
+                    text = ("3 site(s) matched; showing 1-3:\\n\\n"
+                            "1. A (slug: alpha) | live: https://a.example/ | tags: Clean\\n"
+                            "2. B (slug: beta-two) | live: https://b.example/\\n"
+                            "3. A (slug: alpha) | live: https://a.example/\\n"
+                            "Preview #1: alpha")
             elif MODE == "tool_error":
                 text = "boom"
             elif MODE == "env":
@@ -44,6 +53,8 @@ FAKE_SERVER = textwrap.dedent("""
             res = {"content": [{"type": "text", "text": text}],
                    "isError": MODE == "tool_error" and name == "create_design_brief"}
         print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": res}), flush=True)
+    if len(sys.argv) > 2:
+        time.sleep(60)  # like the real server, outlive a closed stdin
     """)
 
 
@@ -119,6 +130,30 @@ async def test_timeout_returns_empty_and_does_not_hang(fake_cmd):
 
     out = await fetch_design_brief("goal", "q", command=fake_cmd("hang"), timeout=1.0)
     assert out == ""
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["ok", "hang"])
+async def test_server_behind_a_wrapper_is_stopped(fake_cmd, tmp_path, mode):
+    """npx starts the server as a child, so ending the wrapper alone would leave it running."""
+    from orchestrator.design.awwwards_client import fetch_design_brief
+
+    port_file = tmp_path / "port"
+    wrapper = "import subprocess, sys; subprocess.run([sys.executable, *sys.argv[1:]])"
+    command = (sys.executable, "-c", wrapper, *fake_cmd(mode)[1:], str(port_file))
+
+    out = await fetch_design_brief("goal", "q", command=command, timeout=5.0)
+
+    assert bool(out) == (mode == "ok")
+    port = int(port_file.read_text())
+    for _ in range(20):
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        except OSError:
+            return
+        await asyncio.sleep(0.1)
+    pytest.fail("the server is still running")
 
 
 @pytest.mark.unit
