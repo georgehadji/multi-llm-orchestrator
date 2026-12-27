@@ -6,8 +6,9 @@ for a direction that serves the project goal. Everything is best effort: any
 failure (no npx, old Node, no network, timeout, bad output) returns "" and
 website generation carries on without a reference.
 
-The upstream README limits use to personal, non-commercial inspiration and says
-screenshots and content belong to Awwwards and the site creators. The brief is
+The upstream README describes the tool as for personal design inspiration, tells
+commercial users to review awwwards.com's terms, and says screenshots and content
+belong to Awwwards and the site creators. The brief is
 injected as reference text only, and the prompt tells the model not to copy
 text, images or code. Off by default; ``ORCH_AWWWARDS_ENABLED=true`` turns it on.
 """
@@ -15,19 +16,21 @@ text, images or code. Off by default; ``ORCH_AWWWARDS_ENABLED=true`` turns it on
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
 import re
 import shutil
+import signal
 from collections.abc import Sequence
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Exact pin, never "latest": npx runs this package on the user's machine. 1.16.1 is the
-# oldest release found with create_design_brief that was not published in the last week.
-PACKAGE = "awwwards-mcp@1.16.1"
+# Exact pin, never "latest": npx runs this package on the user's machine. Releases before
+# 1.22.1 send a browser User-Agent, which Awwwards answers with HTTP 403.
+PACKAGE = "awwwards-mcp@1.22.1"
 TIMEOUT_S = 90.0
 MAX_BRIEF_CHARS = 6_000
 
@@ -52,9 +55,9 @@ _ENV_KEYS = (
 
 _MAX_SITES = 5
 _PROTOCOL = "2024-11-05"
-# shortcut: slugs are scraped from the card text's site URLs, because search_sites has no
+# shortcut: slugs are scraped from the card text ("1. Title (slug: x) | ..."), because search_sites has no
 # structured output; upgrade if the server adds one. Fewer than 2 slugs means no brief.
-_SLUG_RE = re.compile(r"awwwards\.com/sites/([\w-]+)")
+_SLUG_RE = re.compile(r"\(slug: ([\w-]+)\)")
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _OUR_TAG_RE = re.compile(r"</?\s*design_reference[^>]*>", re.IGNORECASE)
 _HEADER = (
@@ -87,30 +90,42 @@ class _Session:
             stderr=asyncio.subprocess.DEVNULL,
             env={k: os.environ[k] for k in _ENV_KEYS if k in os.environ},
             limit=32 * 1024 * 1024,  # tool results can carry inline screenshots
+            start_new_session=os.name != "nt",  # own process group, so _kill_tree can end it
         )
-        await self._request(
-            "initialize",
-            {
-                "protocolVersion": _PROTOCOL,
-                "capabilities": {},
-                "clientInfo": {"name": "multi-llm-orchestrator", "version": "1"},
-            },
-        )
-        await self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        try:
+            await self._request(
+                "initialize",
+                {
+                    "protocolVersion": _PROTOCOL,
+                    "capabilities": {},
+                    "clientInfo": {"name": "multi-llm-orchestrator", "version": "1"},
+                },
+            )
+            await self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        except BaseException:  # includes the timeout's cancellation: __aexit__ will not run
+            await self._kill_tree()
+            raise
         return self
 
     async def __aexit__(self, *_exc: object) -> None:
+        await self._kill_tree()
+
+    async def _kill_tree(self) -> None:
+        """Stop npx and the server it started; ending npx alone leaves the server running."""
         proc = self._proc
-        if proc is None or proc.returncode is not None:
+        if proc is None:
             return
-        if proc.stdin is not None:
-            proc.stdin.close()
-        proc.terminate()
-        try:
-            await asyncio.wait_for(proc.wait(), 5)
-        except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
+        if os.name == "nt":
+            killer = await asyncio.create_subprocess_exec(
+                *("taskkill", "/F", "/T", "/PID", str(proc.pid)),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            await killer.wait()
+        else:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+        await proc.wait()
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
         result = await self._request("tools/call", {"name": name, "arguments": arguments})
