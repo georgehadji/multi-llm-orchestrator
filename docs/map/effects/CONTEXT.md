@@ -4,7 +4,7 @@
 
 Covers the `work`, `money` and `routing` clusters. It does not cover `ports` or `pipeline`: no card there is written, so for stages, port protocols, the LLM client and the state store beyond saving a run, read the source.
 
-Checked 2026-12-27 at 95e3a4c7. The cards carry the path and symbol for each claim.
+Checked 2026-12-27 at a7ebfbc8. The cards carry the path and symbol for each claim.
 
 ## Models and routing
 
