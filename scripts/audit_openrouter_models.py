@@ -77,19 +77,13 @@ _ANTHROPIC_HYPHEN = re.compile(r"^anthropic/claude-(opus|sonnet|haiku)-(\d+)-(\d
 # from the chat catalogue but reachable via the generation endpoints route.
 RUNTIME_ONLY_IDS = frozenset(
     {
-        "openai/sora-2-pro",
         "google/veo-3.1",
         "google/veo-3.1-fast",
         "google/veo-3.1-lite",
-        "kwaivgi/kling-v3.0-pro",
-        "kwaivgi/kling-v3.0-std",
-        "kwaivgi/kling-video-o1",
         "minimax/hailuo-2.3",
         "bytedance/seedance-2.0",
         "bytedance/seedance-2.0-fast",
-        "bytedance/seedance-1-5-pro",
-        "alibaba/wan-2.7",
-        "alibaba/wan-2.6",
+        "alibaba/wan-3.0",
         "x-ai/grok-imagine-video",
         "qwen/qwen-image-3",
         "qwen/qwen-image-3-pro",
@@ -229,7 +223,9 @@ def find_stale_replacements(known_deprecated: dict[str, str], live_ids: set[str]
     return {
         dead_id: repl
         for dead_id, repl in known_deprecated.items()
-        if repl not in live_ids and normalize_for_lookup(repl) not in live_ids
+        if repl not in live_ids
+        and normalize_for_lookup(repl) not in live_ids
+        and repl not in RUNTIME_ONLY_IDS
     }
 
 
