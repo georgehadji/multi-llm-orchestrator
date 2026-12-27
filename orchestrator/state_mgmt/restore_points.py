@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -105,7 +106,7 @@ class RestorePointManager:
         Returns:
             RestorePoint that can be used to roll back
         """
-        point_id = f"rp_{time.time_ns()}"
+        point_id = f"rp_{uuid.uuid4().hex}"
         rp = RestorePoint(
             point_id=point_id,
             label=label,
