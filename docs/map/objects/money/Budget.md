@@ -3,7 +3,7 @@ type: object
 cluster: money
 universe: live
 status: verified
-verified: 2026-12-26 at f22cd993
+verified: 2026-12-27 at f56eaecb
 entity: orchestrator/budget.py
 ---
 
@@ -61,4 +61,3 @@ Citations: `orchestrator/budget.py`, `Budget`; `orchestrator/budget.py`, `BUDGET
 ## See
 
 - Processes: [charge-run-budget](../../processes/charge-run-budget.md), [save-and-resume-run](../../processes/save-and-resume-run.md)
-- Checked against the working tree, which had uncommitted edits to `orchestrator/engine.py` and `orchestrator/application/project_runner.py`.

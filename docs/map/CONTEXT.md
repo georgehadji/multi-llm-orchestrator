@@ -17,9 +17,9 @@ Each card and [objects/_index.md](objects/_index.md) give the universe.
 ## Is this card out of date?
 Take the commit from the card's `verified:` line and the files it cites, then run from the repo root:
 
-`git diff --stat f22cd993 -- orchestrator/models.py orchestrator/infrastructure/state.py`
+`git diff --stat f56eaecb -- orchestrator/models.py orchestrator/infrastructure/state.py`
 
-No output means the cited files have not changed since that commit, and that there are no uncommitted edits to them. Any output means: recheck the claims about those files before you rely on the card. Some cards were checked against uncommitted edits and say so; for those files, output is expected until the edits are committed.
+No output means the cited files have not changed since that commit, and that there are no uncommitted edits to them. Any output means: recheck the claims about those files before you rely on the card. A card that was checked against uncommitted edits says so; for those files, output is expected until the edits are committed.
 
 ## Name collisions
 | Name | One | Other |
