@@ -3,7 +3,7 @@ type: object
 cluster: money
 universe: ghost
 status: verified
-verified: 2026-10-22 at 3b5f746d (source unchanged since d74829e6)
+verified: 2026-12-26 at f22cd993
 entity: orchestrator/infrastructure/token_budget.py
 ---
 
@@ -13,27 +13,27 @@ Splits a token allowance across conversation turns (equal, weighted or dynamic).
 
 ## Why this shape
 
-A separate manager with `AllocationStrategy`, `TurnAllocation` and `BudgetStats`, plus module-level helpers (`infrastructure/token_budget.py:49-135`, `:407-423`).
+A separate manager with `AllocationStrategy`, `TurnAllocation` and `BudgetStats`, plus module-level helpers.
 
 ## Shape
 
-- `allocate_budget`, `record_usage`, `get_remaining_budget`, `get_stats`, `reset` (`token_budget.py:165`, `:303`, `:364`, `:374`, `:392`).
-- `get_token_budget_manager` returns a shared instance (`token_budget.py:407`).
+- `allocate_budget`, `record_usage`, `get_remaining_budget`, `get_stats`, `reset`.
+- `get_token_budget_manager` returns a shared instance.
 
-Citations: `orchestrator/infrastructure/token_budget.py:49-446`
+Citations: `orchestrator/infrastructure/token_budget.py`, `TokenBudgetManager`
 
 ## Why ghost
 
-A grep for `TokenBudgetManager`, `get_token_budget_manager` and `token_budget import` across `orchestrator/` and `tests/` found only the canonical file, the root `orchestrator/token_budget.py` copy and `tests/unit/test_hunt_t10_cost_optimization.py`. The root file's own header says there are zero live callers of either copy (hunt T10). `cost_optimization/__init__.py` mentions a different `TokenBudget` from `operations/optimization`.
+A search for `TokenBudgetManager` and `get_token_budget_manager` across `orchestrator/` and `tests/` found only the defining file and one test that checks the shim. The root `orchestrator/token_budget.py` is a re-export shim, not a copy.
 
 ## Connected to
 
 - **owns / owned-by:** none.
-- **looks-like-but-is-not:** [Budget](Budget.md) (USD and time, with token counters per phase in `phase_tokens`). This manager is not connected to it.
+- **looks-like-but-is-not:** `orchestrator/cost_optimization/token_budget.py`, `TokenBudget` (output-token ceilings per phase), and [Budget](Budget.md) (dollars and time). Neither is connected to this manager.
 
 ## If you change this
 
-- **Hits:** the root `token_budget.py` duplicate and its test.
+- **Hits:** the shim test, `tests/unit/test_hunt_t10_cost_optimization.py`, `test_c1_root_token_budget_is_canonical`.
 - **Does not hit:** any spend cap. Changing it cannot change what a run is allowed to spend.
 
 ## Surfaces
@@ -41,7 +41,3 @@ A grep for `TokenBudgetManager`, `get_token_budget_manager` and `token_budget im
 | Surface | Role |
 |---|---|
 | `tests/unit/test_hunt_t10_cost_optimization.py` | reads |
-
-## See
-
-- Source: `orchestrator/infrastructure/token_budget.py:136`; duplicate `orchestrator/token_budget.py`
