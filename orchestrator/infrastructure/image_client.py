@@ -5,7 +5,7 @@ Wraps OpenRouter's chat/completions endpoint for image-generation models
 (text+image->image). Handles base64 decoding and file output.
 
 Currently supports four models:
-  - google/gemini-3.1-flash-image-preview  (Nano Banana 2, #1 Design Arena)
+  - google/gemini-3.1-flash-image  (Nano Banana 2, #1 Design Arena)
   - google/gemini-3.1-flash-lite-image     (Ultra-fast, cost-effective Nano Banana 2 Lite)
   - recraft/recraft-v4.1-pro-vector         (SVG output)
   - black-forest-labs/flux.2-klein-4b       (fast, cost-effective)
@@ -14,7 +14,7 @@ Usage:
     client = ImageGenClient(api_key="...")
     result = await client.generate(
         prompt="A dark premium website hero background...",
-        model="google/gemini-3.1-flash-image-preview",
+        model="google/gemini-3.1-flash-image",
         output_path=Path("public/images/hero-bg.png"),
     )
 """
@@ -33,7 +33,7 @@ import httpx
 
 logger = logging.getLogger("orchestrator.infrastructure.image_client")
 
-DEFAULT_MODEL = "google/gemini-3.1-flash-image-preview"
+DEFAULT_MODEL = "google/gemini-3.1-flash-image"
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 MAX_RETRIES = 2
 TIMEOUT = 60
