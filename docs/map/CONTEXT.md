@@ -1,6 +1,6 @@
 # Map — how to walk it
 
-**Job:** let an agent answer "what is X" and "what else moves if I change X" without reading source.
+**Job:** let an agent answer "what is X" and "what else moves if I change X" before it reads source.
 
 ## Inputs
 The code under `orchestrator/`. Verify a claim against source, not against another doc. If a comment or doc and the code disagree, the code wins and the card says so.
@@ -12,35 +12,36 @@ The code under `orchestrator/`. Verify a claim against source, not against anoth
 | leftover | Still present, not the main path | Touch only if that path is in scope |
 | ghost | Named or filed, not wired | Do not implement against these |
 
-Known leftovers: root shims `orchestrator/state.py` and `orchestrator/api_clients.py` (re-export from `infrastructure/`); several 250–400 byte files in `orchestrator/engine_core/` (not yet read). Ghosts: none confirmed yet.
+Each card and [objects/_index.md](objects/_index.md) give the universe.
+
+## Is this card out of date?
+Take the commit from the card's `verified:` line and the files it cites, then run from the repo root:
+
+`git diff --stat f22cd993 -- orchestrator/models.py orchestrator/infrastructure/state.py`
+
+No output means the cited files have not changed since that commit, and that there are no uncommitted edits to them. Any output means: recheck the claims about those files before you rely on the card. Some cards were checked against uncommitted edits and say so; for those files, output is expected until the edits are committed.
 
 ## Name collisions
-- `AuthenticationError` is defined in both `domain/exceptions.py` and `infrastructure/llm_client.py`.
-- `Budget` (per run, `budget.py`) is not `BudgetHierarchy` (cross-run, `cost.py`). Both can be active.
-- `domain/ports.py` and root `ports.py` are different files.
+| Name | One | Other |
+|---|---|---|
+| `AuthenticationError` | `orchestrator/domain/exceptions.py` | `orchestrator/infrastructure/llm_client.py` |
+| `COST_TABLE` | `orchestrator/models.py` (charged) | `orchestrator/domain/model_registry.py` (not charged) |
+| `FALLBACK_CHAIN` | `orchestrator/models.py` (from JSON) | `orchestrator/cost_optimization/streaming_validator.py` (a fixed list) |
+| `JobSpec` | `orchestrator/policy.py` (live) | `orchestrator/models.py` (ghost) |
+| `ProjectSpec` | `orchestrator/application/conversation_agent.py` (chat input) | `orchestrator/models.py` (store assets) |
+| `RunContext` | `orchestrator/application/run_context.py` (state of a run) | `orchestrator/application/unattended_guard.py` (input to the guard) |
+| `TaskStatus`, `TaskResult` | `orchestrator/models.py` | `orchestrator/engine_core/a2a_protocol.py` |
+| `Verdict` | `orchestrator/models.py` (ghost) | `orchestrator/generators/wf100/report.py` |
+| `_task_to_dict`, `_task_from_dict` | `orchestrator/infrastructure/state.py` (live) | `orchestrator/infrastructure/state_migration.py` (not imported) |
 
-## Doc drift found while mapping
-Older docs (`docs/DEV_GUIDE.md`, `docs/CI_AND_CONTRACTS.md`) say `Budget` lives in `models.py` and `engine.py` is about 5,100 lines. Current source: `Budget` is defined in `budget.py:36` and re-exported from `models.py:1054`; `engine.py` is about 1,400 lines. They also say 5 import contracts; `.importlinter` has at least 6.
+Similar names for different things: `Budget` (one run) and `BudgetHierarchy` (across runs); `TokenBudget` and `TokenBudgetManager`; `orchestrator/domain/ports.py` and `orchestrator/ports.py`; `ConstraintPlanner` (picks models, tests only) and `ProjectPlanner` (orders tasks, live).
 
-## Findings from the work cluster (slice 2)
-- `JobSpec` and `ProjectSpec` in `models.py` are not the live inputs. The live `JobSpec` is `policy.py:227`; the live chat-built `ProjectSpec` is `application/conversation_agent.py:40`.
-- `Task` and `TaskResult` lose fields on resume (see their cards). `ProjectState` does not.
-- More collisions: `TaskStatus` and `TaskResult` also exist in `engine_core/a2a_protocol.py`; `Verdict` also exists in `generators/wf100/report.py`.
-
-## Findings from the money cluster (slice 2)
-- `Budget.charge` skips per-phase accounting for phases not in its five keys; `"critique"` and `"verbalized_sampling"` charges only raise the total (`budget.py:128`).
-- `BudgetHierarchy.can_afford_job` reserves as a side effect; a caller must settle or release. Nothing in production code builds a `BudgetHierarchy` unless the caller passes one.
-- Ghosts: `CostForecaster` (no call site) and `TokenBudgetManager` (no live caller). `orchestrator/costing/core.py` and root `token_budget.py` are leftover copies or shims.
-- `engine_core/container.py:41` imports `CostPredictor` from a `cost_predictor` module that does not exist.
-
-## Findings from the routing cluster (slice 2)
-- Three cost sources disagree: the `models.py:397` literal, `config/costs.json` (148 entries) and `ModelRegistry.COST_TABLE` (60). The json and registry share 54 ids and differ in price for 2. The json loader for `COST_TABLE` (`models.py:924`) is probably never reached.
-- `ModelRegistry.is_valid_model` is true only for ids in its own 60-entry table, so 94 ids that are in `costs.json` return false.
-- Production model choice goes through `application/fallback_handler.py`, not `ConstraintPlanner`. The planner's selection methods are called only from tests.
-- Ghosts: `CapabilityVector` (inert field) and `PhasePolicy` (only tests import it).
+## Facts that cross several cards
+- `TaskExecutor`, `CritiqueCycle` and `FallbackHandler` in `orchestrator/application/`, and `BudgetEnforcer` as an instance, are never constructed in `orchestrator/`. Code that only they reach does not run. The live path is `orchestrator/engine_core/pipeline_executor.py`, `PipelineExecutor` and the stages in `orchestrator/engine_core/stages/`.
+- Older docs disagree with the code. `docs/DEV_GUIDE.md` places `Budget` in the models file, and `docs/CI_AND_CONTRACTS.md` gives the engine about 5,100 lines; it has about 1,400.
 
 ## Output
-Cards under `objects/<cluster>/`. Status values: `stub`, `verified` (needs date, commit and citations), `stale`.
+Cards under `objects/<cluster>/`, processes under `processes/`, and one table by kind of change in `effects/`. Status values are in [_meta/schema.md](_meta/schema.md).
 
 ## Human check
-A card marked `verified` must cite `path:line` and carry a date and commit. Slice N does not start until a person has read slice N-1.
+Open a few citations of a card before you mark it verified. A change to a card's claims needs a check of the matching row in `effects/CONTEXT.md`.

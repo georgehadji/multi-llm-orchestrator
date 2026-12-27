@@ -3,7 +3,7 @@ type: object
 cluster: money
 universe: live
 status: verified
-verified: 2026-10-22 at 3b5f746d (source unchanged since d74829e6)
+verified: 2026-12-26 at f22cd993
 entity: orchestrator/budget.py
 ---
 
@@ -13,40 +13,52 @@ The per-run spend and time tracker. Concurrent tasks reserve, then charge, again
 
 ## Why this shape
 
-It has async behaviour (an `asyncio.Lock` and a reserve / commit / release pattern), so it lives outside `models.py`, which must stay pure data (`budget.py:6-9`). `models.py` only re-exports it (`models.py:1054`). The lock is created in `__post_init__` to avoid a race on lazy creation (`budget.py:72-77`).
+It has async behaviour (an `asyncio.Lock` and a reserve, commit, release pattern), so it lives outside `orchestrator/models.py`, which must stay pure data and only re-exports it. The lock is created in `__post_init__` to avoid a race on lazy creation.
+
+Pipeline stages keep a reference to one `Budget` for the life of the `Orchestrator`. A new run therefore changes that object in place through `reset_limits`. Assigning a new `Budget` would leave the stages charging the old one.
 
 ## Shape
 
-- Caps: `max_usd=8.0`, `max_time_seconds=5400.0` (`budget.py:44-45`).
-- Spend: `spent_usd`, private `_reserved_usd`, `phase_spent`, `phase_tokens`, `start_time`, `original_start_time` (`budget.py:46-70`).
-- `BUDGET_PARTITIONS` splits the cap by phase: decomposition 0.05, generation 0.45, cross_review 0.25, evaluation 0.15, reserve 0.10 (`budget.py:21-27`).
-- Methods: `charge`, `reserve`, `commit_reservation`, `release_reservation`, `track_tokens`, `can_afford`, `phase_remaining` (`budget.py:98-162`).
+- Caps: `max_usd=8.0`, `max_time_seconds=5400.0`.
+- Spend: `spent_usd`, private `_reserved_usd`, `phase_spent`, `phase_tokens`, `start_time`, `original_start_time`.
+- `BUDGET_PARTITIONS` holds the share of the cap per phase, as fractions: decomposition 0.05, generation 0.45, cross_review 0.25, evaluation 0.15, reserve 0.10.
+- Methods: `charge`, `reserve`, `commit_reservation`, `release_reservation`, `reset_limits`, `can_afford`, `phase_remaining`, `track_tokens`.
 
-Citations: `orchestrator/budget.py:21-189`
+Citations: `orchestrator/budget.py`, `Budget`; `orchestrator/budget.py`, `BUDGET_PARTITIONS`
 
 ## Connected to
 
-- **owns:** nothing.
-- **owned-by:** [ProjectState](../work/ProjectState.md) (`budget: Budget | None`, `models.py:1199`).
-- **joins:** `application/budget_enforcer.py:235` charges it; stages charge directly (`engine_core/stages/generate.py:160`, `critique.py:123`, `application/evaluator.py:205`).
-- **looks-like-but-is-not:** [BudgetHierarchy](BudgetHierarchy.md) (cross-run, synchronous). The two can both be active.
+- **owned-by:** `orchestrator/application/run_context.py`, `RunContext` during a run; [ProjectState](../work/ProjectState.md) when saved.
+- **joins, the live charge sites:**
+  - `orchestrator/engine_core/stages/generate.py`, `GenerateStage.process` (reserves first, phase `generation`).
+  - `orchestrator/engine_core/validator.py` (`generation`).
+  - `orchestrator/engine_core/stages/critique.py`, `CritiqueStage` (`critique`).
+  - `orchestrator/engine_core/stages/design_critique.py` (`cross_review`).
+  - `orchestrator/application/evaluator.py` (`evaluation`).
+  - `orchestrator/application/verbalized_sampling.py` (`verbalized_sampling`).
+  - `orchestrator/engine.py` and `orchestrator/application/project_runner.py`, `ProjectRunner._charge_decomposition` (`decomposition`).
+- **looks-like-but-is-not:** [BudgetHierarchy](BudgetHierarchy.md) (cross-run, synchronous). Both can be active.
 
 ## If you change this
 
-- **Hits:** `_budget_to_dict` / `_budget_from_dict` (`infrastructure/state.py:52`, `:64`); `budget_enforcer.py`; every stage that calls `charge`; about 39 files import the name.
-- **Does not hit:** `BudgetHierarchy` caps.
-- **Phase accounting gap:** `charge` adds to `phase_spent` only when the phase name is one of the five partition keys (`budget.py:128`). Callers pass `"critique"` (`critique.py:123`) and `"verbalized_sampling"` (`verbalized_sampling.py:138`), which are not keys. Those charges raise `spent_usd` but not any `phase_spent` entry.
-- **Silent loss on resume:** the saved dict has no `phase_tokens` or `_reserved_usd` (`state.py:52-61`).
-- **None budget:** `ProjectState.budget` may be `None`, but `_budget_to_dict` reads `b.max_usd` with no check, and `_state_to_dict` calls it unguarded (`state.py:206`). Read from the code, not run.
+- **Hits:** the charge sites above; `reset_limits`, which must clear any new spend field; `orchestrator/infrastructure/state.py`, `_budget_to_dict` and `_budget_from_dict`; `orchestrator/application/resumption_service.py`, `ResumptionService._restore_budget`, which copies fields one by one.
+- **Does not hit:** `BudgetHierarchy` caps. Also not `orchestrator/application/budget_enforcer.py`, `BudgetEnforcer.record_cost`: nothing in `orchestrator/` constructs a `BudgetEnforcer`, and only its static methods run.
+- **Phase names are written in three places:** `BUDGET_PARTITIONS` and the defaults of `phase_spent` and `phase_tokens`. `charge` skips a phase that is not a key of `phase_spent`, so a phase added only to the partitions records nothing. `critique` and `verbalized_sampling` charges already raise `spent_usd` without raising any phase.
+- **Phase shares stop nothing.** The live check is `max_usd` in `reserve`. `orchestrator/engine.py`, `Orchestrator._check_phase_budget` only logs, and no caller was found.
+- **On resume:** `spent_usd`, `phase_spent` and the active run time come back. `phase_tokens` and `_reserved_usd` are not saved. The saved `max_usd` and `max_time_seconds` are ignored; the new run's caps apply.
+- **`phase_tokens` stays at zero:** no caller of `track_tokens` was found.
+- Tests: `tests/test_budget.py`; `tests/unit/test_audit_wave_a_review.py`, `test_r1_per_call_budget_resets_the_shared_budget_in_place`; `tests/unit/test_resume_time_accounting.py`; `tests/integration/test_resumption_service.py`.
 
 ## Surfaces
 
 | Surface | Role |
 |---|---|
-| stages, evaluator, `budget_enforcer.py` | writes (charge) |
-| `infrastructure/state.py` | reads (checkpoint) |
-| dashboards, writers | reads (`to_dict`, `budget.py:174`) |
+| stages, evaluator, validator, decomposition | writes (charge) |
+| `RunContext.apply_budget` | writes (new limits) |
+| `orchestrator/infrastructure/state.py` | reads and writes |
+| `orchestrator/output_writer.py` | reads (`to_dict`) |
 
 ## See
 
-- Source: `orchestrator/budget.py:36`
+- Processes: [charge-run-budget](../../processes/charge-run-budget.md), [save-and-resume-run](../../processes/save-and-resume-run.md)
+- Checked against the working tree, which had uncommitted edits to `orchestrator/engine.py` and `orchestrator/application/project_runner.py`.

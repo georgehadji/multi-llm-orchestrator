@@ -3,45 +3,51 @@ type: object
 cluster: work
 universe: live
 status: verified
-verified: 2026-10-22 at 80161d2c (source unchanged since d74829e6)
+verified: 2026-12-27 at bde07cc1
 entity: orchestrator/models.py
 ---
 
 # AttemptRecord
 
-One failed iteration, kept so the next retry sees why the last one failed.
+One attempt that scored below the threshold, kept as a record of why the task was retried.
 
 ## Why this shape
 
-Strings only (`model_used` is `Model.value`, `output_snippet` is the first 200 characters) so it serializes without conversion (`models.py:1182-1184`).
+Plain strings, numbers and a list only (`model_used` is `Model.value`, `output_snippet` is the first 200 characters), so it serializes without conversion.
 
 ## Shape
 
-- `attempt_num` (1-based), `model_used`, `output_snippet`, `failure_reason`, `validators_failed` (`models.py:1180-1188`).
+- `attempt_num`, `model_used`, `output_snippet`, `failure_reason`, `validators_failed`, `score` (default 0.0).
+- The comment on `attempt_num` says it is 1-based. The live writer stores `ctx.attempt`, which starts at 0. The code wins.
 
-Citations: `orchestrator/models.py:1176-1188`
+Citations: `orchestrator/models.py`, `AttemptRecord`
 
 ## Connected to
 
 - **owns:** nothing.
-- **owned-by:** [TaskResult](TaskResult.md) (`attempt_history`, `models.py:1151`).
-- **joins:** built in `application/critique_cycle.py:249`; also referenced by `engine_core/stages/self_consistency.py`, `prompt_builder.py`, `unified_events/core.py`.
-- **looks-like-but-is-not:** none found.
+- **owned-by:** [TaskResult](TaskResult.md) (`attempt_history`).
+- **joins:** written on the live path only by `orchestrator/engine_core/stages/self_consistency.py`, `EnhancedSelfConsistencyStage.process`. `orchestrator/application/critique_cycle.py`, `CritiqueCycle` also builds it, but nothing in `orchestrator/` constructs that class.
+- **looks-like-but-is-not:** `attempt_number` in `orchestrator/operations/resilience.py`, which counts call retries, not quality retries.
 
 ## If you change this
 
-- **Hits:** `_attempt_to_dict` / `_attempt_from_dict` (`infrastructure/state.py:119`, `:139`); `critique_cycle.py`, `prompt_builder.py`.
-- **Does not hit:** `Verdict` (a pass/fail from verifiers, not a failed attempt).
-- **Persistence is tolerant:** `_attempt_to_dict` also accepts a raw dict and reads `attempt` as a fallback key for `attempt_num` (`state.py:131`).
+- **Hits:**
+  - `orchestrator/engine_core/pipeline.py`, `PipelineContext.to_task_result`. It passes the records on unchanged.
+  - `orchestrator/infrastructure/state.py`, `_attempt_to_dict` (two branches, one for records and one for raw dicts) and `_attempt_from_dict`.
+  - `orchestrator/output_writer.py`, `_write_summary_json`, and `orchestrator/pattern_learner/extractor.py`, `PatternExtractor`. Both read attributes such as `a.attempt_num`, so they need records, not dicts. The writer names each field, so a new field stays out of the summary file until it is added there. It leaves out `score`.
+  - Tests: `tests/unit/test_audit_wave_e.py`, `test_better_first_attempt_wins`; `tests/unit/test_pipeline_context.py`, `test_retried_task_is_written_to_summary_json`.
+- **Does not hit:** `Verdict` (a pass or fail from a verifier). `orchestrator/prompt_builder.py`, `DeltaPrompt` reads the record too, but only `CritiqueCycle` calls it, so the live retry prompt does not use this record.
 
 ## Surfaces
 
 | Surface | Role |
 |---|---|
-| `application/critique_cycle.py` | writes |
-| `infrastructure/state.py` | reads and writes |
-| `prompt_builder.py` | reads |
+| `EnhancedSelfConsistencyStage` | writes |
+| `PipelineContext.to_task_result` | passes on unchanged |
+| `orchestrator/infrastructure/state.py` | reads and writes |
+| `orchestrator/output_writer.py` | reads |
 
 ## See
 
-- Source: `orchestrator/models.py:1176`
+- Process: [save-and-resume-run](../../processes/save-and-resume-run.md)
+- Checked against the working tree, which had uncommitted edits to `orchestrator/engine_core/stages/self_consistency.py`.

@@ -3,6 +3,7 @@ type: object
 cluster: {cluster}
 universe: live
 status: stub
+verified: {date} at {commit}
 entity: {path to the owning file}
 ---
 
@@ -18,7 +19,7 @@ entity: {path to the owning file}
 
 - {keys, constraints, or owning files}
 
-Citations: `{path}:{line}`
+Citations: `{full path from the repo root}`, `{symbol}`
 
 ## Connected to
 
@@ -30,7 +31,8 @@ Citations: `{path}:{line}`
 ## If you change this
 
 - **Hits:**
-- **Does not hit:**
+- **Does not hit:** {the neighbour people wrongly expect, and how you know}
+- Tests: `{full path}`, `{test name}`
 
 ## Surfaces
 
@@ -40,4 +42,4 @@ Citations: `{path}:{line}`
 
 ## See
 
-- Source: `{path}`
+- {Only if a cited file has uncommitted edits: Checked against the working tree, which had uncommitted edits to `{file}`.}
