@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING, Any
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
 
+from ..domain.model_registry import ModelRegistry
 from ..domain.services.config_services import CostService
 from ..log_config import get_logger
-from ..models import Model, Provider, get_provider
+from ..models import ROUTING_TABLE, Model, Provider, TaskType, get_provider
 
 if TYPE_CHECKING:
     from instructor.client import AsyncInstructor
@@ -293,6 +294,18 @@ class UnifiedClient:
         else:
             model_enum = model
             model_id = model.value
+
+        # OpenRouter has dropped some models we still route to. Send the registered
+        # replacement instead, but never answer an image request with a text model.
+        replacement = ModelRegistry.get_replacement_model(model_id)
+        if replacement:
+            # shortcut: a replacement missing from Model is costed at the old model's
+            # price, add it to Model and COST_TABLE when the two prices differ.
+            new_enum = _Model._value2member_map_.get(replacement, model_enum)
+            image_models = ROUTING_TABLE[TaskType.IMAGE_GEN]
+            if (model_enum in image_models) == (new_enum in image_models):
+                logger.info("Model %s is retired; calling %s", model_id, replacement)
+                model_id, model_enum = replacement, new_enum
 
         bypass_cache = kwargs.pop("bypass_cache", False)
         if not bypass_cache and self.cache:

@@ -170,11 +170,52 @@ class ModelRegistry:
     # Deprecated/removed OpenRouter IDs → live replacements.
     # Keys are the DEAD ids (verified absent from /api/v1/models, 404/400 on a
     # real call); values are live replacements matched by provider + capability
-    # + price tier. validate_model_available() redirects these so any persisted
+    # + price tier. UnifiedClient.call() redirects these so any persisted
     # state or external reference to an old id keeps resolving.
     # NOTE: anthropic/claude-{opus,sonnet,haiku}-N-M (hyphen) are intentionally
     # NOT listed — OpenRouter normalizes them server-side (verified live call).
     UNAVAILABLE_MODELS = {
+        # OpenRouter retires these on 2026-12-31 (claude-opus-4.1: 2027-01-08).
+        # Same vendor where one fits; no other Microsoft model is live, so phi-4
+        # uses the fallback it was already paired with.
+        "anthropic/claude-opus-4.1": "anthropic/claude-opus-5",
+        "microsoft/phi-4": "google/gemma-3-27b-it",
+        "mistralai/codestral-2508": "mistralai/mistral-large-2512",
+        # Dead on the live catalogue 2026-12-27 (CI "OpenRouter Model Audit"),
+        # except the two Google image previews, which OpenRouter retires on
+        # 2026-12-28. All targets verified live the same day, every entry one hop.
+        # Same vendor and nearest price where one exists. The exceptions:
+        #   longcat-2.0, hermes-3-70b: no live model from that vendor, so these
+        #     use the fallback already declared in fallbacks.json.
+        #   gpt-5-image-mini: OpenAI has no cheap image model live.
+        "google/gemini-2.5-pro": "google/gemini-3.1-pro-preview",
+        "google/gemini-3-pro-image-preview": "google/gemini-3-pro-image",
+        "google/gemini-3.1-flash-image-preview": "google/gemini-3.1-flash-image",
+        "meituan/longcat-2.0": "deepseek/deepseek-v4-flash",
+        "moonshotai/kimi-k2": "moonshotai/kimi-k2.6",
+        "moonshotai/kimi-k2-0905": "moonshotai/kimi-k2.6",
+        "moonshotai/kimi-k2-thinking": "moonshotai/kimi-k2.6",
+        "nousresearch/hermes-3-llama-3.1-70b": "meta-llama/llama-3.3-70b-instruct",
+        "openai/gpt-5-image": "openai/gpt-5.4-image-2",
+        "openai/gpt-5-image-mini": "google/gemini-3.1-flash-image",
+        "openai/o3": "openai/gpt-5.2",
+        "openai/o3-pro": "openai/gpt-5.6-sol-pro",
+        "qwen/qwen3-235b-a22b-thinking-2507": "qwen/qwen3.7-plus",
+        "stepfun/step-3.5-flash": "stepfun/step-3.7-flash",
+        "thinkingmachines/inkling-small": "thinkingmachines/inkling-2-small",
+        "x-ai/grok-build-0.1": "x-ai/grok-4.3",
+        "xiaomi/mimo-v2.5": "xiaomi/mimo-v2.6-flash",
+        "xiaomi/mimo-v2.5-pro": "xiaomi/mimo-v2.6-pro",
+        "z-ai/glm-5-turbo": "z-ai/glm-5.2",
+        # Video models, checked on the /endpoints route. Same vendor for wan-2.7,
+        # otherwise the declared video model nearest in price per second.
+        "alibaba/wan-2.6": "google/veo-3.1-lite",
+        "alibaba/wan-2.7": "alibaba/wan-3.0",
+        "bytedance/seedance-1-5-pro": "google/veo-3.1-lite",
+        "kwaivgi/kling-v3.0-pro": "google/veo-3.1-fast",
+        "kwaivgi/kling-v3.0-std": "google/veo-3.1-fast",
+        "kwaivgi/kling-video-o1": "google/veo-3.1-fast",
+        "openai/sora-2-pro": "google/veo-3.1",
         # Dead on the live catalogue 2026-10-31 (CI "OpenRouter Model Audit").
         # Each target is a live id with the same provider and capability tier;
         # all targets verified live in /api/v1/models the same day. Every entry
@@ -185,10 +226,10 @@ class ModelRegistry:
         #   qwen3-max / qwen3-max-thinking -> qwen3.7-max: current Qwen flagship.
         #   poolside/laguna-s-2.1 -> qwen3-coder-next: no poolside/ provider is
         #     live; this is a coding-agent substitute chosen by a maintainer.
-        "anthropic/claude-opus-4": "anthropic/claude-opus-4.1",
+        "anthropic/claude-opus-4": "anthropic/claude-opus-5",
         "anthropic/claude-sonnet-4": "anthropic/claude-sonnet-4.5",
-        "openai/o1": "openai/o3",
-        "openai/o1-pro": "openai/o3-pro",
+        "openai/o1": "openai/gpt-5.2",
+        "openai/o1-pro": "openai/gpt-5.6-sol-pro",
         "openai/o3-mini": "openai/gpt-5-mini",
         "openai/o4-mini": "openai/gpt-5-mini",
         "qwen/qwen3-max": "qwen/qwen3.7-max",
@@ -223,7 +264,7 @@ class ModelRegistry:
         "qwen/qwen-3-coder-next": "qwen/qwen3-coder-next",
         "qwen/qwen-3-coder": "qwen/qwen3-coder",
         "qwen/qwen-3.5-397b-a17b": "qwen/qwen3.5-397b-a17b",
-        "qwen/qwen-3.5-235b-a22b-thinking-2507": "qwen/qwen3-235b-a22b-thinking-2507",
+        "qwen/qwen-3.5-235b-a22b-thinking-2507": "qwen/qwen3.7-plus",
         "qwen/qwen-3-max-thinking": "qwen/qwen3.7-max",
         "qwen/qwen-3-697b-a17b": "qwen/qwen3.5-397b-a17b",
         # NVIDIA — base alias replaced by the sized id
@@ -243,7 +284,7 @@ class ModelRegistry:
         # OpenAI — gpt-5-codex retired, replaced by the 5.1-codex family
         "openai/gpt-5-codex": "openai/gpt-5.1-codex-max",
         # Mistral — devstral-2512 no longer on OpenRouter under any id
-        "mistralai/devstral-2512": "mistralai/codestral-2508",
+        "mistralai/devstral-2512": "mistralai/mistral-large-2512",
         # Meta — 405B not on OpenRouter
         "meta-llama/llama-3.1-405b-instruct": "meta-llama/llama-3.3-70b-instruct",
         # xAI — grok-4-mini not on OpenRouter; use grok-4.20

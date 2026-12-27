@@ -32,6 +32,8 @@ from typing import Any
 
 import httpx
 
+from ..domain.model_registry import ModelRegistry
+
 logger = logging.getLogger("orchestrator.infrastructure.video_client")
 
 DEFAULT_MODEL = "google/veo-3.1-fast"
@@ -96,6 +98,7 @@ class VideoGenClient:
             output_path: If set, the decoded/downloaded video is written here.
             duration_seconds: Requested clip length (hint — provider may clamp).
         """
+        model = ModelRegistry.get_replacement_model(model) or model
         if not self._api_key:
             return VideoGenResult(success=False, error="OPENROUTER_API_KEY not set", model=model)
 

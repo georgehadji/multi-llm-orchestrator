@@ -1985,7 +1985,7 @@ OUTPUT: {_output_contract(config.framework)}
     # Hero-background video model per quality tier (cheapest→best). All are
     # text+image->video models on OpenRouter, billed per second of output.
     _HERO_VIDEO_TIERS: dict[str, str] = {
-        "draft": "bytedance/seedance-1-5-pro",  # ~$0.023/sec — cheapest
+        "draft": "google/veo-3.1-lite",  # ~$0.05/sec — cheapest
         "balanced": "google/veo-3.1-fast",  # ~$0.10/sec — fast, good quality
         "premium": "google/veo-3.1",  # ~$0.40/sec — top quality + native audio
     }
