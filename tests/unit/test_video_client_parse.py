@@ -60,6 +60,14 @@ async def test_generate_without_api_key_fails_gracefully():
 
 
 @pytest.mark.unit
+async def test_generate_swaps_a_retired_model_for_its_replacement():
+    client = VideoGenClient(api_key="placeholder")
+    client._api_key = ""  # stop before any request
+    result = await client.generate(prompt="x", model="openai/sora-2-pro")
+    assert result.model == "google/veo-3.1"
+
+
+@pytest.mark.unit
 def test_hero_component_emits_video_when_enabled():
     from orchestrator.generators.website_generator import WebsiteGenerator
 
@@ -88,7 +96,7 @@ def test_hero_video_model_selection_by_tier():
 
     gen = WebsiteGenerator.__new__(WebsiteGenerator)
     gen._quality_tier = "draft"
-    assert gen._select_hero_video_model() == "bytedance/seedance-1-5-pro"
+    assert gen._select_hero_video_model() == "google/veo-3.1-lite"
     gen._quality_tier = "premium"
     assert gen._select_hero_video_model() == "google/veo-3.1"
     gen._quality_tier = "balanced"
