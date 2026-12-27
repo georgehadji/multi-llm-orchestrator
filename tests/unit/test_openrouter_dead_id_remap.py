@@ -14,7 +14,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from orchestrator.domain.model_registry import ModelRegistry
+from orchestrator.domain.services.config_services import CostService
 from orchestrator.infrastructure.llm_client import UnifiedClient
+from orchestrator.model_selector import ModelSelector
 from orchestrator.models import COST_TABLE, FALLBACK_CHAIN, ROUTING_TABLE, Model, TaskType
 
 pytestmark = pytest.mark.unit
@@ -124,3 +126,18 @@ async def test_client_calls_the_replacement(monkeypatch, model, sent_id, charged
     assert dispatch.await_args.kwargs["model_id"] == sent_id
     assert response.model == charged_as
     assert response.cost_usd == pytest.approx(COST_TABLE[charged_as]["input"])
+
+
+def test_decomposition_never_picks_a_retired_model():
+    """Structured decomposition calls OpenRouter directly, so nothing redirects its model."""
+    health: dict[Model, bool] = {}
+    selector = ModelSelector(health, routing_service=None, cost_service=CostService(None))
+
+    # Fail each choice in turn, through the preferred list and into the cheapest-model fallback.
+    live = [m for m in Model if m.value not in ModelRegistry.UNAVAILABLE_MODELS]
+    picked = []
+    for _ in live:
+        picked.append(selector.decomposition_model(""))
+        health[picked[-1]] = False
+
+    assert sorted(m.value for m in picked) == sorted(m.value for m in live)
