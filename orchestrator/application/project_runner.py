@@ -148,6 +148,8 @@ class ProjectRunner:
         cache: Any,
         api_health: dict,  # type: ignore[type-arg]
         budget_hierarchy: Any = None,
+        hitl: Any = None,
+        max_retries: int | None = None,
     ) -> None:
         self._callables = callables
         self._run_state = run_state
@@ -162,6 +164,8 @@ class ProjectRunner:
         self._cache = cache
         self._api_health = api_health
         self._budget_hierarchy = budget_hierarchy
+        self._hitl = hitl
+        self._max_retries = max_retries
 
     # ------------------------------------------------------------------
     # Public entry points
@@ -229,13 +233,12 @@ class ProjectRunner:
             _daily = None
             if self._budget_hierarchy is not None:
                 _daily = getattr(self._budget_hierarchy, "_org_max", None)
-            _hitl = getattr(self, "_hitl", None)
-            _has_checkpoint = _hitl is not None and _hitl.has_real_channel()
+            _has_checkpoint = self._hitl is not None and self._hitl.has_real_channel()
             UnattendedGuard.validate(
                 RunContext(
                     budget=self._budget,
                     daily_cap_usd=_daily,
-                    max_retries=getattr(self._run_state, "max_retries", None),
+                    max_retries=self._max_retries,
                     has_checkpoint=_has_checkpoint,
                     is_unattended=not sys.stdin.isatty(),
                 )

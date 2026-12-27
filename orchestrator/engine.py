@@ -431,6 +431,7 @@ class Orchestrator:
         container: "ServiceContainer | None" = None,  # noqa: F821
     ):
         from .engine_core.container import ServiceContainer
+        from .engine_core.stages.self_consistency import MAX_TASK_ATTEMPTS
 
         if container is None:
             container = ServiceContainer.build(
@@ -573,6 +574,8 @@ class Orchestrator:
             cache=self.cache,
             api_health=self.api_health,
             budget_hierarchy=self._c.budget_hierarchy,
+            hitl=self._c.hitl,
+            max_retries=MAX_TASK_ATTEMPTS,
         )
         # SkillOpt: self-improving per-TaskType skill documents (P3-4 addendum)
         from .crosscutting.config import flags as _flags

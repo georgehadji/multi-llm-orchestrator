@@ -842,7 +842,6 @@ class ServiceContainer:
                 PersuasionDefenseStage(ara_integration=ara),
                 PreflightStage(validator=validator),
                 SelfConsistencyStage(
-                    max_attempts=2,
                     quality_threshold=0.7,
                     ara_strategy=ara_strategy,
                 ),
