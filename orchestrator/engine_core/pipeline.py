@@ -100,14 +100,7 @@ class PipelineContext:
             cost_usd=self.cost_usd,
             status=status,
             critique=self.critique,
-            attempt_history=[
-                (
-                    {"attempt": a.attempt_num, "score": getattr(a, "score", 0.0)}
-                    if hasattr(a, "attempt_num")
-                    else {"attempt": a.get("attempt", 0), "score": a.get("score", 0.0)}
-                )
-                for a in self.attempt_history
-            ],
+            attempt_history=list(self.attempt_history),
             preflight_result=self.preflight_result,
             preflight_passed=(
                 self.preflight_result is None or getattr(self.preflight_result, "passed", True)

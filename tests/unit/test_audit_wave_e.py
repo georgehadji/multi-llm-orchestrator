@@ -181,7 +181,7 @@ class TestKeepBestAttempt:
         assert result.score == 0.8
         assert result.output == "good"
         assert result.model_used == Model.GPT_4O
-        assert result.attempt_history[0]["score"] == 0.8
+        assert result.attempt_history[0].score == 0.8
 
 
 # ── E6: ARA pipelines import, and a fallback never reads as a pass ─────────
