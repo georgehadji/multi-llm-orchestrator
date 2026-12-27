@@ -3,7 +3,7 @@ type: object
 cluster: work
 universe: leftover
 status: verified
-verified: 2026-12-26 at f22cd993
+verified: 2026-12-27 at f56eaecb
 entity: orchestrator/models.py
 ---
 
