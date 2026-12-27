@@ -3,7 +3,7 @@ type: object
 cluster: work
 universe: live
 status: verified
-verified: 2026-12-27 at f56eaecb
+verified: 2026-12-27 at 95e3a4c7
 entity: orchestrator/models.py
 ---
 
@@ -43,7 +43,7 @@ Citations: `orchestrator/models.py`, `Task`
   - `orchestrator/domain/task_factory.py`, `TaskFactory`: no caller found, so changing its thresholds or token limits changes no run.
   - `orchestrator/infrastructure/state_migration.py`: it has its own `_task_to_dict` and `_task_from_dict`, but no module imports it. Editing that pair does not change what is saved.
 - **Silent loss today:** `target_language`, `preferred_model`, `revision_context`, `mode` and `design_variant` are not in `_task_to_dict`, so a resumed task loses them. Its docstring says it includes all App Builder fields; `target_language` is one and is missing.
-- **`max_iterations` does not limit live retries.** The limit is the `max_attempts` of `orchestrator/engine_core/stages/self_consistency.py`, `EnhancedSelfConsistencyStage`. Its value is 2, which allows two retries, so three attempts. It is written in `build_kwargs` (used when the stages are found through entry points), as the constructor default, and in `orchestrator/engine_core/container.py`, `ServiceContainer.build` (used when they are not). Only the unused `CritiqueCycle` loops on `max_iterations`.
+- **`max_iterations` does not limit live retries.** The limit is `orchestrator/engine_core/stages/self_consistency.py`, `MAX_TASK_ATTEMPTS`. Its value is 2, which allows two retries, so three attempts; the comment beside it says attempts per task, and the code wins. `orchestrator/engine.py`, `Orchestrator` also passes it to `ProjectRunner`, where `orchestrator/application/unattended_guard.py`, `UnattendedGuard` checks it as the retry cap. Only the unused `CritiqueCycle` loops on `max_iterations`.
 - **Default mismatch:** the restore default for `max_output_tokens` is 4096, not 1500. It only matters for old saves that lack the key.
 
 ## Surfaces
