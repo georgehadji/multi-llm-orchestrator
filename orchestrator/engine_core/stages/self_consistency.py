@@ -51,7 +51,7 @@ def _get_vs_sampler(client):
 logger = logging.getLogger("orchestrator.engine_core.stages.self_consistency")
 
 
-# Attempts per task. The unattended guard reads it as the run's retry cap.
+# Retries per task, so a task gets one attempt more. The unattended guard reads it too.
 MAX_TASK_ATTEMPTS = 2
 
 
