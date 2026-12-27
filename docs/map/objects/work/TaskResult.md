@@ -3,7 +3,7 @@ type: object
 cluster: work
 universe: live
 status: verified
-verified: 2026-12-27 at bde07cc1
+verified: 2026-12-27 at f56eaecb
 entity: orchestrator/models.py
 ---
 

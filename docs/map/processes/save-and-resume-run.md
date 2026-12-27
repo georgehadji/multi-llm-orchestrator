@@ -1,7 +1,7 @@
 ---
 type: process
 status: verified
-verified: 2026-12-26 at f22cd993
+verified: 2026-12-27 at f56eaecb
 consumes: [ProjectState, Task, TaskResult, Budget]
 produces: [ProjectState]
 ---
@@ -43,7 +43,3 @@ The input is the set of results so far. After each task the runner builds a `Pro
 | `ProjectRunner.run_project` | saves, and decides to resume |
 | `ResumptionService` | runs the remaining tasks |
 | `orchestrator/entrypoints/cli_dispatch.py` | offers resumable projects, starts `--resume` |
-
-## See
-
-- Checked against the working tree, which had uncommitted edits to `orchestrator/application/project_runner.py`.

@@ -3,7 +3,7 @@ type: object
 cluster: work
 universe: ghost
 status: verified
-verified: 2026-12-26 at f22cd993
+verified: 2026-12-27 at f56eaecb
 entity: orchestrator/models.py
 ---
 
@@ -43,7 +43,3 @@ Outside docstrings, nothing in `orchestrator/` constructs `PythonASTVerifier`, `
 |---|---|
 | `orchestrator/verification/` | writes |
 | tests | constructs verifiers and reads the result |
-
-## See
-
-- Checked against the working tree, which had uncommitted edits to `orchestrator/engine_core/stages/self_consistency.py`.

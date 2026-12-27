@@ -14,7 +14,7 @@ One line per noun. Universe is `live` unless stated. Entries under `work`, `rout
 
 ## routing
 - [Model](routing/Model.md) (with `ROUTING_TABLE`, `FALLBACK_CHAIN`, `COST_TABLE`) — `orchestrator/models.py`
-- [ModelRegistry](routing/ModelRegistry.md) (with `ModelConfig`) — reasoning pipelines and audit scripts only — `orchestrator/domain/model_registry.py`
+- [ModelRegistry](routing/ModelRegistry.md) (with `ModelConfig`) — replaces retired ids in every run; the rest serves reasoning pipelines and audit scripts — `orchestrator/domain/model_registry.py`
 - [ConstraintPlanner](routing/ConstraintPlanner.md) — leftover, selection only called from tests — `orchestrator/planner.py`
 - [CapabilityVector](routing/CapabilityVector.md) — ghost, inert field — `orchestrator/domain/capability_vector.py`
 - [PhasePolicy](routing/PhasePolicy.md) (with `Phase`, `ReasoningEffort`) — ghost, only tests import it — `orchestrator/domain/phase_policy.py`
