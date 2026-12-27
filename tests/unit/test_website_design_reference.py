@@ -38,10 +38,10 @@ def _section_prompt(config):
     )
 
 
-def test_flag_is_on_by_default():
+def test_flag_is_off_by_default():
     from orchestrator.crosscutting.config import FeatureFlags
 
-    assert FeatureFlags.model_fields["awwwards_enabled"].default is True
+    assert FeatureFlags.model_fields["awwwards_enabled"].default is False
 
 
 def test_section_prompt_carries_design_reference():

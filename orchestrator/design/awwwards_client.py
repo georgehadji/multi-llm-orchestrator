@@ -9,7 +9,7 @@ website generation carries on without a reference.
 The upstream README limits use to personal, non-commercial inspiration and says
 screenshots and content belong to Awwwards and the site creators. The brief is
 injected as reference text only, and the prompt tells the model not to copy
-text, images or code. Set ``ORCH_AWWWARDS_ENABLED=false`` to switch it off.
+text, images or code. Off by default; ``ORCH_AWWWARDS_ENABLED=true`` turns it on.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import shutil
 from collections.abc import Sequence
@@ -29,6 +30,25 @@ logger = logging.getLogger(__name__)
 PACKAGE = "awwwards-mcp@1.16.1"
 TIMEOUT_S = 90.0
 MAX_BRIEF_CHARS = 6_000
+
+# The package is third-party code, so it gets only what npx and Node need to start.
+# An allowlist, not a filter on names: a new API key stays hidden without a change here.
+_ENV_KEYS = (
+    "PATH",
+    "HOME",
+    "TMPDIR",
+    "NODE_EXTRA_CA_CERTS",
+    "NODE_USE_SYSTEM_CA",
+    # Windows
+    "APPDATA",
+    "COMSPEC",
+    "LOCALAPPDATA",
+    "PATHEXT",
+    "SYSTEMROOT",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+)
 
 _MAX_SITES = 5
 _PROTOCOL = "2024-11-05"
@@ -65,6 +85,7 @@ class _Session:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
+            env={k: os.environ[k] for k in _ENV_KEYS if k in os.environ},
             limit=32 * 1024 * 1024,  # tool results can carry inline screenshots
         )
         await self._request(
