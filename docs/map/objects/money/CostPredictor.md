@@ -3,7 +3,7 @@ type: object
 cluster: money
 universe: ghost
 status: verified
-verified: 2026-12-26 at f22cd993
+verified: 2026-12-27 at f56eaecb
 entity: orchestrator/cost.py
 ---
 
@@ -47,7 +47,3 @@ Citations: `orchestrator/cost.py`, `CostPredictor`
 | Surface | Role |
 |---|---|
 | `Orchestrator`, `ServiceContainer` | holds it, never reads it |
-
-## See
-
-- Checked against the working tree, which had uncommitted edits to `orchestrator/engine_core/container.py`.

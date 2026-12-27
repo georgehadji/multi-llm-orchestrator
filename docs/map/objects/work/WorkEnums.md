@@ -3,7 +3,7 @@ type: object
 cluster: work
 universe: live
 status: verified
-verified: 2026-12-26 at f22cd993
+verified: 2026-12-27 at f56eaecb
 entity: orchestrator/models.py
 ---
 
@@ -44,7 +44,3 @@ Citations: `orchestrator/models.py`, `TaskType`; `orchestrator/models.py`, `RESU
 |---|---|
 | `PipelineExecutor`, `StateCoordinator` | writes |
 | `orchestrator/infrastructure/state.py`, progress code | reads |
-
-## See
-
-- Checked against the working tree, which had uncommitted edits to `orchestrator/application/project_runner.py`.

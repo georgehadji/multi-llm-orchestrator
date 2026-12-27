@@ -3,7 +3,7 @@ type: object
 cluster: routing
 universe: leftover
 status: verified
-verified: 2026-12-26 at f22cd993
+verified: 2026-12-27 at f56eaecb
 entity: orchestrator/planner.py
 ---
 
@@ -32,6 +32,7 @@ Citations: `orchestrator/planner.py`, `ConstraintPlanner`
 3. If the score is low, `EnhancedSelfConsistencyStage` retries with the `FALLBACK_CHAIN` entry.
 4. The reviewer comes from `orchestrator/engine_core/utilities.py`, `_select_reviewer`.
 5. Decomposition uses `ModelSelector.decomposition_model`, which reads its own list, `_RELIABLE_DECOMPOSITION_MODELS`.
+6. Whatever was picked, `orchestrator/infrastructure/llm_client.py`, `UnifiedClient.call` sends the replacement if [ModelRegistry](ModelRegistry.md) lists the model as retired.
 
 ## Connected to
 
@@ -56,4 +57,3 @@ Citations: `orchestrator/planner.py`, `ConstraintPlanner`
 ## See
 
 - [Model](Model.md), [CostPredictor](../money/CostPredictor.md)
-- Checked against the working tree, which had uncommitted edits to `orchestrator/engine.py` and `orchestrator/engine_core/container.py`.
