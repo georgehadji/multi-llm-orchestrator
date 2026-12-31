@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from orchestrator.budget import Budget
+from orchestrator.domain.model_registry import ModelRegistry
 from orchestrator.engine import Orchestrator
 from orchestrator.engine_core.container import ServiceContainer
 from orchestrator.infrastructure.cache import DiskCache
@@ -15,6 +16,7 @@ from orchestrator.infrastructure.llm_client import APIResponse
 from orchestrator.infrastructure.state import StateManager
 from orchestrator.models import (
     FALLBACK_CHAIN,
+    ROUTING_TABLE,
     Model,
     ProjectStatus,
     Task,
@@ -22,8 +24,9 @@ from orchestrator.models import (
     TaskType,
     get_provider,
 )
-from orchestrator.policy import JobSpec, Policy, PolicySet
+from orchestrator.policy import EnforcementMode, JobSpec, Policy, PolicySet
 from orchestrator.policy_engine import PolicyViolationError
+from orchestrator.project_mgmt.file import _parse_policy
 
 pytestmark = pytest.mark.integration
 
@@ -273,3 +276,188 @@ async def test_answer_is_judged_by_a_permitted_model(make):
 
     # A judge that cannot be called scores a flat 0.5.
     assert state.results["t"].score > 0.9
+
+
+# ── Decomposition ────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def structured_call(monkeypatch):
+    """Models the structured decomposer sends to its own client."""
+    from orchestrator import structured_outputs
+
+    sent = []
+
+    async def create(*, model, **_k):
+        sent.append(model)
+        raise RuntimeError("stop here")
+
+    api = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(structured_outputs.TaskDecomposer, "get_client", lambda *_a: api)
+    monkeypatch.setattr(structured_outputs.TaskDecomposer, "_assess_complexity", lambda *_a: 0.9)
+    return sent
+
+
+async def test_complex_project_is_not_upgraded_to_a_blocked_model(make, structured_call):
+    orch, _sent = make()
+    orch._run_ctx.active_policies = PolicySet(global_policies=[_block("anthropic")])
+
+    await orch._decompose("a project", "criteria")
+
+    assert structured_call
+    assert not [m for m in structured_call if m.startswith("anthropic/")]
+
+
+async def test_complex_project_still_gets_the_larger_model(make, structured_call):
+    orch, _sent = make()
+
+    await orch._decompose("a project", "criteria")
+
+    assert structured_call[0] == Model.CLAUDE_SONNET_5.value
+
+
+async def test_decomposition_model_is_a_permitted_one(make):
+    orch, _sent = make()
+    blocked = get_provider(orch._selector.decomposition_model("d"))
+    orch._run_ctx.active_policies = PolicySet(global_policies=[_block(blocked)])
+
+    assert get_provider(orch._selector.decomposition_model("d")) != blocked
+
+
+async def test_decomposition_sends_nothing_when_no_model_is_permitted(make, structured_call):
+    orch, sent = make()
+    everyone = {get_provider(m) for m in Model}
+    orch._run_ctx.active_policies = PolicySet(global_policies=[_block(*everyone)])
+
+    with pytest.raises(PolicyViolationError):
+        await orch._decompose("a project", "criteria")
+    assert structured_call == [] and sent == []
+
+
+# ── Retired and unknown models ───────────────────────────────────────────────
+
+
+def _retired_across_providers() -> Model:
+    return next(
+        m
+        for m in Model
+        if (new := Model._value2member_map_.get(ModelRegistry.get_replacement_model(m.value)))
+        and get_provider(new) != get_provider(m)
+        and m not in ROUTING_TABLE[TaskType.IMAGE_GEN]
+    )
+
+
+async def test_retired_model_is_judged_by_its_replacement(make):
+    orch, sent = make()
+    retired = _retired_across_providers()
+    replacement = Model(ModelRegistry.get_replacement_model(retired.value))
+    orch._run_ctx.active_policies = PolicySet(global_policies=[_block(get_provider(replacement))])
+
+    assert orch._selector.allows(retired) is False
+    with pytest.raises(PolicyViolationError):
+        await orch.client.call(retired, "hello")
+    assert sent == []
+
+
+async def test_monitor_policy_never_blocks(make):
+    orch, _sent = make()
+    orch._run_ctx.active_policies = PolicySet(
+        global_policies=[Policy(name="watch", enforcement_mode=EnforcementMode.MONITOR)]
+    )
+
+    orch._c.policy_guard.enforce("vendor/model-without-a-profile")
+
+
+@pytest.mark.parametrize("vendor", ["mistralai", "poolside", "meituan", "thinkingmachines"])
+def test_vendor_can_be_named_in_a_policy(vendor):
+    models = [m for m in Model if m.value.startswith(vendor + "/")]
+
+    assert models
+    assert {get_provider(m) for m in models} == {vendor}
+
+
+@pytest.mark.parametrize("field", ["blocked_providers", "allowed_providers"])
+def test_unknown_provider_in_a_project_file_is_an_error(field, tmp_path):
+    with pytest.raises(ValueError, match="kimi"):
+        _parse_policy({"name": "p", field: ["kimi"]}, tmp_path / "x.yaml")
+
+
+# ── Health ───────────────────────────────────────────────────────────────────
+
+
+async def _trip(orch, model: Model) -> None:
+    await orch._record_failure(model, Exception("404 not found"))
+
+
+async def test_reviewer_obeys_policy_and_health(make):
+    orch, _sent = make()
+    critique = next(s for s in _stages(orch) if type(s).__name__ == "CritiqueStage")
+    author = orch._selector.select(TaskType.CODE_GEN)
+    pick = lambda: critique._get_reviewer_fn(author, TaskType.CODE_GEN)  # noqa: E731
+
+    first = pick()
+    await _trip(orch, first)
+    second = pick()
+    assert second not in (None, first)
+
+    orch._run_ctx.active_policies = PolicySet(global_policies=[_block(get_provider(second))])
+    assert pick() is not None
+    assert get_provider(pick()) != get_provider(second)
+
+
+def _stages(orch):
+    return orch._pipeline_executor._pipeline._stages
+
+
+async def test_tripped_models_are_still_tried_when_no_other_is_permitted(make):
+    orch, _sent = make({"t": _task()})
+    only = PolicySet(global_policies=[Policy(name="p", allowed_providers=["minimax"])])
+    for model in Model:
+        if get_provider(model) == "minimax":
+            await _trip(orch, model)
+    orch._run_ctx.active_policies = only
+
+    assert get_provider(orch._selector.decomposition_model("d")) == "minimax"
+    state = await orch.run_job(_spec(only))
+
+    # A judge that cannot be called scores a flat 0.5.
+    assert state.results["t"].score > 0.9
+
+
+async def test_tripped_model_is_tried_again_after_a_while(make, monkeypatch):
+    from orchestrator.application import model_health_tracker as module
+
+    orch, _sent = make()
+    model = orch._selector.select(TaskType.CODE_GEN)
+    now = [1000.0]
+    monkeypatch.setattr(module.time, "monotonic", lambda: now[0])
+    await _trip(orch, model)
+    assert orch._selector.select(TaskType.CODE_GEN) != model
+
+    now[0] += module.ModelHealthTracker.TRIP_TTL_SECONDS + 1
+    assert orch._selector.select(TaskType.CODE_GEN) == model
+
+    await _trip(orch, model)
+    assert orch._selector.select(TaskType.CODE_GEN) != model
+
+
+async def test_tripped_fallback_is_skipped(make):
+    task = _task()
+    orch, sent = make({"t": task})
+    first = next(m for m in FALLBACK_CHAIN if get_provider(m) == "openai")
+    tripped = FALLBACK_CHAIN[first]
+    task.preferred_model = first
+    await _trip(orch, tripped)
+    answer = orch.client._dispatch
+
+    async def dispatch(*, model_id, **kwargs):
+        if model_id == first.value:
+            raise RuntimeError("503")
+        return await answer(model_id=model_id, **kwargs)
+
+    orch.client._dispatch = dispatch
+
+    state = await orch.run_job(_spec(PolicySet()))
+
+    assert state.results["t"].status == TaskStatus.COMPLETED
+    assert not [p for m, p in sent if m == tripped and p.startswith("explain t")]

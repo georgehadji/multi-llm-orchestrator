@@ -774,6 +774,12 @@ Provider = Literal[
     "bytedance",
     "kwaivgi",
     "alibaba",
+    "krea",
+    "meituan",
+    "meta",
+    "mistralai",
+    "poolside",
+    "thinkingmachines",
 ]
 
 PROVIDER_MAP: dict[str, Provider] = {
@@ -799,8 +805,15 @@ PROVIDER_MAP: dict[str, Provider] = {
     "recraft/": "recraft",
     "sourceful/": "sourceful",
     "bytedance-seed/": "bytedance",
+    "bytedance/": "bytedance",
     "kwaivgi/": "kwaivgi",
     "alibaba/": "alibaba",
+    "krea/": "krea",
+    "meituan/": "meituan",
+    "meta/": "meta",
+    "mistralai/": "mistralai",
+    "poolside/": "poolside",
+    "thinkingmachines/": "thinkingmachines",
 }
 
 

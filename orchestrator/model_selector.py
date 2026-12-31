@@ -174,21 +174,18 @@ class ModelSelector:
         # Structured decomposition calls OpenRouter directly, not through UnifiedClient,
         # so nothing would swap a retired model for its replacement.
         def usable(m: Model) -> bool:
-            return (
-                self.is_healthy(m)
-                and self.allows(m)
-                and not ModelRegistry.get_replacement_model(m.value)
-            )
+            return self.allows(m) and not ModelRegistry.get_replacement_model(m.value)
 
         for m in _RELIABLE_DECOMPOSITION_MODELS:
-            if usable(m):
+            if usable(m) and self.is_healthy(m):
                 return m
 
-        # Fallback: find any healthy model, preferring cheaper
-        healthy = [m for m in Model if usable(m)]
-        if not healthy:
+        # Fallback: any healthy model, or a tripped one when no other is permitted
+        candidates = [m for m in Model if usable(m)]
+        candidates = [m for m in candidates if self.is_healthy(m)] or candidates
+        if not candidates:
             return Model.GPT_4O_MINI  # Ultimate fallback
-        return min(healthy, key=lambda m: self._costs.get_cost(m)["output"])
+        return min(candidates, key=lambda m: self._costs.get_cost(m)["output"])
 
     def select(self, task_type: TaskType) -> "Model | None":
         """Select the top-priority healthy model for a task type."""

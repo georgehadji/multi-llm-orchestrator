@@ -29,6 +29,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, Optional
 
+from ..models import ROUTING_TABLE, Model, TaskType
+
 
 @dataclass
 class ModelConfig:
@@ -925,6 +927,23 @@ def migrate_deprecated_models(config: dict) -> dict:  # type: ignore[type-arg]
             print(f"Migrated {key}: {value} → {replacement}")
 
     return updated
+
+
+def resolve_retired(model_id: str, model: Model) -> tuple[str, Model]:
+    """Return the id and enum that are really called for *model_id*.
+
+    OpenRouter has dropped some models we still route to. The registered replacement
+    is called instead, but an image request is never answered with a text model.
+    """
+    replacement = ModelRegistry.get_replacement_model(model_id)
+    if replacement:
+        # shortcut: a replacement missing from Model is costed at the old model's
+        # price, add it to Model and COST_TABLE when the two prices differ.
+        new = Model._value2member_map_.get(replacement, model)
+        image_models = ROUTING_TABLE[TaskType.IMAGE_GEN]
+        if (model in image_models) == (new in image_models):
+            return replacement, new  # type: ignore[return-value]
+    return model_id, model
 
 
 # ═══════════════════════════════════════════════════════

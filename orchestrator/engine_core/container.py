@@ -631,7 +631,9 @@ class ServiceContainer:
         )
 
         def get_available_models(task_type: object = None) -> list[Model]:
-            return selector.available_models(task_type)  # type: ignore[arg-type]
+            models = selector.available_models(task_type)  # type: ignore[arg-type]
+            last_resort = None if models else selector.select(task_type)  # type: ignore[arg-type]
+            return models or ([last_resort] if last_resort else [])
 
         # WBS-1: Verification gate with default checks and policy
         verification_gate = None
@@ -842,6 +844,7 @@ class ServiceContainer:
                 CritiqueStage(
                     client=client,
                     budget=budget,
+                    get_reviewer_fn=selector.reviewer,
                     lsp_validator=lsp_validator,
                     vs_sampler=vs_sampler,
                 ),

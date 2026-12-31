@@ -1181,6 +1181,7 @@ class Orchestrator:
             app_profile=app_profile,
             policy=policy,
             project_context=project_context,
+            allows_fn=self._selector.allows,
         )
 
     # ─────────────────────────────────────────

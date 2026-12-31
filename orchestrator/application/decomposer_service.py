@@ -13,10 +13,10 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, Callable
 
-from ..models import estimate_cost
+from ..models import Model, estimate_cost
 
 if TYPE_CHECKING:
-    from ..models import Task, Model
+    from ..models import Task
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +35,7 @@ async def decompose_project(
     app_profile: Any = None,
     policy: Any = None,
     project_context: Any = None,
+    allows_fn: Callable[[Model], bool] = lambda _model: True,
 ) -> dict[str, Task]:
     """Decompose a project description into atomic tasks.
 
@@ -73,6 +74,11 @@ async def decompose_project(
 
         if len(enhanced_project) <= _INSTRUCTOR_MAX_CHARS:
             decomposer_inst = TaskDecomposer(api_client=client)  # type: ignore[no-untyped-call]
+            if decomposer_inst._assess_complexity(enhanced_project) > 0.7 and allows_fn(
+                Model.CLAUDE_SONNET_5
+            ):
+                logger.info("Complex project: decomposing with the larger model")
+                model = Model.CLAUDE_SONNET_5
             decomp_model = model.value
             logger.info("Using Instructor for structured decomposition with %s", decomp_model)
             try:

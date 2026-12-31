@@ -12,6 +12,8 @@ import contextlib
 from contextvars import ContextVar
 from typing import Any, Callable, Iterator
 
+from ..domain.model_registry import resolve_retired
+from ..policy import EnforcementMode
 from ..policy_engine import PolicyEngine, PolicyViolationError
 
 # Tasks run concurrently; each asyncio task sees its own value.
@@ -37,9 +39,10 @@ class PolicyGuard:
             _current_task_id.reset(token)
 
     def allows(self, model: Any) -> bool:
-        """True when every active policy accepts *model*."""
+        """True when every active policy accepts *model*, or what is sent in its place."""
         try:
-            self.enforce(model)
+            model_id, resolved = resolve_retired(model.value, model)
+            self.enforce(resolved if resolved.value == model_id else model_id)
         except PolicyViolationError:
             return False
         return True
@@ -52,6 +55,8 @@ class PolicyGuard:
         if not policies:
             return
         profile = self._profiles.get(model)
+        if profile is None and all(p.enforcement_mode == EnforcementMode.MONITOR for p in policies):
+            return
         if profile is None:
             # Nothing is known about this model, so compliance cannot be shown.
             raise PolicyViolationError(task_id, policies, f"no profile for model '{model}'")
