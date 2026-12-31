@@ -27,8 +27,8 @@ Citations: `orchestrator/planner.py`, `ConstraintPlanner`
 
 ## Which code picks the model in a run
 
-1. `orchestrator/engine_core/pipeline_executor.py`, `PipelineExecutor.execute` and `orchestrator/engine_core/stages/generate.py`, `GenerateStage.process` use `task.preferred_model`, else `orchestrator/model_selector.py`, `ModelSelector.select`: the first healthy model for the task type.
-2. If that call fails, `GenerateStage` tries one hop of `FALLBACK_CHAIN`.
+1. `orchestrator/engine_core/pipeline_executor.py`, `PipelineExecutor.execute` and `orchestrator/engine_core/stages/generate.py`, `GenerateStage.process` use `task.preferred_model`, else `orchestrator/model_selector.py`, `ModelSelector.select`: the first healthy model the job's policies accept for the task type.
+2. If that call fails, `GenerateStage` tries one hop of `FALLBACK_CHAIN`, or another permitted model when a policy refuses that one.
 3. If the score is low, `EnhancedSelfConsistencyStage` retries with the `FALLBACK_CHAIN` entry.
 4. The reviewer comes from `orchestrator/engine_core/utilities.py`, `_select_reviewer`.
 5. Decomposition uses `ModelSelector.decomposition_model`, which reads its own list, `_RELIABLE_DECOMPOSITION_MODELS`.
@@ -44,7 +44,7 @@ Citations: `orchestrator/planner.py`, `ConstraintPlanner`
 ## If you change this
 
 - **Hits:** `tests/unit/test_planner.py` and `tests/integration/test_acr_parity.py`; and, for `_profiles` only, the readers above.
-- **Does not hit:** the model chosen at run time, so policy, budget and rate-limit filters here do not constrain a run. The `ORCH_ACR_BACKEND` setting swaps this planner's backend, so it does not change a run's choice either.
+- **Does not hit:** the model chosen at run time, so the filters here do not constrain a run. A job's policies are applied by `orchestrator/application/policy_guard.py`, `PolicyGuard`. The `ORCH_ACR_BACKEND` setting swaps this planner's backend, so it does not change a run's choice either.
 - **Caveat:** a search for `select_model(`, `select_reviewer(` and `.replan(` found no production callers. A call through a dynamic name would not show.
 
 ## Surfaces

@@ -22,7 +22,7 @@ A caller passes a `JobSpec` with a `Budget` to `Orchestrator.run_job`. The limit
 
 ## Steps
 
-1. `orchestrator/engine.py`, `Orchestrator.run_job` calls `orchestrator/application/run_context.py`, `RunContext.apply_budget`, which calls `orchestrator/budget.py`, `Budget.reset_limits`. Spend goes back to zero, unless the caller passed the shared object itself, in which case nothing changes.
+1. `orchestrator/engine.py`, `Orchestrator.run_job` enters `orchestrator/application/run_context.py`, `RunContext.job_scope`, which calls `RunContext.apply_budget`, which calls `orchestrator/budget.py`, `Budget.reset_limits`. Spend goes back to zero, unless the caller passed the shared object itself, in which case nothing changes.
 2. `orchestrator/application/project_runner.py`, `ProjectRunner.run_job` calls `orchestrator/application/budget_enforcer.py`, `BudgetEnforcer.enforce_hierarchy_job` with the whole run cap (`spec.budget.max_usd`). `orchestrator/cost.py`, `BudgetHierarchy.can_afford_job` reserves it, or the call raises `BudgetExceededError`. With no hierarchy this step does nothing.
 3. Planning calls are charged as `decomposition`, without a reservation: `ProjectRunner._charge_decomposition`, and `orchestrator/application/decomposer_service.py`, `decompose_project` through its `charge_fn`.
 4. For each task, `orchestrator/engine_core/stages/generate.py`, `GenerateStage.process` estimates the call and runs `Budget.reserve`. If that returns `False`, the paid call is skipped. On success it runs `Budget.commit_reservation` with the real cost; on failure it runs `Budget.release_reservation`.
