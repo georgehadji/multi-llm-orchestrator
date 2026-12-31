@@ -104,6 +104,22 @@ async def test_new_content_with_a_syntax_error_is_refused(tmp_path):
     assert (tmp_path / "calc.py").read_text(encoding="utf-8") == "a = 1\n"
 
 
+async def test_rollback_restores_each_file_and_removes_new_ones(tmp_path):
+    for folder in ("a", "b"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "util.py").write_text(f"{folder} = 0\n", encoding="utf-8")
+    writer = CodebaseWriter(tmp_path)
+    assert await writer.apply(_task("a/util.py"), _result("```python\nx = 1\n```"))
+    assert await writer.apply(_task("b/util.py"), _result("```python\nx = 2\n```"))
+    await writer.apply(_task("new.py", TaskType.CODE_GEN), _result("x = 3"))
+
+    writer.rollback_all()
+
+    assert (tmp_path / "a/util.py").read_text(encoding="utf-8") == "a = 0\n"
+    assert (tmp_path / "b/util.py").read_text(encoding="utf-8") == "b = 0\n"
+    assert not (tmp_path / "new.py").exists()
+
+
 @pytest.mark.parametrize("kind", [TaskType.CODE_GEN, TaskType.MODIFY_FILE, TaskType.DELETE_FILE])
 async def test_writer_refuses_a_path_outside_the_repo(tmp_path, kind):
     repo = tmp_path / "repo"
@@ -127,6 +143,18 @@ def test_assemblers_refuse_a_path_outside_the_output_dir(tmp_path):
     assert victim.read_text(encoding="utf-8") == "keep = 1\n"
     assert report.files_written == []
     assert result.errors
+
+
+async def test_rollback_restores_a_file_named_in_two_ways(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "util.py").write_text("x = 0\n", encoding="utf-8")
+    writer = CodebaseWriter(tmp_path)
+    assert await writer.apply(_task("util.py"), _result("```python\nx = 1\n```"))
+    assert await writer.apply(_task("a/../util.py"), _result("```python\nx = 2\n```"))
+
+    writer.rollback_all()
+
+    assert (tmp_path / "util.py").read_text(encoding="utf-8") == "x = 0\n"
 
 
 async def test_new_file_task_does_not_replace_an_existing_file_with_bare_text(tmp_path):

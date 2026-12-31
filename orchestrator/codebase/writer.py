@@ -66,6 +66,7 @@ class FileOperations:
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         self._backups: dict[Path, Path] = {}
+        self._created: list[Path] = []
 
     def resolve(self, path: Path) -> Path:
         """Absolute path of *path*; raises PathTraversalError outside the root."""
@@ -79,6 +80,7 @@ class FileOperations:
     def create_file(self, path: Path, content: str) -> None:
         """Create a new file with parent directories."""
         full_path = self.resolve(path)
+        self._backup(path)
         full_path.parent.mkdir(parents=True, exist_ok=True)
         full_path.write_text(content, encoding="utf-8")
         logger.info("Created: %s", path)
@@ -122,9 +124,9 @@ class FileOperations:
             logger.warning("File does not exist, skipping: %s", path)
             return
 
-        trash_dir = self.root / ".trash"
-        trash_dir.mkdir(exist_ok=True)
-        trash_path = trash_dir / path.name
+        self._backup(path)
+        trash_path = self.root / ".trash" / full_path.relative_to(self.root)
+        trash_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(full_path), str(trash_path))
         logger.info("Deleted: %s (moved to .trash/)", path)
 
@@ -157,25 +159,36 @@ class FileOperations:
             return False
 
     def _backup(self, path: Path) -> None:
-        """Create a backup of a file before modification."""
-        full_path = self.resolve(path)
-        if not full_path.exists():
+        """Record the state of a file before its first change, for rollback()."""
+        full_path = path = self.resolve(path)  # one key per file, however it is spelled
+        if path in self._backups or path in self._created:
             return
-        backup_dir = self.root / ".backups"
-        backup_dir.mkdir(exist_ok=True)
-        backup_path = backup_dir / path.name
+        if not full_path.exists():
+            self._created.append(path)
+            return
+        # Mirror the tree: a/util.py and b/util.py must not share one backup.
+        backup_path = self.root / ".backups" / full_path.relative_to(self.root)
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(str(full_path), str(backup_path))
         self._backups[path] = backup_path
 
     def rollback(self, path: Path | None = None) -> None:
-        """Rollback modified files from backups."""
+        """Restore modified and deleted files, and remove created ones."""
+        path = None if path is None else self.resolve(path)
         if path is None:
+            for created in self._created:
+                created.unlink(missing_ok=True)
+                logger.info("Rolled back new file: %s", created)
+            self._created.clear()
             for p, backup in self._backups.items():
-                shutil.copy2(str(backup), str(self.root / p))
+                shutil.copy2(str(backup), str(p))
                 logger.info("Rolled back: %s", p)
             self._backups.clear()
+        elif path in self._created:
+            path.unlink(missing_ok=True)
+            self._created.remove(path)
         elif path in self._backups:
-            shutil.copy2(str(self._backups[path]), str(self.root / path))
+            shutil.copy2(str(self._backups[path]), str(path))
             logger.info("Rolled back: %s", path)
             del self._backups[path]
 
