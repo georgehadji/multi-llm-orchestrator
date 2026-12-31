@@ -46,18 +46,28 @@ class SearchReplaceBlock:
     target_file: str = ""
 
 
+_FENCE_LINE = re.compile(r"^```", re.MULTILINE)
 _FENCED = re.compile(r"^```[^\n]*\n(.*?)\n?^```[ \t]*$", re.DOTALL | re.MULTILINE)
+_EDIT_START = re.compile(r"^<{7}\s*SEARCH", re.MULTILINE)
+_EDIT_DIVIDER = re.compile(r"^={7}[ \t]*$", re.MULTILINE)
+
+# Written only by git or by this module; a task must never touch them.
+_RESERVED_DIRS = {".git", ".backups", ".trash"}
+
+
+def is_fenced_file(text: str) -> bool:
+    """True when an answer is exactly one fenced block and nothing else."""
+    return len(_FENCE_LINE.findall(text)) == 2 and text.startswith("```") and text.endswith("\n```")
 
 
 def strip_code_fence(text: str, target: Path) -> str:
     """Return the file body when an answer wraps it in one Markdown code fence."""
-    blocks = _FENCED.findall(text)
     # In a document a code block is content, unless it is the whole answer.
     is_document = target.suffix.lower() in {".md", ".rst", ".txt"}
-    whole = text.startswith("```") and text.endswith("```")
-    if len(blocks) == 1 and (whole or not is_document):
-        return str(blocks[0])
-    return text
+    if len(_FENCE_LINE.findall(text)) != 2 or (is_document and not is_fenced_file(text)):
+        return text
+    block = _FENCED.search(text)
+    return block.group(1) if block else text
 
 
 class FileOperations:
@@ -70,7 +80,11 @@ class FileOperations:
 
     def resolve(self, path: Path) -> Path:
         """Absolute path of *path*; raises PathTraversalError outside the root."""
-        return SecurePath(self.root, str(path)).resolved
+        full_path = SecurePath(self.root, str(path)).resolved
+        parts = full_path.relative_to(self.root).parts
+        if not parts or any(p.lower() in _RESERVED_DIRS for p in parts):
+            raise PathTraversalError(f"Reserved path: '{path}'")
+        return full_path
 
     def read_file(self, path: Path) -> str:
         """Read an existing file."""
@@ -102,18 +116,9 @@ class FileOperations:
         # Backup
         self._backup(path)
 
-        original = full_path.read_text(encoding="utf-8")
-
-        if strategy == "replace":
-            full_path.write_text(content, encoding="utf-8")
-        elif strategy == "insert_before":
-            # Insert content before the last line matching a pattern
-            # This uses AI-generated insert markers in the content
-            full_path.write_text(content, encoding="utf-8")
-        elif strategy == "insert_after":
-            full_path.write_text(content, encoding="utf-8")
-        else:
-            full_path.write_text(content, encoding="utf-8")
+        # Keep the file's line endings, so that only the edited lines change.
+        newline = "\r\n" if b"\r\n" in full_path.read_bytes() else "\n"
+        full_path.write_text(content, encoding="utf-8", newline=newline)
 
         logger.info("Modified: %s (strategy=%s)", path, strategy)
 
@@ -331,9 +336,13 @@ class ModificationGate:
             if target.suffix == ".py":
                 self._check_syntax(target, result_ver, new_content)
                 self._check_imports(target, result_ver)
-                self._check_secrets(
-                    result.output if new_content is None else new_content, result_ver
+                content = result.output if new_content is None else new_content
+                old = (
+                    set(target.read_text(encoding="utf-8").splitlines()) if target.exists() else ()
                 )
+                # A secret that is already in the file must not block other edits.
+                added = [line for line in content.splitlines() if line not in old]
+                self._check_secrets("\n".join(added), result_ver)
 
         return result_ver
 
@@ -431,6 +440,14 @@ class CodebaseWriter:
         Returns:
             True if applied successfully, False if blocked by safety gate.
         """
+        try:
+            return await self._apply(task, result)
+        except (OSError, UnicodeError, PathTraversalError) as exc:
+            # The caller rolls back on False; an exception would skip that.
+            logger.error("Could not apply task %s: %s", task.id, exc)
+            return False
+
+    async def _apply(self, task: Task, result: TaskResult) -> bool:
         if not result.output:
             logger.warning("No output for task %s, skipping", task.id)
             return False
@@ -475,7 +492,7 @@ class CodebaseWriter:
             target = Path(task.target_path) if task.target_path else Path(f"{task.id}.py")
             if not self._dry_run:
                 body = strip_code_fence(content, target)
-                if body == content and self._files.resolve(target).exists():
+                if self._files.resolve(target).exists() and not is_fenced_file(content):
                     logger.error("Answer for %s holds no edit; not replacing it", target)
                     return False
                 self._files.create_file(target, body)
@@ -490,6 +507,12 @@ class CodebaseWriter:
                 search_replace_blocks = DiffEngine.parse_search_replace_blocks(content)
 
                 exists = self._files.resolve(target).exists()
+                # A cut-off, empty or ambiguous block means the edit is incomplete.
+                starts = len(_EDIT_START.findall(content))
+                dividers = len(_EDIT_DIVIDER.findall(content))
+                if starts and not starts == dividers == len(search_replace_blocks):
+                    logger.error("Unclear SEARCH/REPLACE answer for %s; not modifying it", target)
+                    return False
                 if search_replace_blocks:
                     # Apply SEARCH/REPLACE patches to the existing file. A block that
                     # does not match means the edit is incomplete: change nothing.
@@ -509,7 +532,7 @@ class CodebaseWriter:
                     # Fallback: a complete file. An existing one is replaced only by a
                     # fenced answer; bare text may be a refusal or a comment.
                     actual_content = strip_code_fence(content, target)
-                    if exists and actual_content == content:
+                    if exists and not is_fenced_file(content):
                         logger.error("Answer for %s holds no edit; not modifying it", target)
                         return False
 

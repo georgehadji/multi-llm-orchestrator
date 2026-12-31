@@ -172,3 +172,86 @@ def test_appbuilder_assembler_is_the_fixed_one():
     from orchestrator.appbuilder import assembler
 
     assert assembler.AppAssembler is AppAssembler
+
+
+@pytest.mark.parametrize("path", [".git/hooks/pre-commit", ".backups/a.py", ".trash/a.py", "."])
+@pytest.mark.parametrize("kind", [TaskType.CODE_GEN, TaskType.MODIFY_FILE, TaskType.DELETE_FILE])
+async def test_writer_refuses_its_own_and_git_folders(tmp_path, path, kind):
+    before = sorted(tmp_path.rglob("*"))
+
+    applied = await CodebaseWriter(tmp_path).apply(_task(path, kind), _result("```\nx = 1\n```"))
+
+    assert applied is False
+    assert sorted(tmp_path.rglob("*")) == before
+
+
+BLOCK = EDIT.format("a = 1", "a = 10")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "I cannot do this. Install first:\n```bash\npip install x\n```",
+        "```sh\ncat <<EOF\n```\nEOF\nrm old\n```",
+        "```\na = 2\n```\nor\n```\na = 3\n```",
+        BLOCK + "\n<<<<<<< SEARCH\nb = 2\n=======\nb = 20",
+        BLOCK + "\n" + EDIT.format("", "c = 3"),
+        "```\n<<<<<<< SEARCH\na = 1\n=======\na = 10\n```",
+        EDIT.format("a = 1\n=======\nb = 2", "a = 10"),
+    ],
+    ids=[
+        "prose",
+        "inner-fence",
+        "two-files",
+        "cut-off",
+        "empty-search",
+        "fenced-cut-off",
+        "divider",
+    ],
+)
+async def test_unclear_answer_leaves_an_existing_file_alone(tmp_path, answer):
+    (tmp_path / "a.yaml").write_text("a = 1\nb = 2\n", encoding="utf-8")
+
+    applied = await CodebaseWriter(tmp_path).apply(_task("a.yaml"), _result(answer))
+
+    assert applied is False
+    assert (tmp_path / "a.yaml").read_text(encoding="utf-8") == "a = 1\nb = 2\n"
+
+
+async def test_only_a_new_secret_blocks_an_edit(tmp_path):
+    (tmp_path / "a.py").write_text('token = "dummy"\ny = 1\n', encoding="utf-8")
+    writer = CodebaseWriter(tmp_path)
+
+    assert await writer.apply(_task("a.py"), _result(EDIT.format("y = 1", "y = 2"))) is True
+    leak = EDIT.format("y = 2", 'password = "hunter22"')
+    assert await writer.apply(_task("a.py"), _result(leak)) is False
+
+
+async def test_unreadable_target_is_a_failed_edit_not_a_crash(tmp_path):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "old.txt").write_bytes(b"caf\xe9\n")
+    writer = CodebaseWriter(tmp_path)
+
+    assert await writer.apply(_task("pkg", TaskType.DELETE_FILE), _result("x")) is False
+    assert await writer.apply(_task("old.txt"), _result("```\nnew\n```")) is False
+    assert (tmp_path / "pkg").is_dir()
+    assert (tmp_path / "old.txt").read_bytes() == b"caf\xe9\n"
+
+
+@pytest.mark.parametrize("eol", [b"\n", b"\r\n"])
+async def test_edit_keeps_the_line_endings_of_the_file(tmp_path, eol):
+    (tmp_path / "a.txt").write_bytes(b"a = 1" + eol + b"b = 2" + eol)
+
+    assert await CodebaseWriter(tmp_path).apply(_task("a.txt"), _result(BLOCK)) is True
+    assert (tmp_path / "a.txt").read_bytes() == b"a = 10" + eol + b"b = 2" + eol
+
+
+async def test_task_id_used_as_a_file_name_cannot_leave_the_repo(tmp_path):
+    (tmp_path / "repo").mkdir()
+
+    applied = await CodebaseWriter(tmp_path / "repo").apply(
+        _task("", TaskType.CODE_GEN, task_id="../x"), _result("x = 1")
+    )
+
+    assert applied is False
+    assert not (tmp_path / "x.py").exists()
