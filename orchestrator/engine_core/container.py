@@ -228,6 +228,7 @@ class ServiceContainer:
     executor: Optional[ExecutorService] = None
     evaluator: Optional[EvaluatorService] = None
     generator: Optional[GeneratorService] = None
+    policy_guard: Optional[Any] = None  # PolicyGuard — who may be called in this run
     verification_gate: Optional[Any] = None  # VerificationGate (WBS-1)
     verification_policy: Optional[Any] = None  # VerificationPolicy (WBS-1)
     refinement_service: Optional[Any] = None  # RefinementService (Phase 6)
@@ -553,13 +554,14 @@ class ServiceContainer:
             state_manager = StateManager()
 
         # Profiles and telemetry — needed by UnifiedClient below
-        profiles: dict[Model, Any] = {}  # type: ignore[no-redef]
-        try:
-            from ..application.model_profile_builder import build_default_profiles
+        if profiles is None:
+            profiles = {}
+            try:
+                from ..application.model_profile_builder import build_default_profiles
 
-            profiles = build_default_profiles()
-        except ImportError:
-            pass
+                profiles = build_default_profiles()
+            except ImportError:
+                pass
 
         telemetry = TelemetryCollector(profiles)
 
@@ -573,6 +575,11 @@ class ServiceContainer:
         models_dict = dict.fromkeys(Model, None)
 
         api_health: dict[Model, bool] = {}
+
+        from ..application.policy_guard import PolicyGuard
+
+        policy_guard = PolicyGuard(engine=policy_engine, profiles=profiles)
+        client.enforce_policy = policy_guard.enforce
 
         # New Domain Services (Phase 2 refactor)
         try:
@@ -613,6 +620,7 @@ class ServiceContainer:
             api_health=api_health,
             routing_service=routing_service,
             cost_service=cost_service,
+            allows_fn=policy_guard.allows,
         )
 
         tiered_router = TieredModelRouter(
@@ -1065,6 +1073,7 @@ class ServiceContainer:
             decomposer=decomposer,
             architect=architect,
             executor=executor,
+            policy_guard=policy_guard,
             evaluator=evaluator,
             refinement_service=refinement_service,
             generator=generator,

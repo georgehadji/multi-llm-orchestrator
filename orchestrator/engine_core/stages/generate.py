@@ -79,7 +79,13 @@ class GenerateStage:
             ctx.should_abort = True
             ctx.abort_reason = "budget_exhausted"
             return ctx
-        model = task.preferred_model or self._selector.select(task.type)
+        model = task.preferred_model
+        if model is None or not self._selector.allows(model):
+            model = self._selector.select(task.type)
+        if model is None:
+            ctx.should_abort = True
+            ctx.abort_reason = "no_permitted_model"
+            return ctx
         ctx.model = model
 
         target_lang = getattr(task, "target_language", "") or ""
@@ -172,6 +178,10 @@ class GenerateStage:
             except Exception as exc:
                 await self._record_failure(model, exc)
                 fallback = FALLBACK_CHAIN.get(model)
+                if fallback is not None and not self._selector.allows(fallback):
+                    fallback = next(
+                        (m for m in self._selector.available_models(task.type) if m != model), None
+                    )
                 if fallback is None or fallback == model:
                     return self._abort_provider_error(ctx, model, exc)
                 logger.warning(

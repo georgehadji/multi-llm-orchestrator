@@ -448,6 +448,7 @@ async def _async_file_project(args: Any) -> None:
             project_description=spec.project_description,
             success_criteria=spec.success_criteria,
             project_id=project_id,
+            policy_set=spec.policy_set,
         ):
             renderer.handle(event)
     except Exception as e:

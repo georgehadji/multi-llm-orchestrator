@@ -209,6 +209,9 @@ class UnifiedClient:
 
         self.cache = cache or DiskCache()
 
+        # Raises when the active policies refuse a model; bound by the container.
+        self.enforce_policy: Any = None
+
         # One breaker per model: a failing model must not block the others.
         from ..circuit_breaker import CircuitBreakerRegistry
 
@@ -306,6 +309,11 @@ class UnifiedClient:
             if (model_enum in image_models) == (new_enum in image_models):
                 logger.info("Model %s is retired; calling %s", model_id, replacement)
                 model_id, model_enum = replacement, new_enum
+
+        if self.enforce_policy is not None:
+            # An unknown model string was resolved to a stand-in enum above; check
+            # what will really be called.
+            self.enforce_policy(model_enum if model_enum.value == model_id else model_id)
 
         bypass_cache = kwargs.pop("bypass_cache", False)
         if not bypass_cache and self.cache:

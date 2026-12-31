@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 from ..models import Model
+from ..policy_engine import PolicyViolationError
 
 logger = logging.getLogger(__name__)
 
@@ -162,7 +163,10 @@ class ModelHealthTracker:
         - 401 / 404 errors mark the model unhealthy immediately (permanent failures).
         - Transient errors increment the consecutive-failure counter; when the
           counter reaches the threshold the model is also marked unhealthy.
+        - A policy refusal says nothing about the model, so it is not counted.
         """
+        if isinstance(error, PolicyViolationError):
+            return
         if self._dashboard is not None:
             try:
                 self._dashboard.on_model_failure(model)
