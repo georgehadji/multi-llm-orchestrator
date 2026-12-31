@@ -21,7 +21,8 @@ class ModelHealthTracker:
     Callers read back the current state via the read-only properties below.
 
     M6 change: dicts are no longer shared by reference with the engine.
-    Engine reads back through ``tracker.api_health`` / ``tracker.consecutive_failures``.
+    Engine reads back through ``tracker.api_health`` / ``tracker.consecutive_failures``;
+    model selection asks ``tracker.is_healthy``.
 
     Per-model states: closed (healthy, count < threshold) -> open (count >= threshold,
     or a 401/404 permanent error) -> closed again on the next success. Open
@@ -63,6 +64,10 @@ class ModelHealthTracker:
     def api_health(self) -> dict[Model, bool]:
         """Snapshot of current model health flags."""
         return dict(self._api_health)
+
+    def is_healthy(self, model: Model) -> bool:
+        """True unless the breaker for *model* is open."""
+        return self._api_health.get(model, True)
 
     async def load_state(self) -> None:
         """Restore circuit breaker failure counts from persistent store.

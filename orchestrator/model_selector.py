@@ -10,7 +10,7 @@ instead of hardcoded tables in models.py.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from .domain.model_registry import ModelRegistry
 from .models import Model, TaskType, get_provider
@@ -146,14 +146,15 @@ class ModelSelector:
         routing_service: RoutingService,
         cost_service: CostService,
     ) -> None:
-        self._health = api_health
+        # The engine rebinds this to ModelHealthTracker.is_healthy, which owns the state.
+        self.is_healthy: Callable[[Model], bool] = lambda m: api_health.get(m, True)
         self._routing = routing_service
         self._costs = cost_service
 
     def available_models(self, task_type: TaskType) -> list[Model]:
         """Get priority-ordered list of healthy models for a task."""
         candidates = self._routing.get_models_for_task(task_type)
-        return [m for m in candidates if self._health.get(m, True)]
+        return [m for m in candidates if self.is_healthy(m)]
 
     def decomposition_model(self, project_description: str) -> Model:
         """Select best model for project decomposition."""
@@ -167,7 +168,7 @@ class ModelSelector:
         # Structured decomposition calls OpenRouter directly, not through UnifiedClient,
         # so nothing would swap a retired model for its replacement.
         def usable(m: Model) -> bool:
-            return self._health.get(m, True) and not ModelRegistry.get_replacement_model(m.value)
+            return self.is_healthy(m) and not ModelRegistry.get_replacement_model(m.value)
 
         for m in _RELIABLE_DECOMPOSITION_MODELS:
             if usable(m):
@@ -182,6 +183,10 @@ class ModelSelector:
     def select(self, task_type: TaskType) -> "Model | None":
         """Select the top-priority healthy model for a task type."""
         models = self.available_models(task_type)
+        if not models:
+            # A tripped model never recovers on its own within a run, so with every
+            # model down the top one is still worth trying.
+            models = self._routing.get_models_for_task(task_type)
         return models[0] if models else None
 
     def reviewer(self, generator: Model, task_type: TaskType) -> Model | None:

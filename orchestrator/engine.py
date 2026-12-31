@@ -516,8 +516,6 @@ class Orchestrator:
                 self.api_health[model] = False
                 logger.warning(f"{model.value}: provider SDK/key not available")
         # P3-2: ModelHealthTracker wraps circuit breaker + telemetry recording.
-        # Dicts are shared by reference so engine.api_health and _consecutive_failures
-        # stay in sync with what ModelHealthTracker writes.
         # P3-5: Thin bridges for optional dashboard / git integrations.
         # Created before health_tracker so the bridge can be passed in.
         self._dashboard_bridge = build_dashboard_bridge(self._dashboard_integration)
@@ -534,6 +532,8 @@ class Orchestrator:
             initial_consecutive_failures=self._consecutive_failures,
             initial_api_health=self.api_health,
         )
+        # Late-bound: the selector is built before the tracker exists.
+        self._selector.is_healthy = self._health_tracker.is_healthy
         # P3-3: ResumptionService wraps _resume_project logic.
         self._resumption_svc = build_resumption_service(
             budget=self.budget,
