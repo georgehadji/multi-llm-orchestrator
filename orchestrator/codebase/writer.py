@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from ..models import Task, TaskResult, TaskType
+from ..safety.secure_execution import PathTraversalError, SecurePath
 
 logger = logging.getLogger("orchestrator.codebase_writer")
 
@@ -52,14 +53,18 @@ class FileOperations:
         self.root = root.resolve()
         self._backups: dict[Path, Path] = {}
 
+    def resolve(self, path: Path) -> Path:
+        """Absolute path of *path*; raises PathTraversalError outside the root."""
+        return SecurePath(self.root, str(path)).resolved
+
     def read_file(self, path: Path) -> str:
         """Read an existing file."""
-        full_path = self.root / path
+        full_path = self.resolve(path)
         return full_path.read_text(encoding="utf-8")
 
     def create_file(self, path: Path, content: str) -> None:
         """Create a new file with parent directories."""
-        full_path = self.root / path
+        full_path = self.resolve(path)
         full_path.parent.mkdir(parents=True, exist_ok=True)
         full_path.write_text(content, encoding="utf-8")
         logger.info("Created: %s", path)
@@ -72,7 +77,7 @@ class FileOperations:
             content: New content (for "replace") or insert text.
             strategy: One of "replace", "insert_before", "insert_after", "patch".
         """
-        full_path = self.root / path
+        full_path = self.resolve(path)
         if not full_path.exists():
             logger.warning("File does not exist, creating: %s", path)
             self.create_file(path, content)
@@ -98,7 +103,7 @@ class FileOperations:
 
     def delete_file(self, path: Path) -> None:
         """Delete a file (moves to .trash inside root)."""
-        full_path = self.root / path
+        full_path = self.resolve(path)
         if not full_path.exists():
             logger.warning("File does not exist, skipping: %s", path)
             return
@@ -139,7 +144,7 @@ class FileOperations:
 
     def _backup(self, path: Path) -> None:
         """Create a backup of a file before modification."""
-        full_path = self.root / path
+        full_path = self.resolve(path)
         if not full_path.exists():
             return
         backup_dir = self.root / ".backups"
@@ -375,6 +380,13 @@ class CodebaseWriter:
             return False
 
         content = result.output.strip()
+
+        if task.target_path:
+            try:
+                self._files.resolve(Path(task.target_path))
+            except PathTraversalError as exc:
+                logger.error("Refusing task %s: %s", task.id, exc)
+                return False
 
         # CodeWhale Phase 2: Snapshot before destructive operations
         if (
