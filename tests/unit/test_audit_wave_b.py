@@ -162,6 +162,9 @@ async def test_b5_failed_instructor_decomposition_is_still_charged(monkeypatch) 
         def _calculate_decomposition_tokens(self, project):
             return 1000
 
+        def _assess_complexity(self, project):
+            return 0.0
+
     fake = types.ModuleType("orchestrator.structured_outputs")
     fake.TaskDecomposer = FailingDecomposer
     monkeypatch.setitem(sys.modules, "orchestrator.structured_outputs", fake)
