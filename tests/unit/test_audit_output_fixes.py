@@ -43,6 +43,67 @@ def _state(outputs: dict[str, tuple[Task, str]]) -> ProjectState:
     )
 
 
+EDIT = "<<<<<<< SEARCH\n{}\n=======\n{}\n>>>>>>> REPLACE"
+
+
+async def test_search_replace_edits_the_file_in_the_repo_not_the_cwd(tmp_path):
+    (tmp_path / "calc.py").write_text("a = 1\nb = 2\n", encoding="utf-8")
+
+    applied = await CodebaseWriter(tmp_path).apply(
+        _task("calc.py"), _result(EDIT.format("a = 1", "a = 10"))
+    )
+
+    assert applied is True
+    assert (tmp_path / "calc.py").read_text(encoding="utf-8") == "a = 10\nb = 2\n"
+
+
+async def test_edit_that_does_not_match_leaves_the_file_alone(tmp_path):
+    (tmp_path / "calc.py").write_text("a = 1\n", encoding="utf-8")
+
+    applied = await CodebaseWriter(tmp_path).apply(
+        _task("calc.py"), _result(EDIT.format("missing line", "x"))
+    )
+
+    assert applied is False
+    assert (tmp_path / "calc.py").read_text(encoding="utf-8") == "a = 1\n"
+
+
+async def test_fenced_answer_is_written_without_the_fence(tmp_path):
+    (tmp_path / "calc.py").write_text("a = 1\n", encoding="utf-8")
+
+    await CodebaseWriter(tmp_path).apply(_task("calc.py"), _result("```python\na = 2\n```"))
+
+    assert (tmp_path / "calc.py").read_text(encoding="utf-8") == "a = 2"
+
+
+@pytest.mark.parametrize("name", ["app.js", "README.md", "calc.py"])
+@pytest.mark.parametrize("answer", ["I cannot make that change.", "Done"])
+async def test_answer_without_an_edit_leaves_an_existing_file_alone(tmp_path, name, answer):
+    (tmp_path / name).write_text("a = 1\n", encoding="utf-8")
+
+    applied = await CodebaseWriter(tmp_path).apply(_task(name), _result(answer))
+
+    assert applied is False
+    assert (tmp_path / name).read_text(encoding="utf-8") == "a = 1\n"
+
+
+async def test_code_block_inside_a_document_is_kept(tmp_path):
+    text = "# Usage\n\n```python\nrun()\n```\n\nDone."
+
+    await CodebaseWriter(tmp_path).apply(_task("USE.md", TaskType.CODE_GEN), _result(text))
+
+    assert (tmp_path / "USE.md").read_text(encoding="utf-8") == text
+
+
+async def test_new_content_with_a_syntax_error_is_refused(tmp_path):
+    (tmp_path / "calc.py").write_text("a = 1\n", encoding="utf-8")
+
+    applied = await CodebaseWriter(tmp_path).apply(_task("calc.py"), _result("def f(:\n  pass"))
+
+    assert applied is False
+    assert (tmp_path / "calc.py").read_text(encoding="utf-8") == "a = 1\n"
+
+
 @pytest.mark.parametrize("kind", [TaskType.CODE_GEN, TaskType.MODIFY_FILE, TaskType.DELETE_FILE])
 async def test_writer_refuses_a_path_outside_the_repo(tmp_path, kind):
     repo = tmp_path / "repo"
@@ -66,6 +127,17 @@ def test_assemblers_refuse_a_path_outside_the_output_dir(tmp_path):
     assert victim.read_text(encoding="utf-8") == "keep = 1\n"
     assert report.files_written == []
     assert result.errors
+
+
+async def test_new_file_task_does_not_replace_an_existing_file_with_bare_text(tmp_path):
+    (tmp_path / "app.js").write_text("a = 1\n", encoding="utf-8")
+
+    applied = await CodebaseWriter(tmp_path).apply(
+        _task("app.js", TaskType.CODE_GEN), _result("I cannot make that change.")
+    )
+
+    assert applied is False
+    assert (tmp_path / "app.js").read_text(encoding="utf-8") == "a = 1\n"
 
 
 def test_appbuilder_assembler_is_the_fixed_one():

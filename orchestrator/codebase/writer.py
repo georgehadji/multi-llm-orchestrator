@@ -18,7 +18,7 @@ import difflib
 import logging
 import re
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +44,20 @@ class SearchReplaceBlock:
     search: str
     replace: str
     target_file: str = ""
+
+
+_FENCED = re.compile(r"^```[^\n]*\n(.*?)\n?^```[ \t]*$", re.DOTALL | re.MULTILINE)
+
+
+def strip_code_fence(text: str, target: Path) -> str:
+    """Return the file body when an answer wraps it in one Markdown code fence."""
+    blocks = _FENCED.findall(text)
+    # In a document a code block is content, unless it is the whole answer.
+    is_document = target.suffix.lower() in {".md", ".rst", ".txt"}
+    whole = text.startswith("```") and text.endswith("```")
+    if len(blocks) == 1 and (whole or not is_document):
+        return str(blocks[0])
+    return text
 
 
 class FileOperations:
@@ -272,7 +286,13 @@ class DiffEngine:
 class ModificationGate:
     """Safety checks before applying any modification."""
 
-    def verify(self, task: Task, result: TaskResult, repo_root: Path) -> VerificationResult:
+    def verify(
+        self,
+        task: Task,
+        result: TaskResult,
+        repo_root: Path,
+        new_content: str | None = None,
+    ) -> VerificationResult:
         """Run safety checks on a modification.
 
         Checks:
@@ -285,6 +305,8 @@ class ModificationGate:
             task: The task being applied.
             result: The task execution result.
             repo_root: Root of the codebase.
+            new_content: What is about to be written. Checked instead of the file
+                on disk, which still holds the old text.
 
         Returns:
             VerificationResult with passed/errors/warnings.
@@ -294,18 +316,23 @@ class ModificationGate:
         if task.type == TaskType.MODIFY_FILE and task.target_path:
             target = repo_root / task.target_path
             if target.suffix == ".py":
-                self._check_syntax(target, result_ver)
+                self._check_syntax(target, result_ver, new_content)
                 self._check_imports(target, result_ver)
-                self._check_secrets(result.output, result_ver)
+                self._check_secrets(
+                    result.output if new_content is None else new_content, result_ver
+                )
 
         return result_ver
 
-    def _check_syntax(self, path: Path, result: VerificationResult) -> None:
+    def _check_syntax(
+        self, path: Path, result: VerificationResult, content: str | None = None
+    ) -> None:
         """Check Python syntax of a file."""
         try:
             import ast
 
-            content = path.read_text(encoding="utf-8") if path.exists() else ""
+            if content is None:
+                content = path.read_text(encoding="utf-8") if path.exists() else ""
             if content.strip():
                 ast.parse(content, filename=str(path))
         except SyntaxError as e:
@@ -365,6 +392,22 @@ class CodebaseWriter:
     def all_diffs(self) -> str:
         return "\n".join(self._all_diffs)
 
+    def with_file_context(self, task: Task) -> Task:
+        """Copy of a MODIFY_FILE task that shows the model the file it must change."""
+        if task.type != TaskType.MODIFY_FILE or not task.target_path:
+            return task
+        try:
+            body = self._files.read_file(Path(task.target_path))
+        except (OSError, UnicodeDecodeError, PathTraversalError):
+            return task
+        note = (
+            f"Current content of {task.target_path}:\n{body}\n\n"
+            "Answer with one or more blocks in this format, and nothing else. Copy the "
+            "SEARCH lines exactly from the file above.\n"
+            "<<<<<<< SEARCH\noriginal lines\n=======\nnew lines\n>>>>>>> REPLACE"
+        )
+        return replace(task, context=f"{task.context}\n\n{note}".strip())
+
     async def apply(self, task: Task, result: TaskResult) -> bool:
         """Apply a task result to the codebase, with safety checks.
 
@@ -418,7 +461,11 @@ class CodebaseWriter:
         if task.type == TaskType.CODE_GEN:
             target = Path(task.target_path) if task.target_path else Path(f"{task.id}.py")
             if not self._dry_run:
-                self._files.create_file(target, content)
+                body = strip_code_fence(content, target)
+                if body == content and self._files.resolve(target).exists():
+                    logger.error("Answer for %s holds no edit; not replacing it", target)
+                    return False
+                self._files.create_file(target, body)
             logger.info("[dry-run] Would create: %s" if self._dry_run else "Created: %s", target)
 
         elif task.type == TaskType.MODIFY_FILE:
@@ -429,12 +476,16 @@ class CodebaseWriter:
                 # Optimization 4.3: Try SEARCH/REPLACE block patching first
                 search_replace_blocks = DiffEngine.parse_search_replace_blocks(content)
 
-                if search_replace_blocks and target.exists():
-                    # Apply SEARCH/REPLACE patches to the existing file
-                    original = self._files.read_file(target)
-                    patched = DiffEngine.apply_search_replace_blocks(
-                        original, search_replace_blocks
-                    )
+                exists = self._files.resolve(target).exists()
+                if search_replace_blocks:
+                    # Apply SEARCH/REPLACE patches to the existing file. A block that
+                    # does not match means the edit is incomplete: change nothing.
+                    patched = self._files.read_file(target) if exists else ""
+                    for block in search_replace_blocks:
+                        if block.search not in patched:
+                            logger.error("SEARCH block not found in %s; not modifying it", target)
+                            return False
+                        patched = DiffEngine.apply_search_replace_blocks(patched, [block])
                     actual_content = patched
                     logger.info(
                         "Applied %d SEARCH/REPLACE blocks to %s",
@@ -442,16 +493,20 @@ class CodebaseWriter:
                         target,
                     )
                 else:
-                    # Fallback: use the full output as replacement content
-                    actual_content = content
+                    # Fallback: a complete file. An existing one is replaced only by a
+                    # fenced answer; bare text may be a refusal or a comment.
+                    actual_content = strip_code_fence(content, target)
+                    if exists and actual_content == content:
+                        logger.error("Answer for %s holds no edit; not modifying it", target)
+                        return False
 
-                ver = self._gate.verify(task, result, self._root)
+                ver = self._gate.verify(task, result, self._root, actual_content)
                 if ver.errors:
                     logger.error("Safety gate BLOCKED modification of %s: %s", target, ver.errors)
                     return False
 
                 # Generate diff before modifying
-                if target.exists():
+                if exists:
                     original = self._files.read_file(target)
                     diff = self._diffs.generate_diff(original, actual_content, str(target))
                     self._all_diffs.append(diff)
