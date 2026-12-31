@@ -1013,6 +1013,7 @@ class Orchestrator:
                 analyze_on_complete=analyze_on_complete,
                 policies=policy_set,
             )
+            self._c.policy_guard.require_permitted_model()
             return await self._project_runner.run_project(
                 project_description=project_description,
                 success_criteria=success_criteria,
@@ -1090,6 +1091,7 @@ class Orchestrator:
         validate_job_spec(spec)
         async with self._job_lock:
             with self._run_ctx.job_scope(spec):
+                self._c.policy_guard.require_permitted_model()
                 return await self._project_runner.run_job(spec)
 
     async def run_project_streaming(

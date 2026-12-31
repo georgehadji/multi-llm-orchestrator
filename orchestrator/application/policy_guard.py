@@ -13,6 +13,7 @@ from contextvars import ContextVar
 from typing import Any, Callable, Iterator
 
 from ..domain.model_registry import resolve_retired
+from ..models import Model
 from ..policy import EnforcementMode
 from ..policy_engine import PolicyEngine, PolicyViolationError
 
@@ -46,6 +47,11 @@ class PolicyGuard:
         except PolicyViolationError:
             return False
         return True
+
+    def require_permitted_model(self) -> None:
+        """Raise PolicyViolationError, with the reason, when no model at all is allowed."""
+        if not any(self.allows(model) for model in Model):
+            self.enforce(Model.GPT_4O_MINI)
 
     def enforce(self, model: Any) -> None:
         """Raise PolicyViolationError when an active policy refuses *model*."""

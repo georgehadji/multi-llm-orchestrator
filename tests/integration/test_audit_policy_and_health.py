@@ -18,7 +18,6 @@ from orchestrator.models import (
     FALLBACK_CHAIN,
     ROUTING_TABLE,
     Model,
-    ProjectStatus,
     Task,
     TaskStatus,
     TaskType,
@@ -116,14 +115,26 @@ async def test_preferred_model_does_not_override_the_policy(make):
     assert get_provider(top) not in {get_provider(m) for m, _ in sent}
 
 
-async def test_job_whose_policy_refuses_every_model_sends_nothing(make):
+async def test_job_whose_policy_refuses_every_model_fails_with_the_reason(make):
     orch, sent = make({"t": _task()})
+    no_training = PolicySet(global_policies=[Policy(name="p", allow_training_on_output=False)])
+
+    with pytest.raises(PolicyViolationError, match="no_train"):
+        await orch.run_job(_spec(no_training))
+    with pytest.raises(PolicyViolationError, match="no_train"):
+        await orch.run_project("d", "c", policy_set=no_training)
+    assert sent == []
+
+
+async def test_task_whose_node_policy_refuses_every_model_fails_alone(make):
+    orch, sent = make({"free": _task("free"), "bound": _task("bound")})
     everyone = {get_provider(m) for m in Model}
 
-    state = await orch.run_job(_spec(PolicySet(global_policies=[_block(*everyone)])))
+    state = await orch.run_job(_spec(PolicySet(node_policies={"bound": [_block(*everyone)]})))
 
-    assert sent == []
-    assert state.status != ProjectStatus.SUCCESS
+    assert state.results["free"].status == TaskStatus.COMPLETED
+    assert state.results["bound"].status == TaskStatus.FAILED
+    assert not [p for _, p in sent if p.startswith("explain bound")]
 
 
 async def test_node_policy_applies_to_its_own_task_only(make):
