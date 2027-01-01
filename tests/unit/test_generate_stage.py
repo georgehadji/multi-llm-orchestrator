@@ -66,7 +66,7 @@ def mock_budget():
             return self.spent_usd
 
         # Matches the real Budget reservation contract used per call (B6).
-        async def reserve(self, amount):
+        async def reserve(self, amount, wait=False):
             return True
 
         async def commit_reservation(self, reserved_amount, actual_amount, phase="generation"):

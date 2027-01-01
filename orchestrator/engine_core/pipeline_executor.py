@@ -129,6 +129,10 @@ class PipelineExecutor:
             status = TaskStatus.DEGRADED
         if ctx.abort_reason and ctx.abort_reason.startswith("stage_error"):
             status = TaskStatus.FAILED
+        elif ctx.abort_reason == "budget_exhausted" and ctx.output.strip():
+            # Only a retry could not be paid for. The answer went through every
+            # stage in an earlier attempt, so its own verdict stands.
+            pass
         elif ctx.should_abort and ctx.abort_reason:
             # A delivery gate (ConstitutionGate, PersuasionDefense) stopped this
             # task deliberately and named why. The retry reasons were consumed

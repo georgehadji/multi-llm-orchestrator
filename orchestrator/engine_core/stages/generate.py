@@ -11,6 +11,7 @@ from typing import Any
 from ..pipeline import PipelineContext
 from ...domain.ports import LLMClient
 from ...budget import Budget
+from ...constants import DEFAULT_MAX_TOKENS
 from ...crosscutting.config import flags
 from ...model_selector import ModelSelector
 from ...models import FALLBACK_CHAIN, TaskType, estimate_cost
@@ -75,7 +76,8 @@ class GenerateStage:
         """
         task = ctx.task
         # Cheap early exit; the standard path below also reserves per call.
-        if self._budget.remaining_usd <= 0:
+        # What other calls hold does not count: most of it comes back.
+        if self._budget.remaining_usd <= 0 and self._budget.spent_usd >= self._budget.max_usd:
             ctx.should_abort = True
             ctx.abort_reason = "budget_exhausted"
             return ctx
@@ -168,15 +170,28 @@ class GenerateStage:
         # cost after the call, or release the hold if every attempt fails.
         # A provider error gets exactly one hop down FALLBACK_CHAIN; a second
         # failure is a named abort, never an unbounded walk.
-        reserved = self._estimate_call_cost(model, task, prompt_text, system_prompt)
-        if not await self._budget.reserve(reserved):
-            ctx.should_abort = True
-            ctx.abort_reason = "budget_exhausted"
-            return ctx
+        # When the budget cannot pay for a full-length answer, ask for a shorter one.
+        max_tokens = task.max_output_tokens
+        while True:
+            reserved = self._estimate_call_cost(model, max_tokens, prompt_text, system_prompt)
+            if await self._budget.reserve(reserved, wait=True):
+                break
+            if max_tokens <= DEFAULT_MAX_TOKENS:
+                ctx.should_abort = True
+                ctx.abort_reason = "budget_exhausted"
+                return ctx
+            max_tokens = max(DEFAULT_MAX_TOKENS, max_tokens // 2)
+        if max_tokens < task.max_output_tokens:
+            logger.warning(
+                "Little budget left: task %s may use %d output tokens, not %d",
+                task.id,
+                max_tokens,
+                task.max_output_tokens,
+            )
         committed = False
         try:
             try:
-                response = await self._call(model, prompt_text, system_prompt, task)
+                response = await self._call(model, prompt_text, system_prompt, max_tokens)
             except Exception as exc:
                 await self._record_failure(model, exc)
                 fallback = FALLBACK_CHAIN.get(model)
@@ -198,7 +213,7 @@ class GenerateStage:
                     fallback.value,
                 )
                 try:
-                    response = await self._call(fallback, prompt_text, system_prompt, task)
+                    response = await self._call(fallback, prompt_text, system_prompt, max_tokens)
                 except Exception as exc2:
                     await self._record_failure(fallback, exc2)
                     return self._abort_provider_error(ctx, fallback, exc2)
@@ -222,12 +237,12 @@ class GenerateStage:
 
         return ctx
 
-    async def _call(self, model: Any, prompt_text: str, system_prompt: str, task: Any) -> Any:
+    async def _call(self, model: Any, prompt_text: str, system_prompt: str, max_tokens: int) -> Any:
         return await self._client.call(
             model=model,
             prompt=prompt_text,
             system=system_prompt,
-            max_tokens=task.max_output_tokens,
+            max_tokens=max_tokens,
             temperature=0.3,
             timeout=160,
             retries=STAGE_RETRY_GENERATE,
@@ -264,7 +279,9 @@ class GenerateStage:
         return ctx
 
     @staticmethod
-    def _estimate_call_cost(model, task, prompt_text: str, system_prompt: str) -> float:
+    def _estimate_call_cost(
+        model: Any, max_tokens: int, prompt_text: str, system_prompt: str
+    ) -> float:
         """Worst-case cost of one call: prompt at ~4 chars/token, full output budget."""
         input_tokens = (len(prompt_text) + len(system_prompt)) // 4
-        return estimate_cost(model, input_tokens, task.max_output_tokens)
+        return estimate_cost(model, input_tokens, max_tokens)

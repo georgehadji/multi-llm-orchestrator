@@ -166,10 +166,9 @@ def extract_named_files(text: str) -> dict[str, str]:
             continue
 
         # Find the first code fence in the text immediately after the header
-        # (look only in the first ~3000 chars to avoid grabbing a distant block)
-        window = following_text[:3000]
-        fence_match = _CODE_FENCE.search(window)
-        if not fence_match:
+        # (it must start in the first ~3000 chars, to avoid grabbing a distant block)
+        fence_match = _CODE_FENCE.search(following_text)
+        if not fence_match or fence_match.start() > 3000:
             continue
 
         content = fence_match.group(1)

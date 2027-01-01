@@ -38,7 +38,7 @@ class TestPerCallReservation:
 
         monkeypatch.setattr(flags, "vs_generate", False, raising=False)
         probe = _stage(MagicMock(), Budget(max_usd=100.0))
-        est = probe._estimate_call_cost(Model.GPT_4O, _ctx("x").task, "p", "s")
+        est = probe._estimate_call_cost(Model.GPT_4O, 1500, "p", "s")
         assert est > 0
 
         async def call(**_):

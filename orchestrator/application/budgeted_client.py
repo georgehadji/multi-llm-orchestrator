@@ -32,7 +32,7 @@ class BudgetedClient:
         BudgetExceededError, before anything is sent, when the estimate does not fit.
         """
         reserved = estimate_cost(model, (len(prompt) + len(system or "")) // 4, max_tokens)
-        if not await self._budget.reserve(reserved):
+        if not await self._budget.reserve(reserved, wait=True):
             raise BudgetExceededError(self._budget.spent_usd, self._budget.max_usd)
         try:
             response = await self._client.call(
