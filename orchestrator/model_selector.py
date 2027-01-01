@@ -10,7 +10,7 @@ instead of hardcoded tables in models.py.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from .domain.model_registry import ModelRegistry
 from .models import Model, TaskType, get_provider
@@ -145,15 +145,22 @@ class ModelSelector:
         api_health: dict[Model, bool],
         routing_service: RoutingService,
         cost_service: CostService,
+        allows_fn: Callable[[Model], bool] | None = None,
     ) -> None:
-        self._health = api_health
+        # The engine rebinds this to ModelHealthTracker.is_healthy, which owns the state.
+        self.is_healthy: Callable[[Model], bool] = lambda m: api_health.get(m, True)
         self._routing = routing_service
         self._costs = cost_service
+        self._allows_fn = allows_fn
+
+    def allows(self, model: Model) -> bool:
+        """True when the active policies permit *model*."""
+        return self._allows_fn is None or self._allows_fn(model)
 
     def available_models(self, task_type: TaskType) -> list[Model]:
-        """Get priority-ordered list of healthy models for a task."""
+        """Get priority-ordered list of healthy, policy-compliant models for a task."""
         candidates = self._routing.get_models_for_task(task_type)
-        return [m for m in candidates if self._health.get(m, True)]
+        return [m for m in candidates if self.is_healthy(m) and self.allows(m)]
 
     def decomposition_model(self, project_description: str) -> Model:
         """Select best model for project decomposition."""
@@ -167,21 +174,26 @@ class ModelSelector:
         # Structured decomposition calls OpenRouter directly, not through UnifiedClient,
         # so nothing would swap a retired model for its replacement.
         def usable(m: Model) -> bool:
-            return self._health.get(m, True) and not ModelRegistry.get_replacement_model(m.value)
+            return self.allows(m) and not ModelRegistry.get_replacement_model(m.value)
 
         for m in _RELIABLE_DECOMPOSITION_MODELS:
-            if usable(m):
+            if usable(m) and self.is_healthy(m):
                 return m
 
-        # Fallback: find any healthy model, preferring cheaper
-        healthy = [m for m in Model if usable(m)]
-        if not healthy:
+        # Fallback: any healthy model, or a tripped one when no other is permitted
+        candidates = [m for m in Model if usable(m)]
+        candidates = [m for m in candidates if self.is_healthy(m)] or candidates
+        if not candidates:
             return Model.GPT_4O_MINI  # Ultimate fallback
-        return min(healthy, key=lambda m: self._costs.get_cost(m)["output"])
+        return min(candidates, key=lambda m: self._costs.get_cost(m)["output"])
 
     def select(self, task_type: TaskType) -> "Model | None":
         """Select the top-priority healthy model for a task type."""
         models = self.available_models(task_type)
+        if not models:
+            # A tripped model never recovers on its own within a run, so with every
+            # model down the top permitted one is still worth trying.
+            models = [m for m in self._routing.get_models_for_task(task_type) if self.allows(m)]
         return models[0] if models else None
 
     def reviewer(self, generator: Model, task_type: TaskType) -> Model | None:

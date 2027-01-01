@@ -499,6 +499,7 @@ class Orchestrator:
         self._run_ctx.analyze_on_complete = False
         self._consecutive_failures: dict[Model, int] = dict.fromkeys(Model, 0)
         self._run_ctx.active_policies = PolicySet()
+        self._c.policy_guard.get_policy_set = lambda: self._run_ctx.active_policies
         self.context_truncation_limit: int = 40000
         self._metrics_exporter: MetricsExporter | None = None
         self._run_ctx.channels = {}
@@ -516,8 +517,6 @@ class Orchestrator:
                 self.api_health[model] = False
                 logger.warning(f"{model.value}: provider SDK/key not available")
         # P3-2: ModelHealthTracker wraps circuit breaker + telemetry recording.
-        # Dicts are shared by reference so engine.api_health and _consecutive_failures
-        # stay in sync with what ModelHealthTracker writes.
         # P3-5: Thin bridges for optional dashboard / git integrations.
         # Created before health_tracker so the bridge can be passed in.
         self._dashboard_bridge = build_dashboard_bridge(self._dashboard_integration)
@@ -534,6 +533,8 @@ class Orchestrator:
             initial_consecutive_failures=self._consecutive_failures,
             initial_api_health=self.api_health,
         )
+        # Late-bound: the selector is built before the tracker exists.
+        self._selector.is_healthy = self._health_tracker.is_healthy
         # P3-3: ResumptionService wraps _resume_project logic.
         self._resumption_svc = build_resumption_service(
             budget=self.budget,
@@ -976,6 +977,7 @@ class Orchestrator:
         analyze_on_complete: bool = False,
         output_dir: Path | None = None,  # noqa: F821
         budget: Budget | None = None,
+        policy_set: PolicySet | None = None,
     ) -> ProjectState:
         """
         Main entry point. Decomposes project → executes tasks → returns state.
@@ -990,6 +992,8 @@ class Orchestrator:
         ``self._run_ctx.budget`` externally before each call — unsynchronized
         shared state between them. Omitted (None), behavior is unchanged:
         the run keeps whatever budget is already set on ``_run_ctx``.
+
+        ``policy_set``: only models these policies accept are called.
         """
         validate_project_args(project_description, success_criteria, project_id, output_dir)
 
@@ -1007,7 +1011,9 @@ class Orchestrator:
                 project_id=project_id,
                 budget=budget if budget is not None else self._run_ctx.budget,
                 analyze_on_complete=analyze_on_complete,
+                policies=policy_set,
             )
+            self._c.policy_guard.require_permitted_model()
             return await self._project_runner.run_project(
                 project_description=project_description,
                 success_criteria=success_criteria,
@@ -1075,8 +1081,8 @@ class Orchestrator:
         Policy-driven entry point. Accepts a JobSpec that bundles project
         description, success criteria, budget, quality targets, and policies.
 
-        The active PolicySet is threaded through model selection so that
-        ConstraintPlanner enforces compliance on every API call.
+        The active PolicySet is applied by PolicyGuard, both when a model is
+        selected and again in the LLM client before anything is sent.
 
         State mutation (budget, policies, parallelism) happens here; the
         lifecycle (warm-start → preflight → run_project → charge → flush)
@@ -1084,20 +1090,16 @@ class Orchestrator:
         """
         validate_job_spec(spec)
         async with self._job_lock:
-            self._run_ctx.apply_budget(spec.budget)
-            self._run_ctx.active_policies = spec.policy_set
-            self._run_ctx.quality_mode = getattr(spec, "quality_mode", "standard")
-            # JobSpec may override the per-task parallelism limit
-            if spec.max_parallel_tasks > 0:
-                self._run_ctx.max_parallel_tasks = spec.max_parallel_tasks
-            # Delegate lifecycle to ProjectRunner
-            return await self._project_runner.run_job(spec)
+            with self._run_ctx.job_scope(spec):
+                self._c.policy_guard.require_permitted_model()
+                return await self._project_runner.run_job(spec)
 
     async def run_project_streaming(
         self,
         project_description: str,
         success_criteria: str,
         project_id: str = "",
+        policy_set: PolicySet | None = None,
     ):
         """
         Streaming variant of run_project().
@@ -1117,7 +1119,9 @@ class Orchestrator:
 
         async def _run() -> None:
             try:
-                await self.run_project(project_description, success_criteria, project_id)
+                await self.run_project(
+                    project_description, success_criteria, project_id, policy_set=policy_set
+                )
             finally:
                 await event_bus.close()
 
@@ -1164,6 +1168,8 @@ class Orchestrator:
             await self._record_failure(m, error=error)
 
         model = self._select_decomposition_model(project)
+        # Structured decomposition calls the provider directly, past the client's check.
+        self._c.policy_guard.enforce(model)
 
         return await decompose_project(
             project=project,
@@ -1177,6 +1183,7 @@ class Orchestrator:
             app_profile=app_profile,
             policy=policy,
             project_context=project_context,
+            allows_fn=self._selector.allows,
         )
 
     # ─────────────────────────────────────────
@@ -1271,7 +1278,8 @@ class Orchestrator:
         Execute a single task via the TaskPipeline.
         Delegates to PipelineExecutor (engine_core).
         """
-        return await self._pipeline_executor.execute(task, policy)
+        with self._c.policy_guard.for_task(task.id):
+            return await self._pipeline_executor.execute(task, policy)
 
     async def _evaluate(self, task: Task, output: str) -> float:
         """Evaluate task quality via EvaluatorService (wired through container)."""
