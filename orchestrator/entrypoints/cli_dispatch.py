@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from orchestrator.budget import Budget
+from orchestrator.domain.exceptions import PolicyError
 from orchestrator.engine import Orchestrator
 from orchestrator.output_organizer import organize_project_output
 from orchestrator.output_writer import write_output_dir
@@ -355,7 +356,12 @@ async def _async_resume(args: Any) -> None:
             args.agent_profile,
             "settings" if cfg else "unrecognized profile name,",
         )
-    existing = await orch.state_mgr.load_project(args.resume)
+    try:
+        existing = await orch.state_mgr.load_project(args.resume)
+    except PolicyError as exc:
+        await orch.state_mgr.close()
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
     if not existing:
         print(f"Project {args.resume} not found.")
         sys.exit(1)

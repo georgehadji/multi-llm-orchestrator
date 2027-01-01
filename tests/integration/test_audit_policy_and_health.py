@@ -3,27 +3,31 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
 
 from orchestrator.budget import Budget
+from orchestrator.domain.exceptions import PolicyError
 from orchestrator.domain.model_registry import ModelRegistry
 from orchestrator.engine import Orchestrator
 from orchestrator.engine_core.container import ServiceContainer
 from orchestrator.infrastructure.cache import DiskCache
 from orchestrator.infrastructure.llm_client import APIResponse
-from orchestrator.infrastructure.state import StateManager
+from orchestrator.infrastructure.state import StateManager, _state_from_dict, _state_to_dict
 from orchestrator.models import (
     FALLBACK_CHAIN,
     ROUTING_TABLE,
     Model,
+    ProjectState,
     Task,
     TaskStatus,
     TaskType,
     get_provider,
 )
-from orchestrator.policy import EnforcementMode, JobSpec, Policy, PolicySet
+from orchestrator.policy import EnforcementMode, JobSpec, Policy, PolicySet, RateLimit
 from orchestrator.policy_engine import PolicyViolationError
 from orchestrator.project_mgmt.file import _parse_policy
 
@@ -38,12 +42,12 @@ async def make(tmp_path, monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     made = []
 
-    def _make(tasks=None):
+    def _make(tasks=None, db=None):
         n = len(made)
         orch = Orchestrator(
             budget=Budget(max_usd=5),
             cache=DiskCache(tmp_path / f"c{n}.db"),
-            state_manager=StateManager(tmp_path / f"s{n}.db"),
+            state_manager=StateManager(db or tmp_path / f"s{n}.db"),
         )
         sent = []
 
@@ -472,3 +476,141 @@ async def test_tripped_fallback_is_skipped(make):
 
     assert state.results["t"].status == TaskStatus.COMPLETED
     assert not [p for m, p in sent if m == tripped and p.startswith("explain t")]
+
+
+# ── Resume ───────────────────────────────────────────────────────────────────
+
+
+async def _interrupt(make, db, policies: PolicySet) -> None:
+    """Start a two-task project and cancel the whole run during its second task."""
+    orch, _sent = make({"one": _task("one"), "two": _task("two", dependencies=["one"])}, db)
+    answer = orch.client._dispatch
+
+    async def dispatch(*, messages, **kwargs):
+        if "explain two" in messages[-1]["content"]:
+            run.cancel()
+            await asyncio.sleep(60)
+        return await answer(messages=messages, **kwargs)
+
+    orch.client._dispatch = dispatch
+    run = asyncio.create_task(orch.run_project("d", "c", project_id="p", policy_set=policies))
+    with pytest.raises(asyncio.CancelledError):
+        await run
+    await orch.state_mgr.close()
+
+
+@pytest.mark.parametrize("scope", ["global", "node"])
+async def test_resumed_project_keeps_its_policies(make, tmp_path, scope):
+    db = tmp_path / "shared.db"
+    orch, sent = make(db=db)
+    blocked = _top_provider(orch)
+    rules = [_block(blocked)]
+    policies = (
+        PolicySet(global_policies=rules)
+        if scope == "global"
+        else PolicySet(node_policies={"two": rules})
+    )
+    await _interrupt(make, db, policies)
+
+    state = await orch.run_project("d", "c", project_id="p")
+
+    assert state.results["two"].status == TaskStatus.COMPLETED
+    assert sent
+    assert blocked not in {get_provider(m) for m, _ in sent}
+    assert (await orch.state_mgr.load_project("p")).policies == policies
+
+
+async def test_policies_given_on_resume_replace_the_saved_ones(make, tmp_path):
+    db = tmp_path / "shared.db"
+    orch, sent = make(db=db)
+    top = _top_provider(orch)
+    await _interrupt(make, db, PolicySet(global_policies=[_block(top)]))
+    new = PolicySet(global_policies=[_block("mistralai")])
+
+    await orch.run_project("d", "c", project_id="p", policy_set=new)
+
+    assert top in {get_provider(m) for m, _ in sent}
+    assert (await orch.state_mgr.load_project("p")).policies == new
+
+
+async def test_empty_policy_set_does_not_lift_the_saved_policies(make, tmp_path):
+    db = tmp_path / "shared.db"
+    orch, sent = make(db=db)
+    blocked = _top_provider(orch)
+    await _interrupt(make, db, PolicySet(global_policies=[_block(blocked)]))
+
+    await orch.run_project("d", "c", project_id="p", policy_set=PolicySet())
+
+    assert sent
+    assert blocked not in {get_provider(m) for m, _ in sent}
+
+
+def _state(policies: PolicySet | None) -> ProjectState:
+    return ProjectState("d", "c", Budget(max_usd=1), policies=policies)
+
+
+def test_every_policy_field_survives_saving():
+    policy = Policy(
+        name="all",
+        allowed_providers=["openai"],
+        blocked_providers=["nvidia"],
+        allowed_regions=["eu"],
+        blocked_models=[Model.GPT_4O],
+        allow_training_on_output=False,
+        pii_allowed=False,
+        max_cost_per_task_usd=1.0,
+        max_latency_ms=2.0,
+        enforcement_mode=EnforcementMode.SOFT,
+        rate_limit=RateLimit(calls_per_minute=3),
+    )
+    saved = PolicySet(global_policies=[policy], node_policies={"t": [Policy(name="n")]})
+
+    loaded = _state_from_dict(json.loads(json.dumps(_state_to_dict(_state(saved))))).policies
+
+    assert loaded == saved
+    assert loaded.global_policies[0].enforcement_mode is EnforcementMode.SOFT
+
+
+def test_state_saved_before_policies_were_stored_still_loads():
+    old = _state_to_dict(_state(None))
+    old.pop("policies", None)
+
+    assert _state_from_dict(old).policies is None
+
+
+async def _save_unreadable_policies(path) -> None:
+    manager = StateManager(path)
+    await manager.save_project("p", _state(PolicySet(global_policies=[_block("openai")])))
+    db = await manager._get_conn()
+    await db.execute("UPDATE projects SET state = replace(state, 'blocked_providers', 'renamed')")
+    await db.commit()
+    await manager.close()
+
+
+async def test_project_with_unreadable_policies_is_not_resumed(make, tmp_path):
+    db = tmp_path / "shared.db"
+    await _save_unreadable_policies(db)
+    orch, sent = make(db=db)
+
+    with pytest.raises(PolicyError, match="policies"):
+        await orch.run_project("d", "c", project_id="p")
+    assert sent == []
+
+
+async def test_resume_command_explains_unreadable_policies(make, tmp_path, monkeypatch, capsys):
+    from orchestrator.entrypoints import cli_dispatch
+
+    db = tmp_path / "shared.db"
+    await _save_unreadable_policies(db)
+    orch, sent = make(db=db)
+    monkeypatch.setattr(cli_dispatch, "Orchestrator", lambda **_k: orch)
+    monkeypatch.setattr(cli_dispatch, "_build_tracing_cfg", lambda _a: None)
+
+    with pytest.raises(SystemExit) as stopped:
+        await cli_dispatch._async_resume(
+            argparse.Namespace(resume="p", budget=5, time=60, concurrency=1, output_dir=None)
+        )
+
+    assert stopped.value.code == 1
+    assert "policies" in capsys.readouterr().err
+    assert sent == []

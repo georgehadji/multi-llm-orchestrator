@@ -25,7 +25,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
+
+if TYPE_CHECKING:
+    from .policy import PolicySet
 
 
 class ProjectType(str, Enum):
@@ -1222,6 +1225,8 @@ class ProjectState:
     status: ProjectStatus = ProjectStatus.PARTIAL_SUCCESS
 
     execution_order: list[str] = field(default_factory=list)
+
+    policies: PolicySet | None = None  # rules the run started with; a resume obeys them
 
 
 # ─────────────────────────────────────────────

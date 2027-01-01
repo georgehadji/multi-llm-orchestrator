@@ -17,6 +17,7 @@ from ..models import ProjectState, ProjectStatus, TaskStatus
 if TYPE_CHECKING:
     from ..models import Task, TaskResult, Model
     from ..budget import Budget
+    from ..policy import PolicySet
 
 logger = logging.getLogger("orchestrator.engine_core.state_coordinator")
 
@@ -70,6 +71,7 @@ class StateCoordinator:
         api_health: dict[Model, bool],
         status: ProjectStatus = ProjectStatus.PARTIAL_SUCCESS,
         execution_order: list[str] | None = None,
+        policies: PolicySet | None = None,
     ) -> ProjectState:
         """Factory for ProjectState DTO."""
         return ProjectState(
@@ -81,6 +83,7 @@ class StateCoordinator:
             api_health=dict(api_health),
             status=status,
             execution_order=execution_order if execution_order is not None else list(tasks.keys()),
+            policies=policies,
         )
 
     def log_summary(self, state: ProjectState) -> None:
