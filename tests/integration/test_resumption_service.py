@@ -35,6 +35,7 @@ def _make_task(task_id: str = "t1") -> Task:
     t = MagicMock(spec=Task)
     t.id = task_id
     t.type = TaskType.CODE_GEN
+    t.dependencies = []
     return t
 
 

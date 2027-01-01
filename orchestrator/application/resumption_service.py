@@ -10,6 +10,7 @@ import logging
 import time
 from typing import Any, Callable
 
+from ..domain.upstream_context import with_upstream_context
 from ..models import ProjectState, ProjectStatus, TaskStatus
 
 logger = logging.getLogger(__name__)
@@ -85,7 +86,9 @@ class ResumptionService:
                         policy = RetryTemplate.for_task_type(task.type)
                     except Exception:
                         policy = None
-                    result = await self._execute_task(task, policy=policy)
+                    result = await self._execute_task(
+                        with_upstream_context(task, state.tasks, self._results), policy=policy
+                    )
                     self._results[task_id] = result
                     # M7: build a new state instead of mutating in place
                     import dataclasses as _dc
