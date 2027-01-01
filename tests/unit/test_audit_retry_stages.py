@@ -34,6 +34,20 @@ def _validator(text: str, *actions: PreflightAction) -> TaskValidator:
     )
 
 
+@pytest.mark.parametrize("revised", ["", "  \n"])
+@pytest.mark.parametrize(
+    "action, score", [(PreflightAction.ENRICH, 0.9), (PreflightAction.BLOCK, 0.0)]
+)
+async def test_empty_preflight_revision_keeps_the_original(revised, action, score):
+    validator = _validator(revised, action, PreflightAction.PASS)
+
+    output, new_score, _ = await validator.run_preflight_check(
+        _task(), "the original", 0.9, Model.GPT_4O_MINI
+    )
+
+    assert (output, new_score) == ("the original", score)
+
+
 async def test_preflight_revision_is_checked_by_the_hard_validators():
     ctx = PipelineContext(
         task=_task(hard_validators=["json_schema"]),

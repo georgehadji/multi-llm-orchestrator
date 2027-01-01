@@ -248,6 +248,11 @@ class TaskValidator:
             failed_score = 0.0 if pf_result.action == PreflightAction.BLOCK else score
             return output, failed_score, pf_result
 
+        if not (revised_output and revised_output.strip()):
+            logger.warning("[preflight] revision came back empty - using original")
+            failed_score = 0.0 if pf_result.action == PreflightAction.BLOCK else score
+            return output, failed_score, pf_result
+
         # Re-validate the revised output
         try:
             from ..preflight import PreflightMode

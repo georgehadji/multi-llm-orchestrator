@@ -109,29 +109,18 @@ class PipelineExecutor:
 
         # Loop for self-consistency / ARA retries. A retry can score lower than
         # the attempt it replaced, so keep the best one seen, not the last.
-        best: tuple[float, str, Any, str, bool] | None = None
+        best_rank = (False, -1.0)
+        best: dict[str, Any] = {}
         while True:
             ctx = await self._pipeline.run(ctx)
-            if best is None or ctx.score > best[0]:
-                best = (
-                    ctx.score,
-                    ctx.output,
-                    ctx.model,
-                    ctx.critique,
-                    ctx.deterministic_check_passed,
-                )
+            if ctx.rank > best_rank:
+                best_rank, best = ctx.rank, ctx.snapshot()
             if ctx.abort_reason not in RETRY_REASONS:
                 break
             # Reset for next attempt
             ctx.reset_for_retry()
-        if best is not None and best[0] > ctx.score:
-            (
-                ctx.score,
-                ctx.output,
-                ctx.model,
-                ctx.critique,
-                ctx.deterministic_check_passed,
-            ) = best
+        if best_rank > ctx.rank:
+            ctx.restore(best)
 
         # Determine final status
         status = TaskStatus.COMPLETED

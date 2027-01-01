@@ -85,6 +85,19 @@ def _answers(author, score=0.95, reviewer="fine", verifier="{}"):
     return answer
 
 
+# DA-07
+
+
+async def test_empty_retry_does_not_replace_a_good_answer(run):
+    texts = iter(["a useful first answer"])
+    result = await run(
+        _task(acceptance_threshold=0.85), _answers(lambda *_: next(texts, ""), score=0.6)
+    )
+
+    assert result.output == "a useful first answer"
+    assert result.status == TaskStatus.DEGRADED
+
+
 # DA-09
 
 

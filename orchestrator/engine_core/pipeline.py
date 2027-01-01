@@ -24,6 +24,17 @@ logger = logging.getLogger("orchestrator.engine_core.pipeline")
 # metadata["stop_reason"].
 RETRY_REASONS: frozenset[str] = frozenset({"retry_for_quality", "ara_retry", "vs_retry_escape"})
 
+# What belongs to one attempt. The executor keeps these for the best attempt.
+_ATTEMPT_FIELDS = (
+    "output",
+    "score",
+    "critique",
+    "model",
+    "reviewer_model",
+    "deterministic_check_passed",
+    "preflight_result",
+)
+
 
 @dataclass
 class PipelineContext:
@@ -86,6 +97,20 @@ class PipelineContext:
         """Reset mutable state for a retry attempt while preserving task context."""
         self.should_abort = False
         self.abort_reason = ""
+
+    @property
+    def rank(self) -> tuple[bool, float]:
+        """Order of attempts: any output beats none, then the score decides."""
+        return bool(self.output and self.output.strip()), self.score
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return the current attempt's result, for ``restore``."""
+        return {name: getattr(self, name) for name in _ATTEMPT_FIELDS}
+
+    def restore(self, attempt: dict[str, Any]) -> None:
+        """Put back an earlier attempt's result."""
+        for name, value in attempt.items():
+            setattr(self, name, value)
 
     def to_task_result(self, status: TaskStatus = TaskStatus.COMPLETED) -> TaskResult:
         """Convert accumulated pipeline state into a TaskResult.
