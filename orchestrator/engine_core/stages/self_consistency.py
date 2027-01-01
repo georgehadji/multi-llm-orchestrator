@@ -179,6 +179,7 @@ class EnhancedSelfConsistencyStage:
             return ctx
 
         # Try ARA retry if strategy is available
+        abort_reason = "retry_for_quality"
         if self._ara_strategy is not None:
             method = self._ara_strategy.get_retry_method(ctx.task)
             if method is not None:
@@ -189,13 +190,9 @@ class EnhancedSelfConsistencyStage:
                     threshold,
                     method.value,
                 )
-                ctx.task.revision_context = ctx.critique
-                ctx.reset_for_retry()
-                ctx.should_abort = True
-                ctx.abort_reason = "ara_retry"
-                return ctx
+                abort_reason = "ara_retry"
 
-        # Standard fallback: switch to fallback model for diversity
+        # Both kinds of retry switch to the fallback model for diversity
         if ctx.model is not None:
             fallback = FALLBACK_CHAIN.get(ctx.model, ctx.model)
             ctx.task.preferred_model = fallback
@@ -210,6 +207,6 @@ class EnhancedSelfConsistencyStage:
         ctx.task.revision_context = ctx.critique
         ctx.reset_for_retry()
         ctx.should_abort = True
-        ctx.abort_reason = "retry_for_quality"
+        ctx.abort_reason = abort_reason
 
         return ctx
