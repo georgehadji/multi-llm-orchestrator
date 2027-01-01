@@ -56,6 +56,7 @@ from .models import ProjectState, TaskType
 # Code validation for clean code generation
 # Import post-processor for fixing common LLM mistakes
 from .code_post_processor import post_process_code
+from .quality.validators import json_text
 
 # Try to import code_validator, but don't fail if circular import exists
 try:
@@ -415,7 +416,7 @@ def _ext_for(task_type: TaskType, output: str, target_language: str = "") -> str
 
     if ext == ".json":
         try:
-            json.loads(_strip_fences(output).strip())
+            json.loads(json_text(output))
         except (json.JSONDecodeError, ValueError):
             ext = ".md"
     return ext
@@ -456,8 +457,7 @@ def _render_content(task_type: TaskType, raw_output: str, ext: str, filename: st
         return _extract_code_for_py_task(raw_output, filename)
     if ext == ".json":
         try:
-            text = _strip_fences(raw_output).strip()
-            parsed = json.loads(text)
+            parsed = json.loads(json_text(raw_output))
             return json.dumps(parsed, indent=2, ensure_ascii=False)
         except (json.JSONDecodeError, ValueError):
             return raw_output

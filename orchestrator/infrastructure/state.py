@@ -23,8 +23,9 @@ import os
 import socket
 import time
 from collections.abc import AsyncIterator
+from enum import Enum
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import aiosqlite
 
@@ -33,6 +34,7 @@ from ..domain.exceptions import PolicyError
 from ..models import (
     RESUMABLE_STATUSES,
     AttemptRecord,
+    DesignVariant,
     Model,
     ProjectState,
     ProjectStatus,
@@ -85,6 +87,14 @@ def _budget_from_dict(d: dict) -> Budget:
     return b
 
 
+def _enum_or_none(kind: type[Enum], value: str | None) -> Any:
+    """Return the member of *kind*, or None for a value that no longer exists."""
+    try:
+        return kind(value)
+    except ValueError:
+        return None
+
+
 def _task_to_dict(t: Task) -> dict:
     """Serialize Task to dict - includes all App Builder fields (BUG-001 FIX)."""
     return {
@@ -103,6 +113,10 @@ def _task_to_dict(t: Task) -> dict:
         "module_name": t.module_name,
         "tech_context": t.tech_context,
         "target_language": t.target_language,
+        "revision_context": t.revision_context,
+        "mode": t.mode,
+        "preferred_model": getattr(t.preferred_model, "value", t.preferred_model),
+        "design_variant": getattr(t.design_variant, "value", t.design_variant),
     }
 
 
@@ -120,6 +134,10 @@ def _task_from_dict(d: dict) -> Task:
         module_name=d.get("module_name", ""),
         tech_context=d.get("tech_context", ""),
         target_language=d.get("target_language", ""),
+        revision_context=d.get("revision_context", ""),
+        mode=d.get("mode", ""),
+        preferred_model=_enum_or_none(Model, d.get("preferred_model")),
+        design_variant=_enum_or_none(DesignVariant, d.get("design_variant")),
     )
     # Use .get() with defaults for backward compatibility
     t.acceptance_threshold = d.get("acceptance_threshold", 0.85)

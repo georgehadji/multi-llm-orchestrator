@@ -14,6 +14,8 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
+from ..domain.upstream_context import with_upstream_context
+
 if TYPE_CHECKING:
     from ..models import Task, ProjectState
     from .pipeline import TaskPipeline
@@ -131,7 +133,7 @@ class PipelineRunner:
                         return None
                     if execute_task_fn:
                         try:
-                            res = await execute_task_fn(task)
+                            res = await execute_task_fn(with_upstream_context(task, tasks, results))
                         except Exception as exc:
                             # T4-C1: previously left `results[tid]` unset on
                             # failure (asyncio.gather's return_exceptions=True

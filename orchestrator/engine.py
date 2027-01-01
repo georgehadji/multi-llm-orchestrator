@@ -896,6 +896,7 @@ class Orchestrator:
         from orchestrator.codebase.context import CodebaseContext
         from orchestrator.codebase.decomposer import CodebaseDecomposer
         from orchestrator.codebase.writer import CodebaseWriter
+        from orchestrator.domain.upstream_context import with_upstream_context
 
         refuse_if_killed()
         logger = logging.getLogger("orchestrator.modify_codebase")
@@ -932,7 +933,8 @@ class Orchestrator:
             )
 
             # Execute the task
-            result = await self._execute_task(writer.with_file_context(task))
+            task_in_context = with_upstream_context(task, tasks, results)
+            result = await self._execute_task(writer.with_file_context(task_in_context))
             results[task_id] = result
 
             if result.score < 0.5:

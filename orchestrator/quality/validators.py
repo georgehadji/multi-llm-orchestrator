@@ -42,26 +42,19 @@ class ValidationResult:
         self.validator_name = validator_name
 
 
-def _json_text(output: str) -> str:
-    """Return the JSON in an answer: the whole text, or else its first code fence."""
+def json_text(output: str) -> str:
+    """Return the JSON in an answer: the whole text, or else its only code fence."""
     text = output.strip()
-    fences = [
-        re.search(rf"```(?:json)?\s*\n(.*{lazy})```", text, re.DOTALL | re.I) for lazy in ("", "?")
-    ]
-    for candidate in (text, *(f.group(1) for f in fences if f)):
-        candidate = _JS_HEADER.sub("", candidate)
-        try:
-            json.loads(candidate)
-            return candidate
-        except json.JSONDecodeError:
-            continue
-    return text
+    fence = re.search(r"```(?:json)?\s*\n(.*)```", text, re.DOTALL | re.I)
+    if fence and (fence.group(0) == text or text.count("```") == 2):
+        text = fence.group(1)
+    return _JS_HEADER.sub("", text).strip()
 
 
 def validate_json_schema(output: str, schema: dict | None = None) -> ValidationResult:
     """Validate that output is valid JSON, optionally against a schema."""
     try:
-        parsed = json.loads(_json_text(output))
+        parsed = json.loads(json_text(output))
         if schema:
             import jsonschema
 
@@ -159,7 +152,9 @@ _NEEDS_ITS_PROJECT = re.compile(
 _READS_ENVIRONMENT = re.compile(r"\b(?:getenv|environ)\b")
 # Errors that a missing setting does not cause.
 _CODE_ERROR = re.compile(
-    r"^E\s+(?:NameError|UnboundLocalError|AttributeError|SyntaxError|IndentationError)\b", re.M
+    r"^E\s+(?:NameError|UnboundLocalError|SyntaxError|IndentationError)\b"
+    r"|^E\s+AttributeError: (?!'NoneType')",
+    re.M,
 )
 
 
