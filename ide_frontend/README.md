@@ -39,7 +39,7 @@ npm install
 
 ```bash
 # From project root
-python -m orchestrator.ide_backend.launch --reload
+python -m orchestrator.ide_backend.launch
 
 # Or with specific port
 python -m orchestrator.ide_backend.launch --port 9000
@@ -52,6 +52,8 @@ For frontend development with hot reload:
 ```bash
 # Terminal 1: Start backend
 python -m orchestrator.ide_backend.launch --no-frontend
+# Or, to restart it on every code change
+uvicorn orchestrator.ide_backend.server:create_app --factory --reload --port 8765
 
 # Terminal 2: Start frontend dev server
 cd ide_frontend

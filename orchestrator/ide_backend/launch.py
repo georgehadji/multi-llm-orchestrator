@@ -7,6 +7,9 @@ Usage:
     python -m orchestrator.ide_backend.launch
     python -m orchestrator.ide_backend.launch --port 9000
     python -m orchestrator.ide_backend.launch --no-frontend
+
+To restart the server on every code change (API only, default port):
+    uvicorn orchestrator.ide_backend.server:create_app --factory --reload --port 8765
 """
 
 import argparse
@@ -34,7 +37,6 @@ def main():
     parser.add_argument(
         "--no-frontend", action="store_false", dest="frontend", help="Don't serve frontend"
     )
-    parser.add_argument("--reload", action="store_true", help="Enable auto-reload")
     args = parser.parse_args()
 
     # Find frontend build directory
@@ -61,7 +63,6 @@ def main():
     print(f"  🌐 Server: http://{args.host}:{args.port}")
     if frontend_path:
         print(f"  [FE] Frontend: {frontend_path}")
-    print(f"  🔄 Reload: {'Enabled' if args.reload else 'Disabled'}")
     print("=" * 60 + "\n")
 
     # A plain package import. This used to go through
@@ -78,7 +79,6 @@ def main():
             host=args.host,
             port=args.port,
             frontend_path=frontend_path,
-            reload=args.reload,
         )
     except KeyboardInterrupt:
         print("\n👋 Shutting down...")

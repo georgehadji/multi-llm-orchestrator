@@ -189,7 +189,6 @@ def run_ide_server(
     port: int = DEFAULT_PORT,
     orchestrator: Any | None = None,
     frontend_path: Path | None = None,
-    reload: bool = False,
 ):
     """Run the IDE server.
 
@@ -213,11 +212,9 @@ def run_ide_server(
         app,
         host=host,
         port=port,
-        reload=reload,
         log_level="info",
     )
 
 
 if __name__ == "__main__":
-    # Run with reload for development
-    run_ide_server(reload=True)
+    run_ide_server()

@@ -228,6 +228,25 @@ def test_server_passes_its_address_to_the_app(monkeypatch):
     assert client.get("/health", headers={"host": "evil.example"}).status_code == 400
 
 
+# ── DA-52: the option that could never work ──────────────────────────────────
+
+
+def test_launcher_starts_the_server_and_offers_no_reload(monkeypatch, capsys):
+    from orchestrator.ide_backend import launch, server
+
+    started = {}
+    monkeypatch.setattr(server, "run_ide_server", lambda **kw: started.update(kw))
+
+    monkeypatch.setattr("sys.argv", ["launch", "--no-frontend", "--port", "9000"])
+    launch.main()
+    assert started == {"host": "127.0.0.1", "port": 9000, "frontend_path": None}
+
+    monkeypatch.setattr("sys.argv", ["launch", "--help"])
+    with pytest.raises(SystemExit):
+        launch.main()
+    assert "--reload" not in capsys.readouterr().out
+
+
 # ── DA-51: settings that make no sense ───────────────────────────────────────
 
 _BAD = [
