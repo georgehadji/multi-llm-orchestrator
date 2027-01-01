@@ -24,7 +24,8 @@ def with_upstream_context(
     """
     task = copy.copy(task)
     outputs: dict[str, str] = {}
-    for dep in task.dependencies or []:
+    dependencies: list[Any] = list(task.dependencies or [])
+    for dep in dependencies:
         if not isinstance(dep, str):
             continue  # malformed answer of the decomposer
         result = results.get(dep)
