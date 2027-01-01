@@ -224,3 +224,38 @@ async def test_idle_time_before_a_run_does_not_use_up_its_time_limit(make):
 
     assert list(state.results) == ["t"]
     assert state.status == ProjectStatus.SUCCESS
+
+
+# ── DA-45: a job's parallel limit is a limit ─────────────────────────────────
+
+
+async def test_max_parallel_tasks_is_a_limit(make):
+    from orchestrator.policy import JobSpec
+
+    tasks = {f"t{i}": _task(f"t{i}") for i in range(4)}
+    orch = make(tasks=tasks, max_parallel_tasks=2)
+    live = {"now": 0, "max": 0}
+
+    async def execute(task, policy=None):
+        live["now"] += 1
+        live["max"] = max(live["max"], live["now"])
+        await asyncio.sleep(0.02)
+        live["now"] -= 1
+        return _result(task)
+
+    orch._execute_task = execute
+
+    await orch.run_job(
+        JobSpec(
+            project_description="d",
+            success_criteria="c",
+            budget=Budget(max_usd=5),
+            max_parallel_tasks=1,
+        )
+    )
+    assert live["max"] == 1
+
+    # The job's limit ends with the job.
+    live["max"] = 0
+    await orch.run_project("another project", "c")
+    assert live["max"] == 2

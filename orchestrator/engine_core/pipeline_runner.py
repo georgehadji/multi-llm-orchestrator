@@ -78,17 +78,19 @@ class PipelineRunner:
         execute_task_fn: Callable[[Task], Any] | None = None,
         make_state_fn: Callable[..., ProjectState] | None = None,
         persist_fn: Callable[[dict[str, Any]], Awaitable[Any]] | None = None,
+        max_parallel_tasks: int | None = None,
     ) -> ProjectState:
         """Execute all tasks respecting dependencies, with level-based parallelism.
 
         ``persist_fn`` (optional) receives a snapshot of the results after every
         task, so a crashed or killed run leaves resumable state behind.
+        ``max_parallel_tasks`` overrides the runner's own limit for this call.
 
         Tasks not started when the time budget runs out are left out of the
         results, which makes the final status a resumable one.
         """
         levels = self._planner.get_execution_levels(tasks)
-        semaphore = asyncio.Semaphore(self._max_parallel_tasks)
+        semaphore = asyncio.Semaphore(max_parallel_tasks or self._max_parallel_tasks)
         results: dict[str, Any] = {}
         results_lock = asyncio.Lock()
         persist_lock = asyncio.Lock()

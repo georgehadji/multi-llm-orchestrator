@@ -114,6 +114,7 @@ class RunContext:
     @contextlib.contextmanager
     def job_scope(self, spec: Any) -> Iterator[None]:
         """Apply a JobSpec's settings, and drop its rules and limits when the job ends."""
+        parallelism = self.max_parallel_tasks
         self.apply_budget(spec.budget)
         self.active_policies = spec.policy_set
         self.quality_mode = getattr(spec, "quality_mode", "standard")
@@ -123,6 +124,7 @@ class RunContext:
             yield
         finally:
             self.active_policies = None
+            self.max_parallel_tasks = parallelism
 
     def reset(
         self,
