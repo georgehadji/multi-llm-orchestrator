@@ -890,6 +890,19 @@ class ServiceContainer:
 
         pipeline = TaskPipeline(stages)
 
+        # NexusScope: wrap pipeline with profiling if enabled. Before anything below
+        # takes a reference to the pipeline, or the wrapper would never run.
+        import os as _os
+
+        if _os.getenv("ORCHESTRATOR_PROFILING", "0") == "1":
+            try:
+                from ..infrastructure.nexusscope.pipeline_hook import ProfilingTaskPipeline as _PTP
+                from ..infrastructure.nexusscope import get_profiler as _get_ns
+
+                pipeline = _PTP(pipeline._stages, profiler=_get_ns())
+            except ImportError:
+                pass
+
         # PipelineExecutor — wraps pipeline with context enrichment
         # skill_manager and taste_skill_service are late-bound via wire_pipeline_executor
         pipeline_executor = None
@@ -933,18 +946,6 @@ class ServiceContainer:
         # Adaptive router — real AdaptiveRouter wired by Orchestrator if needed;
         # None here so callers must guard with `if self._adaptive_router is not None`.
         adaptive_router = None
-
-        # NexusScope: wrap pipeline with profiling if enabled
-        import os as _os
-
-        if _os.getenv("ORCHESTRATOR_PROFILING", "0") == "1":
-            try:
-                from ..infrastructure.nexusscope.pipeline_hook import ProfilingTaskPipeline as _PTP
-                from ..infrastructure.nexusscope import get_profiler as _get_ns
-
-                pipeline = _PTP(pipeline._stages, profiler=_get_ns())  # type: ignore[assignment]
-            except ImportError:
-                pass
 
         # Observability service
         observability = None

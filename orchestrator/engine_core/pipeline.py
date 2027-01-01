@@ -203,7 +203,7 @@ class TaskPipeline:
             name = type(stage).__name__
             logger.debug("pipeline stage: %s (task=%s)", name, ctx.task.id)
             try:
-                ctx = await stage.process(ctx)
+                ctx = await self._run_stage(stage, ctx)
             except Exception as exc:
                 logger.error(
                     "pipeline stage %s failed for task %s: %s",
@@ -215,3 +215,7 @@ class TaskPipeline:
                 ctx.abort_reason = f"stage_error:{name}:{exc}"
                 break
         return ctx
+
+    async def _run_stage(self, stage: PipelineStage, ctx: PipelineContext) -> PipelineContext:
+        """Run one stage. The profiling pipeline overrides this."""
+        return await stage.process(ctx)
