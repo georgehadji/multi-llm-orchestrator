@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from ..domain.task_outcome import stopped_by_budget
 from ..models import ProjectState, ProjectStatus, TaskStatus
 
 if TYPE_CHECKING:
@@ -54,6 +55,8 @@ class StateCoordinator:
 
         det_ok = all(r.deterministic_check_passed for r in state.results.values())
 
+        if any(stopped_by_budget(r) for r in state.results.values()):
+            return ProjectStatus.PARTIAL_SUCCESS
         if all_tasks_executed and all_passed and det_ok and not degraded_heavy:
             return ProjectStatus.SUCCESS
         elif all_tasks_executed and all_passed and not det_ok:

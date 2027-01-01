@@ -41,6 +41,10 @@ def _upstream(task, tasks, results):
     return with_upstream_context(task, tasks, results)
 
 
+async def _no_call(*_a, **_k):
+    raise RuntimeError("this test makes no LLM call")
+
+
 @pytest.fixture
 async def orch(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-not-real")
@@ -50,6 +54,7 @@ async def orch(tmp_path, monkeypatch):
         state_manager=StateManager(tmp_path / "s.db"),
         budget=Budget(max_usd=5),
     )
+    made.client.call = _no_call
     yield made
     await made.state_mgr.close()
     await made.cache.close()
@@ -125,6 +130,79 @@ async def test_codebase_task_sees_its_dependency(orch, tmp_path, monkeypatch):
 
     assert "a_marker" in seen["b"].context
     assert "a.py" in seen["b"].context
+
+
+async def test_models_tried_by_a_failed_attempt_are_not_saved(orch):
+    """A resumed run must choose its model again, not return to the one that failed."""
+    tasks = {"a": _task("a", context="own"), "b": _task("b", dependencies=["a"])}
+
+    async def execute(task, policy=None):
+        task.preferred_model = Model.GPT_4O_MINI
+        task.revision_context = "notes"
+        return _result(task.id, "text")
+
+    orch._execute_task = execute
+
+    state = await orch.run_project_with_tasks("d", "c", tasks, project_id="p")
+
+    for task in state.tasks.values():
+        assert (task.preferred_model, task.revision_context) == (None, "")
+
+
+@pytest.mark.parametrize("malformed", [["use", "a"], {"note": "x"}])
+def test_context_and_dependencies_of_the_wrong_type_do_not_fail_a_task(malformed):
+    results = {"a": _result("a", "GOOD")}
+
+    context = _upstream(_task("z", dependencies=["a"], context=malformed), {}, results).context
+    assert str(malformed) in context and "GOOD" in context
+
+    for dependencies in (None, [{"id": "a"}]):
+        assert _upstream(_task("z", dependencies=dependencies), {}, results).context == ""
+
+
+def test_edit_blocks_of_a_dependency_are_shown_as_plain_new_code():
+    edit = "<<<<<<< SEARCH\nold()\n=======\nnew()\n>>>>>>> REPLACE"
+    tasks = {"a": Task(id="a", type=TaskType.MODIFY_FILE, prompt="p", target_path="a.py")}
+    results = {"a": _result("a", f"{edit}\n\n{edit.replace('new', 'newer')}")}
+
+    context = _upstream(_task("z", dependencies=["a"]), tasks, results).context
+
+    assert "new()" in context and "newer()" in context
+    assert not any(mark in context for mark in ("old()", "SEARCH", "====", "REPLACE"))
+
+
+def _budget_stopped(score=0.5) -> TaskResult:
+    result = _result("a", "paid answer", TaskStatus.DEGRADED)
+    result.score = score
+    result.metadata["stop_reason"] = "budget_exhausted"
+    return result
+
+
+@pytest.mark.parametrize(
+    "rerun, output, status",
+    [
+        (_result("a", "better"), "better", ProjectStatus.SUCCESS),
+        (_result("a", "", TaskStatus.FAILED), "paid answer", ProjectStatus.PARTIAL_SUCCESS),
+    ],
+)
+async def test_answer_that_the_budget_cut_short_can_be_improved_by_a_resume(
+    orch, rerun, output, status
+):
+    if rerun.status == TaskStatus.FAILED:
+        rerun.metadata["stop_reason"] = "budget_exhausted"
+    saved = ProjectState(
+        "d", "c", Budget(), {"a": _task("a")}, {"a": _budget_stopped()}, {}, None, ["a"]
+    )
+    assert orch._determine_final_status(saved) == ProjectStatus.PARTIAL_SUCCESS
+
+    async def execute(task, policy=None):
+        return rerun
+
+    state = await ResumptionService(Budget(), {}, execute, orch._determine_final_status).resume(
+        saved
+    )
+
+    assert (state.results["a"].output, state.status) == (output, status)
 
 
 def test_only_usable_outputs_of_direct_dependencies_are_added():

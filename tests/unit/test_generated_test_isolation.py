@@ -10,7 +10,8 @@ import pytest
 from orchestrator.application.decomposer import Decomposer
 from orchestrator.domain.task_factory import OFFERED_VALIDATORS
 from orchestrator.infrastructure.state import _task_from_dict, _task_to_dict
-from orchestrator.models import Model
+from orchestrator.models import Model, TaskType
+from orchestrator.output_writer import _ext_for, _render_content
 from orchestrator.quality import validators
 from orchestrator.structured_outputs import TaskInput
 
@@ -149,7 +150,8 @@ def test_null_path_and_language_become_empty(parse):
 
 def test_structured_decomposition_survives_malformed_fields():
     for value in (None, "python_syntax", 3, [None, {}]):
-        item = TaskInput(**_item(hard_validators=value, target_language=None))
+        language = None if value == "python_syntax" else value
+        item = TaskInput(**_item(hard_validators=value, target_language=language))
         assert item.to_task().hard_validators == []
         assert item.target_language == ""
 
@@ -172,6 +174,30 @@ def test_target_language_survives_a_resume():
 )
 def test_json_that_is_written_correctly_is_accepted(answer):
     assert validators.validate_json_schema(answer).passed
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        'Example:\n```json\n{"a": 1}\n```\nAnswer:\n```json\n{"b": [1,',
+        '```json\n{"a": 1}\n```\n```json\n{"b": [1,',
+        '```json\n{"a": 1}\n```\n```json\n{"b": 2}\n```',
+    ],
+)
+def test_json_answer_with_a_second_block_is_rejected(answer):
+    assert not validators.validate_json_schema(answer).passed
+
+
+@pytest.mark.parametrize(
+    "answer", ['Here:\n```json\n{"a": 1}\n```', '/** Author: Someone */\n{"a": 1}']
+)
+def test_json_that_the_validator_accepts_is_written_as_json(answer):
+    assert _ext_for(TaskType.DATA_EXTRACT, answer) == ".json"
+    assert json.loads(_render_content(TaskType.DATA_EXTRACT, answer, ".json")) == {"a": 1}
+
+
+def test_missing_setting_is_not_a_code_error():
+    assert validators.validate_pytest("import os\nX = os.getenv('NO_SUCH_KEY').strip()").passed
 
 
 def test_json_validator_does_not_judge_a_python_file():

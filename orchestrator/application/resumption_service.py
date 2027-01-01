@@ -10,10 +10,19 @@ import logging
 import time
 from typing import Any, Callable
 
+from ..domain.task_outcome import stopped_by_budget
 from ..domain.upstream_context import with_upstream_context
-from ..models import ProjectState, ProjectStatus, TaskStatus
+from ..models import ProjectState, ProjectStatus, TaskResult, TaskStatus
 
 logger = logging.getLogger(__name__)
+
+
+def _quality(result: TaskResult) -> tuple[bool, bool, float]:
+    return (
+        result.status != TaskStatus.FAILED,
+        result.deterministic_check_passed,
+        result.score,
+    )
 
 
 class ResumptionService:
@@ -59,6 +68,7 @@ class ResumptionService:
             for tid in state.execution_order
             if tid not in self._results
             or self._results[tid].status in (TaskStatus.PENDING, TaskStatus.FAILED)
+            or stopped_by_budget(self._results[tid])
         ]
 
         out_of_time = False
@@ -89,6 +99,11 @@ class ResumptionService:
                     result = await self._execute_task(
                         with_upstream_context(task, state.tasks, self._results), policy=policy
                     )
+                    earlier = self._results.get(task_id)
+                    if earlier is not None and stopped_by_budget(earlier):
+                        # A new attempt must not replace a better answer already paid for.
+                        best = max(result, earlier, key=_quality)
+                        result = _dc.replace(best, metadata=result.metadata)
                     self._results[task_id] = result
                     # M7: build a new state instead of mutating in place
                     import dataclasses as _dc

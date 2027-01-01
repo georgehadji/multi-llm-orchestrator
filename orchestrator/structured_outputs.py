@@ -60,7 +60,7 @@ class TaskInput(BaseModel):
     def ignore_malformed(cls, v: Any, info: ValidationInfo) -> Any:
         """These two are optional, so a wrong type must not reject the whole answer."""
         if info.field_name == "target_language":
-            return v or ""
+            return v if isinstance(v, str) else ""
         return [name for name in v if isinstance(name, str)] if isinstance(v, list) else []
 
     @field_validator("id")

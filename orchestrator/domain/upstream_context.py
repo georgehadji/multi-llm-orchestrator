@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-import dataclasses
+import copy
+import re
 from collections.abc import Mapping
 from typing import Any
 
-from ..models import Task, TaskStatus
+from ..models import Task, TaskStatus, TaskType
 
 # Shared by all dependencies of one task, so a wide fan-in cannot flood the prompt.
 MAX_UPSTREAM_CHARS = 40_000
+_NEW_CODE = re.compile(r"^=======\n(.*?)\n?^>>>>>>> REPLACE", re.DOTALL | re.MULTILINE)
 
 
 def with_upstream_context(
@@ -17,15 +19,21 @@ def with_upstream_context(
 ) -> Task:
     """Return *task* with the outputs of its direct dependencies added to ``context``.
 
-    Returns a copy, so the saved task keeps its own context and a resumed run does not
-    add the same outputs twice.
+    Always returns a copy, so nothing that one run adds is saved: a resumed run would
+    add the outputs twice, or go back to the model that a retry had switched to.
     """
+    task = copy.copy(task)
     outputs: dict[str, str] = {}
-    for dep in task.dependencies:
+    for dep in task.dependencies or []:
+        if not isinstance(dep, str):
+            continue  # malformed answer of the decomposer
         result = results.get(dep)
         if getattr(result, "status", TaskStatus.FAILED) == TaskStatus.FAILED:
             continue
         text = (getattr(result, "output", "") or "").strip()
+        if dep in tasks and tasks[dep].type == TaskType.MODIFY_FILE:
+            # The edit markers would invite the model to repeat an applied edit.
+            text = "\n\n".join(_NEW_CODE.findall(text)) or text
         if text:
             outputs[dep] = text
     if not outputs:
@@ -38,7 +46,7 @@ def with_upstream_context(
         limits[dep] = min(len(outputs[dep]), budget // (len(outputs) - len(limits)))
         budget -= limits[dep]
 
-    parts = [task.context] if task.context else []
+    parts = [str(task.context)] if task.context else []
     for dep, text in outputs.items():
         path = tasks[dep].target_path if dep in tasks else ""
         name = f"{dep} ({path})" if path else dep
@@ -48,4 +56,5 @@ def with_upstream_context(
             f"Output of the finished task {name}. Build on it, do not repeat it:\n"
             f"{text[:limits[dep]]}{end}"
         )
-    return dataclasses.replace(task, context="\n\n".join(parts))
+    task.context = "\n\n".join(parts)
+    return task
