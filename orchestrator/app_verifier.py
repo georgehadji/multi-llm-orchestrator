@@ -5,7 +5,8 @@ Author: Georgios-Chrysovalantis Chatzivantsidis
 verify_local():
   1. pip install -r requirements.txt (if requirements.txt exists)
   2. Run test_command (pytest by default)
-  3. Try to start app with run_command (Popen), check it doesn't crash immediately
+  3. Try to start app with run_command (Popen): a server must keep running,
+     any other app may also finish with exit code 0
 
 verify_docker():
   1. Check docker is available (docker info)
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import subprocess
 import sys
 import time
@@ -69,7 +71,11 @@ class AppVerifier:
     so they can be mocked in tests.
     """
 
-    _JS_APP_TYPES = frozenset({"nextjs", "react-fastapi", "html"})
+    _JS_APP_TYPES = frozenset(
+        {"nextjs", "react-fastapi", "html", "react-ts", "react-js", "vue-ts", "threejs"}
+    )
+    # These do their work and exit; only a server must still be running.
+    _RUN_ONCE_APP_TYPES = frozenset({"cli", "script", "library", "generic"})
 
     def verify_local(self, output_dir: Path, profile: AppProfile) -> VerifyReport:
         """
@@ -82,14 +88,24 @@ class AppVerifier:
         output_dir = Path(output_dir)
         report = VerifyReport()
 
+        if profile.app_type == "static":
+            # Nothing to install, test or start: a browser opens the page.
+            report.local_install_ok = report.tests_passed = True
+            report.startup_ok = (output_dir / "index.html").exists()
+            if not report.startup_ok:
+                report.errors.append("The site has no index.html")
+            return report
+
         is_js = profile.app_type in self._JS_APP_TYPES
+        # On Windows npm is npm.cmd, which subprocess only finds by full path.
+        npm = shutil.which("npm") or "npm"
 
         # ── Step 1: Install dependencies ──────────────────────────────────────
         if is_js:
             package_json = output_dir / "package.json"
             if package_json.exists():
                 result = subprocess.run(
-                    ["npm", "install", "--legacy-peer-deps"],
+                    [npm, "install", "--legacy-peer-deps"],
                     capture_output=True,
                     text=True,
                     cwd=str(output_dir),
@@ -129,8 +145,10 @@ class AppVerifier:
                 report.local_install_ok = True
 
         # ── Step 2: Run tests ──────────────────────────────────────────────────
-        test_cmd = "npm test -- --passWithNoTests" if is_js else profile.test_command or "pytest"
-        test_parts = test_cmd.split()
+        if is_js:
+            test_parts = [npm, "test", "--", "--passWithNoTests"]
+        else:
+            test_parts = (profile.test_command or "pytest").split()
         result = subprocess.run(
             test_parts,
             capture_output=True,
@@ -148,7 +166,7 @@ class AppVerifier:
         # ── Step 3: Build check (JS) or startup check (Python) ────────────────
         if is_js:
             build_result = subprocess.run(
-                ["npm", "run", "build"],
+                [npm, "run", "build"],
                 capture_output=True,
                 text=True,
                 cwd=str(output_dir),
@@ -183,6 +201,16 @@ class AppVerifier:
                 # Still running → startup OK
                 report.startup_ok = True
                 logger.debug("Startup check passed (process still running)")
+            elif proc.returncode == 0 and profile.app_type in self._RUN_ONCE_APP_TYPES:
+                report.startup_ok = True
+                logger.debug("Startup check passed (ran to completion)")
+            elif (
+                proc.returncode == 2
+                and profile.app_type == "cli"
+                and b"usage:" in proc.stderr.read().lower()
+            ):
+                report.startup_ok = True
+                logger.debug("Startup check passed (asked for an argument)")
             else:
                 report.startup_ok = False
                 report.errors.append(f"App exited immediately with code {proc.returncode}")

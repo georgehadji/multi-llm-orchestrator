@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -110,7 +111,8 @@ class DependencyResolver:
         if package_json.exists():
             report.npm_install_skipped = False
             result = subprocess.run(
-                ["npm", "install", "--legacy-peer-deps"],
+                # On Windows npm is npm.cmd, which subprocess only finds by full path.
+                [shutil.which("npm") or "npm", "install", "--legacy-peer-deps"],
                 capture_output=True,
                 text=True,
                 cwd=str(output_dir),
@@ -231,9 +233,19 @@ class DependencyResolver:
         # Replace existing dependencies = [...] block
         import re  # noqa: PLC0415 — local import to avoid top-level dependency
 
-        pattern = r"dependencies\s*=\s*\[[^\]]*\]"
-        if re.search(pattern, content, re.DOTALL):
-            new_content = re.sub(pattern, new_deps_block, content, flags=re.DOTALL)
+        # Other sections may have a list of the same name.
+        project = re.search(r"^[ \t]*\[project\]", content, re.MULTILINE)
+        start = project.end() if project else 0
+        # Strings and comments are matched whole: the "]" in "uvicorn[standard]" ends nothing.
+        pattern = re.compile(
+            r"""^[ \t]*dependencies\s*=\s*"""
+            r"""\[(?:[^\]"'#]|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*\n)*\]""",
+            re.MULTILINE,
+        )
+        next_section = re.compile(r"^[ \t]*\[[\w.-]", re.MULTILINE).search(content, start)
+        end = next_section.start() if project and next_section else len(content)
+        if match := pattern.search(content, start, end):
+            new_content = content[: match.start()] + new_deps_block + content[match.end() :]
             if new_content != content:
                 pyproject_path.write_text(new_content, encoding="utf-8")
                 logger.debug("Updated pyproject.toml dependencies")

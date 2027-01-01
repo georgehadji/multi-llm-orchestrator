@@ -1,0 +1,584 @@
+"""Generated apps and sites work: regression tests for plan PR 9.
+
+Covers audit findings DA-17, DA-18, DA-19, DA-20, DA-23, DA-24, DA-40 and DA-41.
+Every external program is replaced, except the Python interpreter that imports a
+generated package and the one that runs a generated test.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from orchestrator.app_assembler import AppAssembler
+from orchestrator.app_builder import AppBuilder
+from orchestrator.app_verifier import AppVerifier
+from orchestrator.budget import Budget
+from orchestrator.engine_core.dep_resolver import DependencyResolver
+from orchestrator.models import (
+    Model,
+    ProjectState,
+    ProjectStatus,
+    Task,
+    TaskResult,
+    TaskStatus,
+    TaskType,
+)
+from orchestrator.output_organizer import OutputOrganizer
+from orchestrator.output_writer import _ext_for, _extract_code_for_py_task, _render_content
+from orchestrator.project_mgmt.assembler import ProjectAssembler
+from orchestrator.web_assembler import WebProjectAssembler
+
+pytestmark = pytest.mark.integration
+
+
+def _task(task_id: str = "t", target_path: str = "", language: str = "") -> Task:
+    task = Task(id=task_id, type=TaskType.CODE_GEN, prompt="p", target_language=language)
+    task.target_path = target_path
+    return task
+
+
+def _result(output: str, task_id: str = "t", status: TaskStatus = TaskStatus.COMPLETED):
+    return TaskResult(
+        task_id=task_id, output=output, score=0.9, model_used=next(iter(Model)), status=status
+    )
+
+
+def _state(*pairs: tuple[Task, str], description: str = "A <web> project") -> ProjectState:
+    return ProjectState(
+        project_description=description,
+        success_criteria="it works",
+        budget=Budget(max_usd=1.0),
+        tasks={task.id: task for task, _ in pairs},
+        results={task.id: _result(output, task.id) for task, output in pairs},
+        status=ProjectStatus.SUCCESS if pairs else ProjectStatus.SYSTEM_FAILURE,
+        execution_order=[task.id for task, _ in pairs],
+    )
+
+
+# ── DA-17: dependencies with extras ──────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [
+        '"uvicorn[standard]>=0.27",',
+        "'uvicorn[standard]>=0.27',",
+        "# don't remove [this]\n    \"uvicorn[standard]>=0.27\",  # it's needed",
+    ],
+)
+def test_pyproject_with_extras_stays_valid_toml(tmp_path, listed):
+    tomllib = pytest.importorskip("tomllib")
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        f'[project]\nname = "a"\ndependencies = [\n    {listed}\n]\n'
+        '[tool.x]\ndev-dependencies = ["keep"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "main.py").write_text("import uvicorn\n", encoding="utf-8")
+
+    for _ in range(2):  # the second run meets the extras that the first one wrote
+        DependencyResolver().resolve(tmp_path)
+
+    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    assert data["project"]["dependencies"] == ["uvicorn[standard]>=0.27.0"]
+    assert data["tool"]["x"]["dev-dependencies"] == ["keep"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[project]\nname = "a"\n  dependencies = ["old"]\n',
+        '[tool.hatch.envs.test]\ndependencies = ["keep"]\n\n[project]\nname = "a"\n'
+        'dependencies = ["old"]\n',
+        '[project]\nname = "a"\ndependencies = [\n  "t[x]; extra == \\"d]\\"",\n]\n',
+    ],
+    ids=["indented", "other-section-first", "escaped-quotes"],
+)
+def test_only_the_dependencies_of_the_project_are_replaced(tmp_path, text):
+    tomllib = pytest.importorskip("tomllib")
+    (tmp_path / "pyproject.toml").write_text(text, encoding="utf-8")
+    (tmp_path / "main.py").write_text("import httpx\n", encoding="utf-8")
+
+    DependencyResolver().resolve(tmp_path)
+
+    data = tomllib.loads((tmp_path / "pyproject.toml").read_text(encoding="utf-8"))
+    (dependency,) = data["project"]["dependencies"]
+    assert dependency.startswith("httpx")
+    if "tool" in data:
+        assert data["tool"]["hatch"]["envs"]["test"]["dependencies"] == ["keep"]
+
+
+# ── DA-18: start-up check by app type ────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("app_type", "code", "ok"),
+    [
+        ("cli", 0, True),
+        ("script", 0, True),
+        ("generic", 0, True),
+        ("cli", 1, False),
+        ("fastapi", 0, False),
+        ("flask", 0, False),
+    ],
+)
+def test_only_a_server_must_still_be_running(tmp_path, monkeypatch, app_type, code, ok):
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: MagicMock(returncode=0))
+    proc = MagicMock(returncode=code)
+    proc.poll.return_value = code
+    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: proc)
+    profile = SimpleNamespace(app_type=app_type, test_command="pytest", run_command="app")
+
+    assert AppVerifier().verify_local(tmp_path, profile).startup_ok is ok
+
+
+@pytest.mark.parametrize(
+    ("message", "ok"), [(b"usage: cli.py [-h] {add}\n", True), (b"Traceback: boom\n", False)]
+)
+def test_cli_that_asks_for_an_argument_starts(tmp_path, monkeypatch, message, ok):
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: MagicMock(returncode=0))
+    proc = MagicMock(returncode=2)
+    proc.poll.return_value = 2
+    proc.stderr.read.return_value = message
+    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: proc)
+    profile = SimpleNamespace(app_type="cli", test_command="pytest", run_command="app")
+
+    assert AppVerifier().verify_local(tmp_path, profile).startup_ok is ok
+
+
+@pytest.mark.parametrize("has_page", [True, False])
+def test_static_site_needs_only_its_page(tmp_path, monkeypatch, has_page):
+    monkeypatch.setattr(subprocess, "run", MagicMock(side_effect=AssertionError("not needed")))
+    monkeypatch.setattr(subprocess, "Popen", MagicMock(side_effect=AssertionError("not needed")))
+    if has_page:
+        (tmp_path / "index.html").write_text("<p>hi</p>", encoding="utf-8")
+    profile = SimpleNamespace(app_type="static", test_command="", run_command="open index.html")
+
+    assert AppVerifier().verify_local(tmp_path, profile).success is has_page
+
+
+# ── DA-19: npm on Windows ────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("app_type", ["nextjs", "react-ts", "react-js", "vue-ts", "threejs"])
+def test_npm_is_started_by_its_full_path(tmp_path, monkeypatch, app_type):
+    (tmp_path / "package.json").write_text("{}", encoding="utf-8")
+    started: list[str] = []
+
+    def run(cmd, **_k):
+        started.append(cmd[0])
+        return MagicMock(returncode=0, stderr="")
+
+    monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}.cmd")
+    monkeypatch.setattr(subprocess, "run", run)
+    profile = SimpleNamespace(app_type=app_type, test_command="npm test", run_command="npm run dev")
+
+    AppVerifier().verify_local(tmp_path, profile)
+    DependencyResolver().resolve(tmp_path)
+
+    assert started == ["/bin/npm.cmd"] * 4
+
+
+# ── DA-20: a build that produced nothing ─────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        _state(),
+        _state((_task(target_path="main.py"), "")),
+        _state((_task(target_path=""), "x = 1")),
+    ],
+    ids=["no-results", "empty-output", "no-target-path"],
+)
+async def test_build_without_results_is_not_a_success(tmp_path, monkeypatch, state):
+    builder = AppBuilder()
+    monkeypatch.setattr(builder, "_run_orchestrator", AsyncMock(return_value=state))
+    monkeypatch.setattr(
+        builder._verifier, "verify_local", lambda *_a: SimpleNamespace(success=True)
+    )
+
+    result = await builder.build("d", "c", tmp_path, app_type_override="script")
+
+    assert result.success is False
+    assert any("no file" in error for error in result.errors)
+
+
+@pytest.mark.parametrize("failed_run", [True, False])
+async def test_build_with_a_missing_part_is_not_a_success(tmp_path, monkeypatch, failed_run):
+    state = _state(
+        (_task("a", target_path="README.md"), "# App"),
+        (_task("b", target_path="" if failed_run else "main.py"), ""),
+    )
+    if failed_run:
+        state.status = ProjectStatus.SYSTEM_FAILURE
+    builder = AppBuilder()
+    monkeypatch.setattr(builder, "_run_orchestrator", AsyncMock(return_value=state))
+    monkeypatch.setattr(
+        builder._verifier, "verify_local", lambda *_a: SimpleNamespace(success=True)
+    )
+
+    result = await builder.build("d", "c", tmp_path, app_type_override="script")
+
+    assert result.success is False
+    assert result.errors
+
+
+async def test_build_with_a_written_file_is_a_success(tmp_path, monkeypatch):
+    builder = AppBuilder()
+    state = _state((_task(target_path="main.py"), "x = 1"))
+    monkeypatch.setattr(builder, "_run_orchestrator", AsyncMock(return_value=state))
+    monkeypatch.setattr(
+        builder._verifier, "verify_local", lambda *_a: SimpleNamespace(success=True)
+    )
+
+    result = await builder.build("d", "c", tmp_path, app_type_override="script")
+
+    assert result.success is True, result.errors
+
+
+# ── DA-23: web projects ──────────────────────────────────────────────────────
+
+_PAGE = (
+    "<!DOCTYPE html><html><head><style>p{color:red}</style></head>"
+    "<body><p>hi</p><script>go()</script></body></html>"
+)
+
+
+def _site(tmp_path: Path, *pairs: tuple[Task, str]) -> Path:
+    WebProjectAssembler().assemble(tmp_path, _state(*pairs))
+    return tmp_path / "app"
+
+
+def test_web_project_links_its_css_and_js_and_has_a_valid_manifest(tmp_path):
+    app = _site(tmp_path, (_task(language="html"), _PAGE))
+
+    html = (app / "index.html").read_text(encoding="utf-8")
+    assert html.count('href="style.css"') == 1
+    assert html.count('src="script.js"') == 1
+    assert (app / "style.css").read_text(encoding="utf-8") == "p{color:red}"
+    assert (app / "script.js").read_text(encoding="utf-8") == "go()"
+    manifest = json.loads((app / "site.webmanifest").read_text(encoding="utf-8"))
+    assert manifest["name"] == "A <web> project"
+
+
+def test_web_project_does_not_link_twice_or_link_a_missing_file(tmp_path):
+    page = '<html><head><link rel="stylesheet" href="./style.css"></head><body></body></html>'
+
+    app = _site(tmp_path, (_task("a", language="html"), page), (_task("b"), "```css\np{}\n```"))
+
+    html = (app / "index.html").read_text(encoding="utf-8")
+    assert html.count("style.css") == 1
+    assert "script.js" not in html
+    assert not (app / "script.js").exists()
+
+
+def test_web_project_links_when_the_page_uses_another_path(tmp_path):
+    page = '<html><head><link rel="stylesheet" href="css/style.css"></head><body></body></html>'
+
+    app = _site(tmp_path, (_task("a", language="html"), page), (_task("b"), "```css\np{}\n```"))
+
+    assert 'href="style.css"' in (app / "index.html").read_text(encoding="utf-8")
+
+
+def test_web_project_keeps_data_blocks_out_of_the_script(tmp_path):
+    data = '<script type="application/ld+json">{"@type": "Person"}</script>'
+    page = f"<html><head>{data}</head><body><script>go()</script></body></html>"
+
+    app = _site(tmp_path, (_task(language="html"), page))
+
+    assert (app / "script.js").read_text(encoding="utf-8") == "go()"
+    assert data in (app / "index.html").read_text(encoding="utf-8")
+
+
+def test_web_project_loads_module_code_as_a_module(tmp_path):
+    page = (
+        '<html><head></head><body><script type="module">'
+        "import { go } from './go.js';\ngo();</script></body></html>"
+    )
+
+    app = _site(tmp_path, (_task(language="html"), page))
+
+    html = (app / "index.html").read_text(encoding="utf-8")
+    assert '<script type="module" src="script.js"' in html
+
+
+def test_web_project_does_not_take_a_call_for_a_module(tmp_path):
+    page = "<html><body><script>\nexportTasks();\nimportData(f);\n</script></body></html>"
+
+    app = _site(tmp_path, (_task(language="html"), page))
+
+    assert "module" not in (app / "index.html").read_text(encoding="utf-8")
+
+
+def test_web_project_keeps_the_css_and_js_that_came_with_the_page(tmp_path):
+    page = (
+        '<html><head><link rel="stylesheet" href="style.css"></head>'
+        '<body><p>hi</p><script src="script.js"></script></body></html>'
+    )
+    answer = f"```html\n{page}\n```\n```css\np{{}}\n```\n```js\ngo();\n```"
+
+    app = _site(tmp_path, (_task(), answer))
+
+    assert (app / "style.css").read_text(encoding="utf-8") == "p{}"
+    assert (app / "script.js").read_text(encoding="utf-8") == "go();"
+
+
+def test_web_project_links_inside_a_page_without_head_and_body(tmp_path):
+    page = "<!DOCTYPE html>\n<title>T</title>\n<style>p{}</style><p>hi</p><script>go()</script>"
+
+    html = (_site(tmp_path, (_task(language="html"), page)) / "index.html").read_text("utf-8")
+
+    assert html.startswith("<!DOCTYPE html>\n<title>T</title>")
+    assert html.index("style.css") < html.index("<p>hi</p>") < html.index("script.js")
+
+
+def test_web_project_does_not_link_inside_a_comment(tmp_path):
+    page = (
+        "<html><head><!-- </head> --><style>p{}</style></head>"
+        "<body><script>go()</script><!-- </body> --></body></html>"
+    )
+
+    html = (_site(tmp_path, (_task(language="html"), page)) / "index.html").read_text("utf-8")
+
+    assert html.index("-->") < html.index("style.css") < html.index("<body>")
+    assert html.index("<!-- </body> -->") < html.index("script.js")
+
+
+def test_web_project_keeps_the_media_of_a_style_block(tmp_path):
+    page = '<html><head><style media="print">nav{display:none}</style></head><body></body></html>'
+
+    app = _site(tmp_path, (_task(language="html"), page))
+
+    css = (app / "style.css").read_text(encoding="utf-8")
+    assert css.split() == ["@media", "print", "{", "nav{display:none}", "}"]
+
+
+@pytest.mark.parametrize("src", ["script.js", "./script.js", "/script.js"])
+def test_web_project_defers_the_script_that_the_page_links(tmp_path, src):
+    page = (
+        f'<html><head><script src="{src}"></script></head>'
+        "<body><p id=a></p><script>a.textContent = 1</script></body></html>"
+    )
+
+    html = (_site(tmp_path, (_task(language="html"), page)) / "index.html").read_text("utf-8")
+
+    assert html.count("script.js") == 1
+    assert '<script src="script.js" defer></script>' in html
+
+
+def test_web_project_takes_inline_code_only_from_the_page_it_writes(tmp_path):
+    draft = "<html><body><script>const app = 1;</script></body></html>"
+    final = "<html><body><main>longer</main><script>const app = 2;</script></body></html>"
+
+    app = _site(
+        tmp_path, (_task("a", language="html"), draft), (_task("b", language="html"), final)
+    )
+
+    # Two "const app" in one file is a syntax error that stops the whole script.
+    assert (app / "script.js").read_text(encoding="utf-8") == "const app = 2;"
+
+
+def test_web_project_drops_the_prose_around_the_code(tmp_path):
+    app = _site(
+        tmp_path,
+        (_task("a"), f"Here is the page:\n\n```html\n{_PAGE}\n```\nEnjoy!"),
+        (_task("b"), "Here is the code:\n\n```js\nrun();\n```\nRun it:\n```bash\nnpx serve\n```"),
+    )
+
+    html = (app / "index.html").read_text(encoding="utf-8")
+    script = (app / "script.js").read_text(encoding="utf-8")
+    assert "Here is" not in html + script
+    assert "```" not in html + script
+    assert "run();" in script
+    assert "npx" not in script
+
+
+# ── DA-24: the generated Python package ──────────────────────────────────────
+
+
+@pytest.mark.parametrize("with_pydantic", [True, False])
+def test_generated_package_can_be_imported(tmp_path, with_pydantic):
+    if with_pydantic:
+        pytest.importorskip("pydantic_settings")
+    code = (
+        'def greet(name: str) -> str:\n    """Return a greeting."""\n    return f"Hello {name}"\n'
+    )
+    assembler = ProjectAssembler(tmp_path, _state((_task(), code), description="demo tool"))
+    # Not assemble(): that also probes Docker and CI tools for 20 seconds.
+    assembler._generate_directory_structure()
+    assembler._generate_config_layer()
+    block = "" if with_pydantic else "sys.modules['pydantic_settings'] = None; "
+
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            f"import sys; {block}import {assembler.project_name} as p; "
+            "print(p.__version__, p.get_settings().app_version)",
+        ],
+        cwd=tmp_path / "src",
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ["0.1.0", "0.1.0"]
+
+
+def test_generated_package_survives_any_description(tmp_path):
+    description = 'Tool for C:\\users\\new """paths"""\\'
+    assembler = ProjectAssembler(tmp_path, _state((_task(), "x = 1"), description=description))
+    assembler._generate_directory_structure()
+    assembler._generate_config_layer()
+
+    (source,) = (tmp_path / "src").glob("*/__init__.py")
+    docstring = ast.get_docstring(ast.parse(source.read_text(encoding="utf-8")))
+    assert docstring is not None
+    assert description in docstring
+
+
+# ── DA-40: code extraction ───────────────────────────────────────────────────
+
+
+def test_first_code_block_wins():
+    text = "```typescript\nconst a = 1;\n```\n\nInstall:\n```bash\nnpm i\n```"
+
+    assert _extract_code_for_py_task(text).strip() == "const a = 1;"
+
+
+def test_block_in_the_language_of_the_file_wins():
+    text = "```js\nconst a = 1;\n```\n\nServe it:\n```python\nimport http.server\n```"
+
+    assert _render_content(TaskType.CODE_GEN, text, ".js", "a.js").strip() == "const a = 1;"
+
+
+def test_unfenced_code_of_another_language_is_kept_whole():
+    code = "const a = 1;\nclass Foo {}\n"
+
+    assert _render_content(TaskType.CODE_GEN, code, ".js", "a.js").strip() == code.strip()
+
+
+@pytest.mark.parametrize("tag", ["python", "py", "python3", ""])
+def test_python_block_is_found_under_any_of_its_names(tag):
+    assert _extract_code_for_py_task(f"Here:\n```{tag}\nx = 1\n```\nDone.").strip() == "x = 1"
+
+
+def test_unfenced_python_with_a_fenced_example_is_kept_whole():
+    code = '"""Tool.\n\n```python\nrun()\n```\n"""\n\n\ndef run():\n    return 1\n'
+
+    assert _extract_code_for_py_task(code).strip() == code.strip()
+
+
+_SHELL = "#!/bin/sh\ncat > README.md <<EOF\n```bash\nnpm start\n```\nEOF\nnpm install"
+_README = "My app.\n\n```bash\nnpm start\n```\n\nEnjoy."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Install first:\n```pip install flask```\n\nThen:\n```python\nimport os\n```",
+        "1. ```bash\n   pip install x\n   ```\n2. The module:\n```python\nimport os\n```",
+        "Here is the file: ```python\nimport os\n```",
+        "```bash\npip install x\n```\n\n```\nimport os\n```",
+        "Here:\r\n```python\r\nimport os\r\n```\r\nDone.",
+    ],
+    ids=["one-line-fence", "numbered-list", "fence-after-prose", "untagged-after-shell", "crlf"],
+)
+def test_python_is_found_between_other_fences(text):
+    assert _extract_code_for_py_task(text).strip() == "import os"
+
+
+def test_fenced_python_with_a_fenced_example_is_kept_whole():
+    code = '"""Tool.\n\n```bash\nrun\n```\n"""\n\nx = 1'
+
+    assert _extract_code_for_py_task(f"Here:\n```python\n{code}\n```\nDone.").strip() == code
+
+
+def test_raw_task_file_is_named_after_its_main_code():
+    script = '"""Tool.\n\n```bash\npip install x\n```\n"""\nx = 1\n'
+    steps = "1. ```bash\n   pip install x\n   ```\n2. The module:\n```python\nx = 1\n```"
+
+    assert _ext_for(TaskType.CODE_GEN, script) == ".py"
+    assert _ext_for(TaskType.CODE_GEN, steps) == ".py"
+    assert _ext_for(TaskType.CODE_GEN, "```bash\nls\n```") == ".sh"
+
+
+@pytest.mark.parametrize(
+    ("path", "output", "written"),
+    [
+        ("m.py", "```python\nx = 1\n```", "x = 1"),
+        ("index.html", "```html\n<p>hi</p>\n```", "<p>hi</p>"),
+        ("Dockerfile", "```dockerfile\nFROM python:3.12\n```", "FROM python:3.12"),
+        ("requirements.txt", "```\nhttpx\n```", "httpx"),
+        ("a.ts", "First:\n```bash\nnpm i\n```\nThen:\n```ts\nlet a = 1;\n```", "let a = 1;"),
+        ("a.tsx", "```bash\nnpm i\n```\n```typescript\nlet a = 1;\n```", "let a = 1;"),
+        ("tsconfig.json", "```json\n{\n  // strict\n}\n```", "{\n  // strict\n}"),
+        ("README.md", "# App\n\n```bash\nnpm i\n```", "# App\n\n```bash\nnpm i\n```"),
+        ("package.json", "```bash\nnpm i\n```\n```json\n{}\n```", "{}"),
+        ("a.rs", "```bash\ncargo add serde\n```\n```rust\nfn a() {}\n```", "fn a() {}"),
+        ("a.go", "```bash\ngo get x\n```\n```go\npackage a\n```", "package a"),
+        ("A.java", "```xml\n<dependency/>\n```\n```java\nclass A {}\n```", "class A {}"),
+        ("a.mjs", "```bash\nnpm i\n```\n```js\nrun()\n```", "run()"),
+        ("A.vue", "```bash\nnpm i\n```\n```vue\n<template/>\n```", "<template/>"),
+        ("Dockerfile", "```bash\ndocker build .\n```\n```dockerfile\nFROM a\n```", "FROM a"),
+        ("run.sh", "```python\nx = 1\n```\n```shell\nls\n```", "ls"),
+        ("run.sh", _SHELL, _SHELL),
+        ("run.sh", f"```bash\n{_SHELL}\n```", _SHELL),
+        ("a.js", "const md = `\n```bash\nrun\n```\n`;", "const md = `\n```bash\nrun\n```\n`;"),
+        (
+            "a.yaml",
+            "title: x\ndescription: |\n  ```\n  a: 1\n  ```\nb: 2",
+            "title: x\ndescription: |\n  ```\n  a: 1\n  ```\nb: 2",
+        ),
+        ("a.js", "a.js:\n```js\nrun()\n```", "run()"),
+        ("a.js", "Here:\n```js\nrun()", "run()"),
+        ("a.js", "here is the file\nyou asked for:\n```js\nrun()\n```", "run()"),
+        ("a.js", "<think>\nplan\n</think>\n```js\nrun()\n```", "run()"),
+        ("README", _README, _README),
+        ("docs/guide.mdx", _README, _README),
+        ("Makefile", "serve:\n\topen http://localhost", "serve:\n\topen http://localhost"),
+    ],
+)
+def test_app_assembler_strips_the_code_fence(tmp_path, path, output, written):
+    AppAssembler().assemble({"t": _result(output)}, {"t": _task(target_path=path)}, {}, tmp_path)
+
+    assert (tmp_path / path).read_text(encoding="utf-8").strip() == written
+
+
+# ── DA-41: the organizer's folder ────────────────────────────────────────────
+
+
+async def test_organizer_uses_an_absolute_folder(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    test_file = tmp_path / "out" / "tests" / "test_a.py"
+    test_file.parent.mkdir(parents=True)
+    test_file.write_text("def test_a():\n    assert True\n", encoding="utf-8")
+
+    organizer = OutputOrganizer(Path("out"))
+    assert organizer.output_dir == tmp_path.resolve() / "out"
+
+    await organizer._run_all_tests()
+
+    assert organizer.report.tests_run
+    assert all(run.passed for run in organizer.report.tests_run)
+
+
+def test_duplicate_modules_are_the_fixed_ones():
+    from orchestrator import app_assembler, app_builder, output_organizer
+    from orchestrator.appbuilder import assembler, builder
+    from orchestrator.output import organizer
+
+    assert assembler.AppAssembler is app_assembler.AppAssembler
+    assert builder.AppBuilder is app_builder.AppBuilder
+    assert organizer.OutputOrganizer is output_organizer.OutputOrganizer
+    assert organizer.organize_project_output is output_organizer.organize_project_output

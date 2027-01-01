@@ -481,7 +481,10 @@ async def test_resuming_an_unknown_project_leaves_no_thread_behind(make, tmp_pat
         await cli._async_resume(_args(tmp_path, resume="nope"))
 
     assert stop.value.code == 1
-    assert {t for t in threading.enumerate() if not t.daemon} <= before
+    left = {t for t in threading.enumerate() if not t.daemon} - before
+    for thread in left:  # a closed connection ends its thread a moment later
+        thread.join(timeout=5)
+    assert not [thread for thread in left if thread.is_alive()]
 
 
 # ── DA-43, DA-44: pure functions ─────────────────────────────────────────────

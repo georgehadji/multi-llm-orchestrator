@@ -3,7 +3,7 @@ AppAssembler — writes TaskResult outputs to target files inside output_dir.
 Author: Georgios-Chrysovalantis Chatzivantsidis
 
 Steps:
-1. For each TaskResult, write result.output to task.target_path inside output_dir
+1. For each TaskResult, write the code in result.output to task.target_path inside output_dir
 2. Skip tasks with empty output or empty target_path (record in files_skipped)
 3. Run ImportFixer: ensure __init__.py exists for every Python package directory
 4. Return AssemblyReport(files_written, files_skipped, import_issues)
@@ -15,6 +15,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .assembler import _ext_of, _render_content_for_ext
 from .safety.secure_execution import PathTraversalError, SecurePath
 
 logger = logging.getLogger(__name__)
@@ -87,7 +88,9 @@ class AppAssembler:
 
             dest = output_dir / task.target_path
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(result.output, encoding="utf-8")
+            dest.write_text(
+                _render_content_for_ext(task.type, result.output, _ext_of(dest)), encoding="utf-8"
+            )
             report.files_written.append(task.target_path)
             logger.debug("Assembled: %s", task.target_path)
 
