@@ -415,3 +415,15 @@ async def test_run_project_meta_v2_none_does_not_raise():
     runner = _make_runner(meta_v2=None)
     state = await runner.run_project("build X", "tests pass")
     assert state is not None
+
+
+@pytest.mark.asyncio
+async def test_run_project_passes_its_id_to_the_learning_archive(monkeypatch):
+    from orchestrator import meta_integration
+
+    hook = AsyncMock()
+    monkeypatch.setattr(meta_integration, "on_project_completed", hook)
+
+    await _make_runner(meta_v2=object()).run_project("build X", "tests pass", project_id="p1")
+
+    assert hook.await_args.kwargs["project_id"] == "p1"
