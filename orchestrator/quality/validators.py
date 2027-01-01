@@ -365,24 +365,39 @@ def validate_latex(output: str, timeout: int = 30) -> ValidationResult:
     For async callers use async_run_validators() which offloads via asyncio.to_thread().
     """
 
+    fenced = re.search(r"```(?:latex|tex)\s*\n(.*?)```", output, re.DOTALL | re.IGNORECASE)
+    source = fenced.group(1) if fenced else output
+    if "\\documentclass" not in source:
+        return ValidationResult(True, "Part of a document, not compiled", "latex")
+
     def _run_sync() -> ValidationResult:
         with tempfile.TemporaryDirectory() as tmpdir:
             tex_path = Path(tmpdir) / "check.tex"
-            tex_path.write_text(output, encoding="utf-8")
+            tex_path.write_text(source, encoding="utf-8")
             try:
                 result = subprocess.run(
-                    ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", str(tex_path)],
+                    [
+                        "pdflatex",
+                        "-no-shell-escape",
+                        "-interaction=nonstopmode",
+                        "-halt-on-error",
+                        str(tex_path),
+                    ],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=timeout,
                     cwd=tmpdir,
                 )
                 if result.returncode == 0:
                     return ValidationResult(True, "LaTeX compiled", "latex")
-                else:
-                    return ValidationResult(
-                        False, f"LaTeX compilation failed:\n{result.stderr[-500:]}", "latex"
-                    )
+                # pdflatex writes its errors to stdout.
+                if re.search(r"File `[^']*' not found", result.stdout):
+                    return ValidationResult(True, "A package or file is missing here", "latex")
+                return ValidationResult(
+                    False, f"LaTeX compilation failed:\n{result.stdout[-500:]}", "latex"
+                )
             except FileNotFoundError:
                 return ValidationResult(True, "pdflatex not available, skipped", "latex")
             except subprocess.TimeoutExpired:

@@ -32,6 +32,22 @@ _service_logger = logging.getLogger("orchestrator.services.generator")
 
 DecomposeFn = Callable[..., Awaitable[dict[str, Task]]]
 
+# The validators that DecompositionPrompt offers. A model chose the names, so any
+# other one is ignored.
+_PYTHON_VALIDATORS = ("python_syntax", "pytest", "ruff")
+_OFFERED_VALIDATORS = (*_PYTHON_VALIDATORS, "json_schema", "latex", "length")
+
+
+def _hard_validators(names: Any, task_type: TaskType) -> list[str]:
+    """Return the validators in a model's answer that may veto this task's output."""
+    if isinstance(names, str):
+        names = [names]
+    if not isinstance(names, list):
+        return []
+    # A review or an analysis is prose, which the Python checks would always reject.
+    dropped = () if task_type == TaskType.CODE_GEN else _PYTHON_VALIDATORS
+    return [n for n in _OFFERED_VALIDATORS if n in names and n not in dropped]
+
 
 # ---------------------------------------------------------------------------
 # Data types
@@ -570,6 +586,7 @@ Each task JSON element MUST also include:
                     module_name=obj.get("module_name", ""),
                     tech_context=obj.get("tech_context", ""),
                     target_language=obj.get("target_language", ""),
+                    hard_validators=_hard_validators(obj.get("hard_validators"), task_type),
                 )
 
         return tasks if tasks else None
@@ -696,6 +713,7 @@ Each task JSON element MUST also include:
                 module_name=item.get("module_name", ""),
                 tech_context=item.get("tech_context", ""),
                 target_language=item.get("target_language", ""),
+                hard_validators=_hard_validators(item.get("hard_validators"), task_type_enum),
             )
 
         if not tasks:
