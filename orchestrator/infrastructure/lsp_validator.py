@@ -241,10 +241,10 @@ class LspValidator(LSPValidatorPort):
             )
             try:
                 stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=self._timeout)
-            finally:
-                if proc.returncode is None:
-                    # pyright and tsc are wrappers: the work runs in a child process.
-                    await _kill_process_tree(proc)
+            except BaseException:  # a timeout or a cancelled task
+                # pyright and tsc are wrappers: the work runs in a child process.
+                await _kill_process_tree(proc)
+                raise
             if proc.returncode not in (0, 1):
                 # pyright/tsc return 1 when diagnostics are found, 0 on clean
                 logger.debug(

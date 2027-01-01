@@ -54,21 +54,41 @@ def strip_code_block(artifact: str) -> str:
 
 # Lines that mean Python and nothing else.
 _ONLY_PYTHON = re.compile(
-    r"^(?:(?:async\s+)?def\s+\w+\s*\(.*:\s*$|from\s+[\w.]+\s+import\s+[\w(*])", re.M
+    r"^(?:(?:async[ \t]+)?def[ \t]+\w+[ \t]*\(.*:[ \t]*$|"
+    r"from[ \t]+[\w.]+[ \t]+import[ \t]+[\w(*])",
+    re.M,
 )
+# Markup, a console session, or JavaScript, TypeScript and Swift declarations.
+_NOT_PYTHON = re.compile(r"\A\s*(?:<|>>>)|^(?:export|const|let|var)[ \t]+\w", re.M)
 # A line that ends in "name {" or ") {", or a lone "end": Kotlin, Swift, Ruby, CSS and so on.
-_OTHER_LANGUAGE = re.compile(r"[\w)]\s*\{\s*$|^\s*end\s*$", re.M)
+_OTHER_LANGUAGE = re.compile(r"[\w)][ \t]*\{[ \t]*$|^[ \t]*end[ \t]*$", re.M)
 # Lines that other languages share with Python, but prose and markup do not.
 # The last one is an assignment cut off at the end of the answer.
 _LIKELY_PYTHON = re.compile(
-    r"^(?:(?:async\s+)?def\s+\w+\s*\(|"
-    r"class\s+\w+\s*[:(]|"
-    r"import\s+[\w.]+(?:\s+as\s+\w+)?\s*(?:#.*)?$|"
+    r"^(?:(?:async[ \t]+)?def[ \t]+\w+[ \t]*\(|"
+    r"class[ \t]+\w+[ \t]*[:(]|"
+    r"import[ \t]+[\w.]+(?:[ \t]+as[ \t]+\w+)?(?:[ \t]*,[ \t]*[\w.]+(?:[ \t]+as[ \t]+\w+)?)*"
+    r"[ \t]*(?:#.*)?$|"
     r"print\(|"
-    r"for\s+\w+(?:\s*,\s*\w+)*\s+in\s+[\w.]+[(\[:]|"
-    r"[A-Za-z_][\w.\[\]'\"]*\s+=\s*\Z)",
+    r"for[ \t]+\w+(?:[ \t]*,[ \t]*\w+)*[ \t]+in[ \t]+[\w.]+[(\[:]|"
+    r"[A-Za-z_][\w.\[\]'\"]*[ \t]+=\s*\Z)",
     re.M,
 )
+# The first line of a script that the model did not finish.
+_SCRIPT_START = re.compile(r"\A\s*(?:[A-Za-z_][\w.]*[ \t]+=[ \t]|with[ \t]+[\w.]+\()")
+_CUT_OFF = ("was never closed", "unterminated")
+
+_FENCE = re.compile(r"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}|~{3,})[ \t]*([^`\n]*)$", re.M)
+_PLAIN_TAGS = {"", "text", "txt", "plain", "plaintext", "code"}
+_MAX_FENCE_TRIES = 10
+
+
+def _language(info: str) -> str:
+    """Return the language of a fence: "python", "" when it names none, or its own tag."""
+    tag = re.split(r"[\s:{,]", info.strip().lower(), maxsplit=1)[0]
+    if re.fullmatch(r"py(?:thon)?[\d.]*|.*\.py", tag):
+        return "python"
+    return "" if tag in _PLAIN_TAGS else tag
 
 
 def _python_source(artifact: str) -> str | None:
@@ -76,9 +96,9 @@ def _python_source(artifact: str) -> str | None:
     source = strip_code_block(artifact)
     if not source.strip():
         return None
-    fence = re.match(r"```([^\s:{]*)", artifact.strip())
-    language = fence.group(1).lower() if fence else ""
-    if language and not language.startswith("py") and not language.endswith(".py"):
+    fence = _FENCE.match(artifact.strip())
+    language = _language(fence.group(2)) if fence else ""
+    if language not in ("", "python"):
         return None
 
     if source.lstrip()[0] in "{[":
@@ -87,20 +107,65 @@ def _python_source(artifact: str) -> str | None:
             return None
         except ValueError:
             pass
+    problem = ""
     try:
         compile(source, "<verify>", "exec")
         return source
-    except (SyntaxError, ValueError):
-        pass
+    except (SyntaxError, ValueError) as exc:
+        problem = str(exc)
 
     # It does not compile: broken Python, or not Python at all?
-    if re.search(r"^\s*```", source, re.M):
-        return None  # a document with several code blocks
+    if _FENCE.search(source) or _NOT_PYTHON.search(source):
+        return None
     if language or _ONLY_PYTHON.search(source):
         return source
     if _OTHER_LANGUAGE.search(source):
         return None
-    return source if _LIKELY_PYTHON.search(source) else None
+    if _LIKELY_PYTHON.search(source):
+        return source
+    cut_off = any(text in problem for text in _CUT_OFF) and _SCRIPT_START.search(source)
+    return source if cut_off else None
+
+
+def _parses(source: str) -> bool:
+    try:
+        ast.parse(source)
+        return True
+    except (SyntaxError, ValueError):
+        return False
+
+
+def _document_blocks(document: str) -> list[tuple[str, str]]:
+    """Return (language, text) for each code block that is Python or names no language."""
+    lines = document.splitlines()
+    fences = [(i, m.group(1), m.group(2)) for i, x in enumerate(lines) if (m := _FENCE.match(x))]
+    blocks: list[tuple[str, str]] = []
+    resume_at = 0
+    for n, (start, mark, info) in enumerate(fences):
+        if start < resume_at:
+            continue
+        ends: list[int] = []
+        for line, other, other_info in fences[n + 1 :]:
+            if other_info.strip():
+                break  # the next block starts here
+            if other.startswith(mark):
+                ends.append(line)
+                if len(ends) == _MAX_FENCE_TRIES:
+                    break
+        language = _language(info)
+        candidates = [(end, _block(lines, start, end)) for end in ends or [len(lines)]]
+        end, text = candidates[0]
+        if language == "python":
+            # A docstring may hold a fence of its own: take the first end that parses.
+            end, text = next((c for c in candidates if _parses(c[1])), candidates[0])
+        resume_at = end + 1
+        if language in ("", "python"):
+            blocks.append((language, text))
+    return blocks
+
+
+def _block(lines: list[str], start: int, end: int) -> str:
+    return textwrap.dedent("\n".join(lines[start + 1 : end]))
 
 
 def is_python_code(artifact: str) -> bool:
@@ -164,10 +229,14 @@ def _make_syntax_check() -> VerificationCheck:
 
     async def _check(artifact: str) -> tuple[bool, str]:
         source = _python_source(artifact)
-        if source is None:
-            return True, ""
         try:
-            compile(source, "<verify>", "exec")
+            if source is not None:
+                compile(source, "<verify>", "exec")
+            else:
+                for language, text in _document_blocks(artifact):
+                    # A console or notebook sample is not meant to parse.
+                    if language and not re.search(r"^[ \t]*(?:>>>|[%!])", text, re.M):
+                        ast.parse(text)
             return True, ""
         except SyntaxError as exc:
             return False, f"SyntaxError: {exc.msg} (line {exc.lineno})"
@@ -235,11 +304,19 @@ def _make_type_check() -> VerificationCheck:
     )
 
 
+# What Python needs to start. Every other variable may hold a secret or lead to
+# the real home folder, so generated code sees it empty.
+_BUILD_ENV = {"PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "LANG"}
+_BUILD_ENV |= {"LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "VIRTUAL_ENV", "NUMBER_OF_PROCESSORS"}
+
+
 def _make_build_check() -> VerificationCheck:
     """Check artifact can be imported, which executes its import-level code.
 
     The import runs in the subprocess sandbox, without the user's API keys or
-    home folder: the code was written by a model and nobody has read it yet.
+    home folder in its environment: the code was written by a model and nobody has
+    read it yet. This tier is not a full barrier. Code that looks for them can
+    still read the user's files and, on Linux, the parent's /proc entry.
     """
     from .sandboxes import SubprocessSandbox
 
@@ -251,7 +328,10 @@ def _make_build_check() -> VerificationCheck:
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
                 (Path(td) / "_verify_target.py").write_text(source, encoding="utf-8")
                 returncode, _, stderr = await SubprocessSandbox().exec(
-                    [sys.executable, "-c", "import _verify_target"], cwd=Path(td), timeout_s=10.0
+                    [sys.executable, "-c", "import _verify_target"],
+                    cwd=Path(td),
+                    env={name: "" for name in os.environ if name.upper() not in _BUILD_ENV},
+                    timeout_s=10.0,
                 )
         except Exception as exc:
             return False, f"{type(exc).__name__}: {exc}"
@@ -262,22 +342,60 @@ def _make_build_check() -> VerificationCheck:
     return make_check_adapter(name="build", run=_check, command="subprocess_import(<verify>)")
 
 
-_CODE_BLOCK = re.compile(r"^[ \t]*```([^\n`]*)\n(.*?)(?:^[ \t]*```|\Z)", re.M | re.S)
-
-_DANGEROUS_CALLS: dict[str, str] = {
-    "subprocess.call": "subprocess without shell=False not enforced",
+_DANGEROUS_BUILTINS: dict[str, str] = {
     "eval": "eval() can execute arbitrary code",
     "exec": "exec() can execute arbitrary code",
     "__import__": "dynamic import",
+}
+_DANGEROUS_FUNCTIONS: dict[str, str] = {
+    "subprocess.call": "subprocess without shell=False not enforced",
     "pickle.loads": "unsafe deserialization",
     "yaml.load": "unsafe YAML load (use safe_load)",
 }
+# For a block that does not parse, such as a notebook cell.
+_DANGEROUS_TEXT = re.compile(
+    r"(?<![\w.])(eval|exec|__import__)\(|(subprocess\.call|pickle\.loads|yaml\.load)\("
+)
+
+
+def _dotted_name(node: ast.AST) -> str:
+    """Return "a.b.c" for a plain dotted name, else an empty string."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    return ".".join([node.id, *reversed(parts)]) if isinstance(node, ast.Name) else ""
+
+
+def _risky_names(source: str) -> list[tuple[int, str, str]]:
+    """Return (line, name, reason) for each use of a risky function in Python source."""
+    if not _parses(source):
+        return [
+            (number, name, {**_DANGEROUS_BUILTINS, **_DANGEROUS_FUNCTIONS}[name])
+            for number, line in enumerate(source.splitlines(), 1)
+            if not line.lstrip().startswith("#")
+            for match in _DANGEROUS_TEXT.finditer(line)
+            if (name := match.group(1) or match.group(2))
+        ]
+    found: list[tuple[int, str, str]] = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, (ast.Name, ast.Attribute)) or not isinstance(node.ctx, ast.Load):
+            continue
+        # A function that is only passed on, as in map(eval, lines), counts as well.
+        name = _dotted_name(node)
+        builtin = name.removeprefix("__builtins__.").removeprefix("builtins.")
+        if builtin in _DANGEROUS_BUILTINS:
+            found.append((node.lineno, name, _DANGEROUS_BUILTINS[builtin]))
+        for function, reason in _DANGEROUS_FUNCTIONS.items():
+            if name.endswith(function):
+                found.append((node.lineno, name, reason))
+    return found
 
 
 def _make_security_check() -> VerificationCheck:
-    """Basic security scan: find calls to a few risky Python functions.
+    """Basic security scan: find uses of a few risky Python functions.
 
-    Calls are read from the syntax tree, so text, comments and longer names such
+    Names are read from the syntax tree, so text, comments and longer names such
     as ``retrieval(`` are not findings. Only Python is scanned. A full check would
     use bandit or a similar tool.
     """
@@ -286,29 +404,20 @@ def _make_security_check() -> VerificationCheck:
         source = _python_source(artifact)
         if source is not None:
             sources = [source]
-        else:  # a document: scan each block that is Python or has no language
+        else:  # in a block that names no language, text that does not parse is not code
             sources = [
-                textwrap.dedent(body)
-                for language, body in _CODE_BLOCK.findall(artifact)
-                if not language.strip() or "py" in language.lower()
+                text for language, text in _document_blocks(artifact) if language or _parses(text)
             ]
-        findings: list[str] = []
-        for text in sources:
-            try:
-                tree = ast.parse(text)
-            except (SyntaxError, ValueError):
-                continue  # it cannot run; the syntax check reports a broken module
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call):
-                    name = ast.unparse(node.func).removeprefix("builtins.")
-                    if name in _DANGEROUS_CALLS:
-                        findings.append(f"L{node.lineno}: {_DANGEROUS_CALLS[name]} ({name})")
-
+        findings = [
+            f"L{line}: {reason} ({name})"
+            for text in sources
+            for line, name, reason in _risky_names(text)
+        ]
         if findings:
             return False, "; ".join(findings[:5])
         return True, ""
 
-    return make_check_adapter(name="security", run=_check, command="static-call-scan")
+    return make_check_adapter(name="security", run=_check, command="static-name-scan")
 
 
 # ── VerificationCheckAdapter (factory for application-layer checks) ───────
