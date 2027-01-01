@@ -142,6 +142,7 @@ def test_request_with_a_foreign_host_header_is_refused(bind):
     assert status("127.0.0.1.evil.example:9000") == 400
     assert status("127.0.0.1:9000") == 200
     assert status("localhost") == 200
+    assert status("[::1]:9000") == 200  # "localhost" may be bound on IPv6 as well
 
 
 def test_websocket_with_a_foreign_host_header_is_refused():
@@ -188,6 +189,27 @@ def test_the_page_served_on_a_custom_port_may_connect():
             f"{_WS}/ws/{sid}", headers={"origin": "http://localhost:9001"}
         ):
             pass
+
+
+@pytest.mark.parametrize(
+    ("port", "origin"),
+    [(8765, "http://localhost:3000"), (80, "http://localhost"), (80, "http://127.0.0.1")],
+    ids=["vite dev server", "port 80 by name", "port 80 by address"],
+)
+def test_origins_a_browser_really_sends(port, origin):
+    client = _client(port=port)
+    sid = _new_session(client)
+
+    with client.websocket_connect(f"{_WS}/ws/{sid}", headers={"origin": origin}) as ws:
+        assert ws.receive_json()["event"] == "session_state"
+
+
+@pytest.mark.parametrize("origin", ["http://*", "http://*:8765", "https://*.example.com"])
+def test_an_origin_with_a_wildcard_is_refused(monkeypatch, origin):
+    monkeypatch.setenv(security.ALLOWED_ORIGINS_ENV, f"https://ide.example.com,{origin}")
+
+    with pytest.raises(security.InsecureBindError, match="wildcard"):
+        create_app()
 
 
 def test_server_passes_its_address_to_the_app(monkeypatch):

@@ -37,14 +37,14 @@ class ApiService {
 
   // Session methods
   async createSession(sessionData) {
-    return this.request('/session', {
+    return this.request('/sessions', {
       method: 'POST',
       body: JSON.stringify(sessionData),
     });
   }
 
   async getSession(sessionId) {
-    return this.request(`/session/${sessionId}`);
+    return this.request(`/sessions/${sessionId}`);
   }
 
   async listSessions() {

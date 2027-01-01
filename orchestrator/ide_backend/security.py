@@ -35,7 +35,9 @@ DEFAULT_PORT = 8765
 
 def _default_origins(port: int) -> list[str]:
     """Origins the local dev setup actually uses (Vite dev server + the IDE port)."""
-    return [f"http://{host}:{p}" for host in ("localhost", "127.0.0.1") for p in (5173, port)]
+    # 3000 is the port in ide_frontend/vite.config.js, 5173 is Vite's own default.
+    ports = [":3000", ":5173", "" if port == 80 else f":{port}"]  # browsers leave out :80
+    return [f"http://{host}{p}" for host in ("localhost", "127.0.0.1") for p in ports]
 
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
@@ -78,18 +80,19 @@ def remote_allowed() -> bool:
 def allowed_origins(port: int = DEFAULT_PORT) -> list[str]:
     """The CORS origin allowlist for a server on `port`.
 
-    Defaults to the loopback dev origins. A literal ``*`` is refused outright
+    Defaults to the loopback dev origins. Any ``*`` is refused outright
     because the app sends credentials, and wildcard-plus-credentials is the
-    combination that makes every visited site a same-origin client.
+    combination that makes every visited site a same-origin client. Inside an
+    origin it matches nothing here, but `allowed_hosts` would read it as a pattern.
     """
     raw = os.getenv(ALLOWED_ORIGINS_ENV, "").strip()
     if not raw:
         return _default_origins(port)
 
     origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
-    if "*" in origins:
+    if "*" in raw:
         raise InsecureBindError(
-            f"wildcard origin '*' in {ALLOWED_ORIGINS_ENV} cannot be combined with "
+            f"wildcard '*' in {ALLOWED_ORIGINS_ENV} cannot be combined with "
             "credentialed CORS; list the exact origins instead"
         )
     return origins or _default_origins(port)
@@ -108,7 +111,7 @@ def allowed_hosts(host: str, origins: list[str]) -> list[str] | None:
     if not is_loopback(host) or ":" in host:
         return None
     names = {urlsplit(origin).hostname for origin in origins}
-    return sorted({"localhost", "127.0.0.1", host.strip().lower()} | {n for n in names if n})
+    return sorted({"localhost", "127.0.0.1", "::1", host.strip().lower()} | {n for n in names if n})
 
 
 def validate_bind_target(host: str, *, allow_remote: bool, auth_required: bool) -> None:
