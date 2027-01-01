@@ -2,7 +2,8 @@
  * API Service - REST API client
  */
 
-const API_URL = 'http://localhost:8765/api';
+// Same origin: the IDE server on any port, or the proxy of the Vite dev server.
+const API_URL = '/api';
 
 class ApiService {
   constructor() {
@@ -36,14 +37,14 @@ class ApiService {
 
   // Session methods
   async createSession(sessionData) {
-    return this.request('/session', {
+    return this.request('/sessions', {
       method: 'POST',
       body: JSON.stringify(sessionData),
     });
   }
 
   async getSession(sessionId) {
-    return this.request(`/session/${sessionId}`);
+    return this.request(`/sessions/${sessionId}`);
   }
 
   async listSessions() {

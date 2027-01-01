@@ -2,7 +2,7 @@
  * WebSocket Service - Manages WebSocket connection
  */
 
-const WS_URL = 'ws://localhost:8765/ws';
+const WS_URL = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`;
 
 class WebSocketService {
   constructor() {

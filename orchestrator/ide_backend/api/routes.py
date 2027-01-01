@@ -17,6 +17,7 @@ from orchestrator.ide_backend.log_config import get_logger
 from orchestrator.ide_backend.session_manager import (
     ChatMessage,
     FileNode,
+    SessionSettings,
     SessionState,
     get_session_manager,
 )
@@ -55,13 +56,9 @@ async def _owned_session(session_id: str, principal: Principal) -> SessionState:
 
 
 # Request/Response models
-class CreateSessionRequest(BaseModel):
+class CreateSessionRequest(SessionSettings):
     project_name: str = "Untitled Project"
     description: str = ""
-    mode: str = "build"
-    autonomy: str = "standard"
-    budget: float = 5.0
-    model: str = "auto"
 
 
 class ChatRequest(BaseModel):

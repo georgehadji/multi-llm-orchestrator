@@ -8,10 +8,13 @@ import asyncio
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from pydantic import ValidationError
+
 from orchestrator.ide_backend.log_config import get_logger
 from orchestrator.ide_backend.session_manager import (
     ChatMessage,
     SessionManager,
+    SessionSettings,
 )
 
 if TYPE_CHECKING:
@@ -113,15 +116,16 @@ def setup_websocket_handlers(
             )
             return
 
-        updates = {}
-        if "mode" in data:
-            updates["mode"] = data["mode"]
-        if "autonomy" in data:
-            updates["autonomy"] = data["autonomy"]
-        if "model" in data:
-            updates["model"] = data["model"]
-        if "budget" in data:
-            updates["budget"] = float(data["budget"])
+        try:
+            updates = SessionSettings.model_validate(data).model_dump(exclude_unset=True)
+        except ValidationError as exc:
+            fields = ", ".join(str(error["loc"][0]) for error in exc.errors() if error["loc"])
+            await connection_manager.send_to_client(
+                websocket,
+                "error",
+                {"code": "invalid_settings", "message": f"Invalid settings: {fields or 'format'}"},
+            )
+            return
 
         if updates:
             await session_manager.update_session(session_id, **updates)

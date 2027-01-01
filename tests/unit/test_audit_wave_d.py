@@ -86,7 +86,7 @@ class TestIdeSocketChecksOrigin:
             client = TestClient(create_app())
             with pytest.raises(WebSocketDisconnect) as exc:
                 with client.websocket_connect(
-                    "/ws/new", headers={"Origin": "https://evil.example"}
+                    "ws://127.0.0.1/ws/new", headers={"Origin": "https://evil.example"}
                 ) as ws:
                     ws.receive_json()
             assert exc.value.code == 1008
@@ -130,7 +130,7 @@ class TestIdeHandlerRegistry:
         try:
             client = TestClient(create_app())
             for _ in range(3):
-                with client.websocket_connect("/ws/new") as ws:
+                with client.websocket_connect("ws://127.0.0.1/ws/new") as ws:
                     assert ws.receive_json()["event"] == "session_state"
             handlers = get_connection_manager()._event_handlers
             assert all(len(h) == 1 for h in handlers.values())

@@ -14,6 +14,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel, Field, field_validator
+
 from orchestrator.safety.secure_execution import PathTraversalError, SecurePath
 
 from .log_config import get_logger
@@ -37,6 +39,20 @@ class AutonomyLevel(str, Enum):
     STANDARD = "standard"
     AUTONOMOUS = "autonomous"
     MAX = "max"
+
+
+class SessionSettings(BaseModel):
+    """What a client may set on a session, over REST and over the WebSocket."""
+
+    mode: SessionMode = SessionMode.BUILD
+    autonomy: AutonomyLevel = AutonomyLevel.STANDARD
+    budget: float = Field(default=5.0, ge=0, allow_inf_nan=False)
+    model: str = "auto"
+
+    @field_validator("mode", "autonomy", mode="before")
+    @classmethod
+    def _ignore_case(cls, value: Any) -> Any:
+        return value.lower() if isinstance(value, str) else value
 
 
 @dataclass
@@ -104,7 +120,7 @@ class SessionState:
     model: str = "auto"
     budget: float = 5.0
     spent: float = 0.0
-    created_at: float = field(default_factory=datetime.now().timestamp)
+    created_at: float = field(default_factory=lambda: datetime.now().timestamp())
     started_at: float | None = None
     messages: list[ChatMessage] = field(default_factory=list)
     files: list[FileNode] = field(default_factory=list)
@@ -123,6 +139,7 @@ class SessionState:
         return {
             "id": self.id,
             "owner_id": self.owner_id,
+            "created_at": self.created_at,
             "project": {
                 "name": self.project_name,
                 "description": self.description,
@@ -224,7 +241,12 @@ class SessionManager:
         return session
 
     async def update_session(self, session_id: str, **updates) -> SessionState | None:
-        """Update session fields."""
+        """Update session fields. An unknown mode or autonomy raises ValueError."""
+        if "mode" in updates:
+            updates["mode"] = SessionMode(updates["mode"].lower())
+        if "autonomy" in updates:
+            updates["autonomy"] = AutonomyLevel(updates["autonomy"].lower())
+
         async with self._lock:
             session = self._sessions.get(session_id)
             if not session:
@@ -399,6 +421,11 @@ class SessionManager:
                 owner_id=data.get("owner_id", ""),
                 project_name=data["project"]["name"],
                 description=data["project"]["description"],
+                mode=SessionMode(data["settings"]["mode"]),
+                autonomy=AutonomyLevel(data["settings"]["autonomy"]),
+                model=data["settings"]["model"],
+                # Files from before this field existed say when they were last saved.
+                created_at=data.get("created_at") or session_file.stat().st_mtime,
                 budget=data["budget"]["total"],
                 spent=data["budget"]["spent"],
                 quality_score=data["metrics"]["quality_score"],
