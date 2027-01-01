@@ -12,6 +12,7 @@ from this module directly.
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import logging
 import os
@@ -391,18 +392,12 @@ def default_checks() -> list[VerificationCheck]:
         _make_test_execution_check(),
     ]
 
-    # Try adding lint check
-    try:
-        lint = _make_lint_check()
-        checks.append(lint)
-    except Exception:
-        logger.debug("Lint check not available")
-
-    # Try adding type check
-    try:
-        type_check = _make_type_check()
-        checks.append(type_check)
-    except Exception:
-        logger.debug("Type check not available")
+    # ruff and mypy are development dependencies. Without the tool the check is
+    # left out: a policy that requires it still fails, any other ignores it.
+    for tool, make_check in (("ruff", _make_lint_check), ("mypy", _make_type_check)):
+        if importlib.util.find_spec(tool) is None:
+            logger.info("%s is not installed: its verification check is skipped", tool)
+        else:
+            checks.append(make_check())
 
     return checks

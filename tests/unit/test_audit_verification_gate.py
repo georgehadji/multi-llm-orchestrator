@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 
 import pytest
 
+from orchestrator.application.verification_gate import VerificationGate
+from orchestrator.domain.verification import CheckOutcome, VerificationPolicy
 from orchestrator.infrastructure import verification_checks as checks
 
 pytestmark = pytest.mark.unit
@@ -79,3 +82,53 @@ async def test_broken_python_still_fails_the_syntax_check(text):
 
 def test_valid_python_is_recognised_whatever_words_it_contains():
     assert checks.is_python_code('"""Set the type of </div>, ```let x``` be."""\nx = 1\n')
+
+
+# ── DA-11: the policy names the checks that veto ─────────────────────────────
+
+
+def _gate(policy: dict, **outcomes: bool) -> VerificationGate:
+    def check(name: str, ok: bool):
+        async def run(_artifact):
+            return ok, "" if ok else "bad"
+
+        return checks.make_check_adapter(name=name, run=run)
+
+    return VerificationGate(
+        [check(name, ok) for name, ok in outcomes.items()], policy=VerificationPolicy(checks=policy)
+    )
+
+
+async def test_recommended_check_does_not_veto():
+    policy = {"lint": CheckOutcome.RECOMMENDED, "syntax": CheckOutcome.REQUIRED}
+
+    result = await _gate(policy, lint=False, syntax=True).run("x = 1")
+
+    assert result.passed
+    assert result.score == 1.0
+    assert result.failure_summary == {"lint": "bad"}  # still reported
+
+
+@pytest.mark.parametrize("policy", [{"syntax": CheckOutcome.REQUIRED}, {}])
+async def test_required_or_unlisted_check_still_vetoes(policy):
+    result = await _gate(policy, syntax=False).run("x = 1")
+
+    assert not result.passed
+    assert result.score == VerificationGate.FAIL_SCORE_FLOOR
+
+
+async def test_shadow_check_does_not_veto():
+    gate = _gate({"test_execution": CheckOutcome.REQUIRED}, test_execution=False)
+
+    assert (await gate.run("x = 1", non_blocking={"test_execution"})).passed
+
+
+@pytest.mark.parametrize(("tool", "name"), [("ruff", "lint"), ("mypy", "type_check")])
+def test_missing_optional_tool_does_not_fail_the_output(monkeypatch, tool, name):
+    """A check whose tool is missing is left out, so it can neither pass nor fail."""
+    real = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util, "find_spec", lambda n, *a: None if n == tool else real(n, *a)
+    )
+
+    assert name not in {c.name for c in checks.default_checks()}
