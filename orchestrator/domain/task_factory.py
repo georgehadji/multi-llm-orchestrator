@@ -14,7 +14,33 @@ Rules:
 
 from __future__ import annotations
 
+from typing import Any
+
 from ..models import Task, TaskType
+
+# What the decomposition prompts offer. A failure rejects the output and costs a
+# retry, so these two only fail when the written file would be broken. `pytest` and
+# `ruff` also fail for good files that need their project, so they are not offered.
+OFFERED_VALIDATORS: dict[str, str] = {
+    "python_syntax": "the task writes one Python file",
+    "json_schema": "the task writes one .json file",
+}
+VALIDATOR_INSTRUCTION = "Checks that reject the output when they fail. Use only: " + "; ".join(
+    f'"{name}" when {when}' for name, when in OFFERED_VALIDATORS.items()
+)
+
+
+def offered_validators(names: Any, task_type: TaskType) -> list[str]:
+    """Return the offered validators among the *names* that a model chose for a task."""
+    if not isinstance(names, list):
+        return []
+    # A code review is prose, which the Python check would always reject.
+    return [
+        name
+        for name in OFFERED_VALIDATORS
+        if name in names and (name != "python_syntax" or task_type == TaskType.CODE_GEN)
+    ]
+
 
 # ---------------------------------------------------------------------------
 # Type-specific defaults (previously living in Task.__post_init__)

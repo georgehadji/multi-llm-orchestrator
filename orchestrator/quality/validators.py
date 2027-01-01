@@ -21,11 +21,14 @@ import json
 import logging
 import os
 import re
+import site
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+
+from ..domain.verification import GENERATED_CODE_ENV
 
 logger = logging.getLogger("orchestrator.validators")
 
@@ -39,12 +42,26 @@ class ValidationResult:
         self.validator_name = validator_name
 
 
+def _json_text(output: str) -> str:
+    """Return the JSON in an answer: the whole text, or else its first code fence."""
+    text = output.strip()
+    fences = [
+        re.search(rf"```(?:json)?\s*\n(.*{lazy})```", text, re.DOTALL | re.I) for lazy in ("", "?")
+    ]
+    for candidate in (text, *(f.group(1) for f in fences if f)):
+        candidate = _JS_HEADER.sub("", candidate)
+        try:
+            json.loads(candidate)
+            return candidate
+        except json.JSONDecodeError:
+            continue
+    return text
+
+
 def validate_json_schema(output: str, schema: dict | None = None) -> ValidationResult:
     """Validate that output is valid JSON, optionally against a schema."""
     try:
-        # A code fence around the whole answer is removed when it is written.
-        fenced = re.fullmatch(r"```(?:json)?\s*\n(.*)```", output.strip(), re.DOTALL | re.I)
-        parsed = json.loads(fenced.group(1) if fenced else output)
+        parsed = json.loads(_json_text(output))
         if schema:
             import jsonschema
 
@@ -134,9 +151,15 @@ def validate_python_syntax(output: str) -> ValidationResult:
     return ValidationResult(False, error_msg + error_context, "python_syntax")
 
 
-# Import errors that say the file was run outside its project, not that it is wrong.
+# Failures of a file that was imported alone, outside its project, by a test run that
+# has no arguments and no settings. They do not show that the file is wrong.
 _NEEDS_ITS_PROJECT = re.compile(
-    r"ModuleNotFoundError: .*|ImportError: attempted relative import.*|os\.environ\[.*"
+    r"(?:ModuleNotFoundError|ImportError|FileNotFoundError): .*|SystemExit.*"
+)
+_READS_ENVIRONMENT = re.compile(r"\b(?:getenv|environ)\b")
+# Errors that a missing setting does not cause.
+_CODE_ERROR = re.compile(
+    r"^E\s+(?:NameError|UnboundLocalError|AttributeError|SyntaxError|IndentationError)\b", re.M
 )
 
 
@@ -177,7 +200,10 @@ def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> Vali
         return False
 
     def _run_sync() -> ValidationResult:
-        with tempfile.TemporaryDirectory() as tmpdir:
+        # On Windows a process that the code left behind keeps the folder in use.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            # Keeps pytest from using the settings of a folder above this one.
+            (Path(tmpdir) / "pytest.ini").touch()
             # Always write with utf-8: LLM output may contain non-ASCII chars
             # that fail on Windows cp1252 default encoding.
             code_path = Path(tmpdir) / "generated_code.py"
@@ -207,10 +233,17 @@ def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> Vali
                     encoding="utf-8",
                 )
 
-            # Set PYTHONIOENCODING so pytest's own output is UTF-8 on Windows
-            env = os.environ.copy()
+            # A model wrote this code and nobody has read it, so it must not see the
+            # user's API keys or home folder in its environment. This is not a full
+            # barrier: code that looks for them can still read the user's files.
+            env = {k: v for k, v in os.environ.items() if k.upper() in GENERATED_CODE_ENV}
+            env.update(dict.fromkeys(("HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"), tmpdir))
+            # Without the real home, Python would not find packages installed with --user.
+            env["PYTHONUSERBASE"] = site.getuserbase()
+            env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+            # Make pytest's own output UTF-8 on Windows
             env["PYTHONIOENCODING"] = "utf-8"
-            env["PYTHONUTF8"] = "1"  # Python 3.7+ UTF-8 mode
+            env["PYTHONUTF8"] = "1"
 
             try:
                 result = subprocess.run(
@@ -225,12 +258,15 @@ def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> Vali
                 )
                 if result.returncode == 0:
                     return ValidationResult(True, result.stdout[-500:], "pytest")
-                missing = None if test_code else _NEEDS_ITS_PROJECT.search(result.stdout)
-                if missing:
+                if result.returncode in (3, 4) or "No module named pytest" in result.stderr:
+                    logger.warning("pytest could not run: %s", result.stderr[-300:])
+                    return ValidationResult(True, "pytest could not run, skipped", "pytest")
+                if not test_code and (
+                    _NEEDS_ITS_PROJECT.search(result.stdout)
+                    or (_READS_ENVIRONMENT.search(code) and not _CODE_ERROR.search(result.stdout))
+                ):
                     return ValidationResult(
-                        True,
-                        f"Import smoke test skipped: needs its own project ({missing.group(0)})",
-                        "pytest",
+                        True, "Import smoke test skipped: needs its own project", "pytest"
                     )
                 else:
                     return ValidationResult(
@@ -302,9 +338,8 @@ def validate_ruff(output: str, timeout: int = 15) -> ValidationResult:
             #         sys.path manipulation or __main__ guards — valid patterns)
             #   F401: imported but unused (LLMs import for availability checks
             #         via try/except — ruff removal breaks the logic)
-            #   E722, E741: bare except and a variable named `l` (style, and
-            #         --fix cannot repair them)
-            _IGNORE = "E501,E402,F401,E722,E741"
+            #   E701, E702, E721, E722, E741: style that --fix cannot repair
+            _IGNORE = "E501,E402,F401,E701,E702,E721,E722,E741"
 
             # Pass 1: auto-fix all safe fixable issues in-place
             subprocess.run(
@@ -355,24 +390,43 @@ def validate_latex(output: str, timeout: int = 30) -> ValidationResult:
     For async callers use async_run_validators() which offloads via asyncio.to_thread().
     """
 
+    if "\\documentclass" not in output:
+        return ValidationResult(True, "Part of a document, not compiled", "latex")
+    fences = re.findall(r"```\w*\s*\n(.*?)```", output, re.DOTALL)
+    source = next((f for f in fences if "\\documentclass" in f), output)
+    # Leave out a header. TeX ignores what follows \end{document}.
+    source = source[re.search(r"\\(?:documentclass|RequirePackage|PassOptions)", source).start() :]
+
     def _run_sync() -> ValidationResult:
         with tempfile.TemporaryDirectory() as tmpdir:
             tex_path = Path(tmpdir) / "check.tex"
-            tex_path.write_text(output, encoding="utf-8")
+            tex_path.write_text(source, encoding="utf-8")
             try:
                 result = subprocess.run(
-                    ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", str(tex_path)],
+                    [
+                        "pdflatex",
+                        "-no-shell-escape",
+                        "-interaction=nonstopmode",
+                        "-halt-on-error",
+                        str(tex_path),
+                    ],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=timeout,
                     cwd=tmpdir,
                 )
                 if result.returncode == 0:
                     return ValidationResult(True, "LaTeX compiled", "latex")
-                else:
+                # pdflatex writes its errors to stdout.
+                if re.search(r"File `[^']*' not found|requires either XeTeX", result.stdout):
                     return ValidationResult(
-                        False, f"LaTeX compilation failed:\n{result.stderr[-500:]}", "latex"
+                        True, "Needs a package or engine not used here", "latex"
                     )
+                return ValidationResult(
+                    False, f"LaTeX compilation failed:\n{result.stdout[-500:]}", "latex"
+                )
             except FileNotFoundError:
                 return ValidationResult(True, "pdflatex not available, skipped", "latex")
             except subprocess.TimeoutExpired:
@@ -1063,7 +1117,7 @@ def filter_validators_for_task(task: object, output: str) -> list[str]:
     path = task.target_path.lower()
     other_file = Path(path).suffix != "" or Path(path).name in {"dockerfile", "makefile"}
     if path.endswith((".py", ".pyi")):
-        return task.hard_validators
+        return [name for name in task.hard_validators if name != "json_schema"]
     stated = not other_file and (
         getattr(task, "target_language", "").lower() == "python"
         or re.search(r"```(?:python3?|py)\s*\n", output, re.IGNORECASE) is not None

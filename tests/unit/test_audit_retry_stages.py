@@ -99,7 +99,9 @@ def test_fenced_json_is_valid_json(fence, end):
     assert validators.validate_json_schema(f'{fence}{end or chr(10)}{{"a": "```"}}{end}```').passed
 
 
-@pytest.mark.parametrize("text", ["```json\n{bad}\n```", 'Here:\n```json\n{"a": 1}\n```', ""])
+@pytest.mark.parametrize(
+    "text", ["```json\n{bad}\n```", 'Here: {"a": 1}', "Here:\n```json\n{bad}\n```", ""]
+)
 def test_other_text_is_not_valid_json(text):
     assert not validators.validate_json_schema(text).passed
 

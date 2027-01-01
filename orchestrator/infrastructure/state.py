@@ -102,6 +102,7 @@ def _task_to_dict(t: Task) -> dict:
         "target_path": t.target_path,
         "module_name": t.module_name,
         "tech_context": t.tech_context,
+        "target_language": t.target_language,
     }
 
 
@@ -118,6 +119,7 @@ def _task_from_dict(d: dict) -> Task:
         target_path=d.get("target_path", ""),
         module_name=d.get("module_name", ""),
         tech_context=d.get("tech_context", ""),
+        target_language=d.get("target_language", ""),
     )
     # Use .get() with defaults for backward compatibility
     t.acceptance_threshold = d.get("acceptance_threshold", 0.85)

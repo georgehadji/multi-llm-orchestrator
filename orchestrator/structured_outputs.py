@@ -17,10 +17,11 @@ Usage:
 from __future__ import annotations
 
 import instructor
-from pydantic import BaseModel, Field, field_validator
-from typing import Literal
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
+from typing import Any, Literal
 
 # Import orchestrator models for type compatibility
+from .domain.task_factory import VALIDATOR_INSTRUCTION, offered_validators
 from .models import TaskType, Task
 
 # ═══════════════════════════════════════════════════════════════════
@@ -52,6 +53,15 @@ class TaskInput(BaseModel):
         default="",
         description="Target programming language: python, html, css, javascript, typescript, etc.",
     )
+    hard_validators: list[str] = Field(default_factory=list, description=VALIDATOR_INSTRUCTION)
+
+    @field_validator("hard_validators", "target_language", mode="before")
+    @classmethod
+    def ignore_malformed(cls, v: Any, info: ValidationInfo) -> Any:
+        """These two are optional, so a wrong type must not reject the whole answer."""
+        if info.field_name == "target_language":
+            return v or ""
+        return [name for name in v if isinstance(name, str)] if isinstance(v, list) else []
 
     @field_validator("id")
     @classmethod
@@ -83,6 +93,7 @@ class TaskInput(BaseModel):
             dependencies=self.dependencies,
             acceptance_threshold=self.acceptance_threshold,
             target_language=self.target_language,
+            hard_validators=offered_validators(self.hard_validators, TaskType(self.type)),
         )
 
 
