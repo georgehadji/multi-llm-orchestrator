@@ -132,3 +132,40 @@ def test_missing_optional_tool_does_not_fail_the_output(monkeypatch, tool, name)
     )
 
     assert name not in {c.name for c in checks.default_checks()}
+
+
+# ── DA-12: the security check looks at calls, not at text ────────────────────
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Never call eval() or exec() on user input.",
+        "const m = regex.exec(line); console.log(m);",
+        "def f(x: int) -> int:\n    return retrieval(x)\n",
+        "def f():\n    '''Never use eval(x).'''\n",
+        "```js\nregex.exec(line)\n```",
+    ],
+)
+async def test_security_check_ignores_names_that_are_not_calls_to_them(text):
+    assert await checks._make_security_check().run(text) == (True, "")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "x = 'let it be'\neval(x)",
+        "import yaml\nyaml.load(\n    data\n)",
+        "import builtins\nbuiltins.exec(x)",
+        '```python\n"""```"""\neval(x)\n```',
+        "**a.py**\n```python\nx = 1\n```\n**b.py**\n```python\neval(y)\n```",
+        "b.py:\n```\neval(y)\n```",
+        "1. b.py\n   ```python3\n   eval(y)\n   ```",
+        "b.py was cut off:\n```python\neval(y)",
+    ],
+)
+async def test_security_check_finds_risky_calls(text):
+    ok, reason = await checks._make_security_check().run(text)
+
+    assert not ok
+    assert reason.startswith("L")

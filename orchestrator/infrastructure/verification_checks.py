@@ -11,6 +11,7 @@ from this module directly.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import importlib.util
 import json
@@ -19,6 +20,7 @@ import os
 import re
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
@@ -260,39 +262,53 @@ def _make_build_check() -> VerificationCheck:
     return make_check_adapter(name="build", run=_check, command="subprocess_import(<verify>)")
 
 
-def _make_security_check() -> VerificationCheck:
-    """Basic security scan: detect common dangerous patterns.
+_CODE_BLOCK = re.compile(r"^[ \t]*```([^\n`]*)\n(.*?)(?:^[ \t]*```|\Z)", re.M | re.S)
 
-    This is a lightweight static scan.  A full security check would use
-    bandit or similar tool.  This catches the most obvious issues.
+_DANGEROUS_CALLS: dict[str, str] = {
+    "subprocess.call": "subprocess without shell=False not enforced",
+    "eval": "eval() can execute arbitrary code",
+    "exec": "exec() can execute arbitrary code",
+    "__import__": "dynamic import",
+    "pickle.loads": "unsafe deserialization",
+    "yaml.load": "unsafe YAML load (use safe_load)",
+}
+
+
+def _make_security_check() -> VerificationCheck:
+    """Basic security scan: find calls to a few risky Python functions.
+
+    Calls are read from the syntax tree, so text, comments and longer names such
+    as ``retrieval(`` are not findings. Only Python is scanned. A full check would
+    use bandit or a similar tool.
     """
 
-    DANGEROUS_PATTERNS: list[tuple[str, str]] = [
-        ("subprocess.call", "subprocess without shell=False not enforced"),
-        ("eval(", "eval() can execute arbitrary code"),
-        ("exec(", "exec() can execute arbitrary code"),
-        ("__import__(", "dynamic import"),
-        ("pickle.loads", "unsafe deserialization"),
-        ("yaml.load(", "unsafe YAML load (use safe_load)"),
-    ]
-
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
+        source = _python_source(artifact)
+        if source is not None:
+            sources = [source]
+        else:  # a document: scan each block that is Python or has no language
+            sources = [
+                textwrap.dedent(body)
+                for language, body in _CODE_BLOCK.findall(artifact)
+                if not language.strip() or "py" in language.lower()
+            ]
         findings: list[str] = []
-        for pattern, description in DANGEROUS_PATTERNS:
-            for i, line in enumerate(artifact.splitlines(), 1):
-                if pattern in line:
-                    # Skip comments
-                    stripped = line.strip()
-                    if stripped.startswith("#"):
-                        continue
-                    findings.append(f"L{i}: {description} ({pattern})")
+        for text in sources:
+            try:
+                tree = ast.parse(text)
+            except (SyntaxError, ValueError):
+                continue  # it cannot run; the syntax check reports a broken module
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    name = ast.unparse(node.func).removeprefix("builtins.")
+                    if name in _DANGEROUS_CALLS:
+                        findings.append(f"L{node.lineno}: {_DANGEROUS_CALLS[name]} ({name})")
 
         if findings:
             return False, "; ".join(findings[:5])
         return True, ""
 
-    return make_check_adapter(name="security", run=_check, command="static-pattern-scan")
+    return make_check_adapter(name="security", run=_check, command="static-call-scan")
 
 
 # ── VerificationCheckAdapter (factory for application-layer checks) ───────
