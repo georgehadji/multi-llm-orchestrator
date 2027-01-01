@@ -282,7 +282,8 @@ _CLOSING_FENCE = re.compile(r"(`{3,})\s*$")
 # shortcut: a guess from the first two lines, replace it if answers get a fixed format
 _STARTS_AS_CODE = re.compile(
     r"\s*(?:#!|(?:const|let|var|function|class|import|export)\s"
-    r"|(?![\w./-]+\.\w+:?\s*\n)[a-z@.$_{</][^\n]*\n\s*[^\s`])"
+    r"|(?![\w./-]+\.\w+:?\s*\n|<think)(?:[a-z_][\w.-]*\s*[:={(]|[@.$_{</])"
+    r"[^\n]*\n\s*[^\s`])"
 )
 
 

@@ -542,6 +542,8 @@ def test_raw_task_file_is_named_after_its_main_code():
         ),
         ("a.js", "a.js:\n```js\nrun()\n```", "run()"),
         ("a.js", "Here:\n```js\nrun()", "run()"),
+        ("a.js", "here is the file\nyou asked for:\n```js\nrun()\n```", "run()"),
+        ("a.js", "<think>\nplan\n</think>\n```js\nrun()\n```", "run()"),
         ("README", _README, _README),
         ("docs/guide.mdx", _README, _README),
         ("Makefile", "serve:\n\topen http://localhost", "serve:\n\topen http://localhost"),
