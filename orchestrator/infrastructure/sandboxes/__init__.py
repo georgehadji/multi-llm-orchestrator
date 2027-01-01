@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 import os
 
-from .docker_sandbox import DockerSandbox, _docker_available
+from .docker_sandbox import DEFAULT_SANDBOX_IMAGE, DockerSandbox, _docker_available
 from .subprocess_sandbox import SubprocessSandbox
 
 logger = logging.getLogger(__name__)
@@ -50,13 +50,24 @@ def resolve_sandbox(*, tier: str | None = None) -> SubprocessSandbox | DockerSan
                 "(docker info failed). Set ORCH_SANDBOX_TIER=subprocess or start Docker."
             )
         logger.info("Sandbox tier: DOCKER (forced by config)")
-        return DockerSandbox()
+        return _docker_sandbox()
     # auto
     if _docker_available():
         logger.info("Sandbox tier: DOCKER (auto-detected)")
-        return DockerSandbox()
+        return _docker_sandbox()
     logger.info("Sandbox tier: SUBPROCESS (Docker unavailable)")
     return SubprocessSandbox()
+
+
+def _docker_sandbox() -> DockerSandbox:
+    sandbox = DockerSandbox()
+    if sandbox.image == DEFAULT_SANDBOX_IMAGE:
+        logger.warning(
+            "Sandbox image %s has no pytest, so every test run in it fails. Build "
+            "docker/sandbox.Dockerfile and name the result in ORCH_SANDBOX_IMAGE.",
+            sandbox.image,
+        )
+    return sandbox
 
 
 def require_sandbox(*, tier: str | None = None) -> SubprocessSandbox | DockerSandbox:

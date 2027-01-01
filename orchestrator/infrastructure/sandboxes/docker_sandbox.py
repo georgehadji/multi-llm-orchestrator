@@ -14,6 +14,7 @@ Container flags (per implementation plan §F-3):
 * ``--memory=512m``             — memory bomb cap
 * ``--tmpfs /tmp``              — writable scratch, tmpfs-backed (memory only)
 * workspace bind-mounted ``:ro`` and used as the working directory
+* ``--name``                    — lets a timeout or cancellation remove it
 """
 
 from __future__ import annotations
@@ -21,20 +22,24 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import uuid
 from pathlib import Path
 
 from ...domain.testing_models import IsolationLevel
+from .subprocess_sandbox import _DETERMINISM_PINS
 
 logger = logging.getLogger(__name__)
 
 # Docker image used to execute model-authored code. Configurable so
 # deployments can pre-pull a pinned-by-digest image (Phase 7 / P-4 pins
 # *emitted* images; the sandbox image is an operational knob).
+# The default has no pytest: docker/sandbox.Dockerfile builds one that does.
 DEFAULT_SANDBOX_IMAGE = "python:3.12-slim"
 
 # Container resource caps (mirror the plan's F-3 table).
 _MEMORY_LIMIT = "512m"
 _PIDS_LIMIT = "256"
+_REMOVE_TIMEOUT_S = 30.0
 
 
 def _docker_available() -> bool:
@@ -97,10 +102,13 @@ class DockerSandbox:
         Returns:
             Tuple of (exit_code, stdout_str, stderr_str).
         """
+        name = f"orch-sandbox-{uuid.uuid4().hex}"
         cmd = [
             "docker",
             "run",
             "--rm",
+            "--name",
+            name,
             "--network=none",
             "--read-only",
             "--cap-drop=ALL",
@@ -113,7 +121,7 @@ class DockerSandbox:
             "-v",
             f"{cwd}:/workspace:ro",
         ]
-        for key, value in (env or {}).items():
+        for key, value in {**(env or {}), **_DETERMINISM_PINS}.items():
             cmd.extend(["-e", f"{key}={value}"])
         cmd.append(self.image)
         cmd.extend(argv)
@@ -135,15 +143,37 @@ class DockerSandbox:
                 proc.communicate(), timeout=timeout_s
             )
         except asyncio.TimeoutError:
-            # docker run --rm cleans the container up; killing docker CLI
-            # terminates the attach, and --rm guarantees no leak.
-            try:
-                proc.kill()
-            except ProcessLookupError:
-                pass
-            await proc.wait()
+            await _remove_container(proc, name)
             return -1, "", f"Timeout after {timeout_s}s"
+        except asyncio.CancelledError:
+            await asyncio.shield(_remove_container(proc, name))
+            raise
 
         stdout = stdout_bytes.decode("utf-8", errors="replace") if stdout_bytes else ""
         stderr = stderr_bytes.decode("utf-8", errors="replace") if stderr_bytes else ""
         return proc.returncode or 0, stdout, stderr
+
+
+async def _remove_container(client: asyncio.subprocess.Process, name: str) -> None:
+    """Stop a run. Killing the docker client alone leaves its container running."""
+    try:
+        client.kill()
+    except ProcessLookupError:
+        pass
+    await client.wait()
+    try:
+        rm = await asyncio.create_subprocess_exec(
+            "docker",
+            "rm",
+            "--force",
+            name,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, stderr = await asyncio.wait_for(rm.communicate(), timeout=_REMOVE_TIMEOUT_S)
+    except (OSError, asyncio.TimeoutError) as exc:
+        logger.error("Could not remove sandbox container %s: %r", name, exc)
+        return
+    if rm.returncode:
+        reason = stderr.decode("utf-8", errors="replace").strip()
+        logger.error("Could not remove sandbox container %s: %s", name, reason)
