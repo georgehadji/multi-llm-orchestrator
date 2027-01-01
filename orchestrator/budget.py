@@ -71,10 +71,12 @@ class Budget:
     # FIX-001a: Async lock for atomic operations (lazy initialized)
     # BUG-001 FIX: Eagerly initialized async lock prevents TOCTOU race
     _lock: asyncio.Lock = field(init=False, repr=False)
+    _hold_ended: asyncio.Condition = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         """BUG-001 FIX: Initialize eagerly to prevent TOCTOU race on lock creation."""
         self._lock = asyncio.Lock()
+        self._hold_ended = asyncio.Condition(self._lock)
 
     @property
     def remaining_usd(self) -> float:
@@ -146,16 +148,23 @@ class Budget:
             if phase in self.phase_spent:
                 self.phase_spent[phase] += amount
 
-    async def reserve(self, amount: float) -> bool:
-        """Atomically reserve budget amount. Returns True if succeeded."""
+    async def reserve(self, amount: float, wait: bool = False) -> bool:
+        """Atomically reserve budget amount. Returns True if succeeded.
+
+        With *wait*, a full budget is refused only when no other call holds a part of
+        it: most of a worst-case hold comes back when its call ends. Do not wait while
+        holding a reservation yourself.
+        """
         if amount < 0:
             raise ValueError("Reservation amount must be non-negative")
-        async with self._lock:
-            available = self.max_usd - self.spent_usd - self._reserved_usd
-            if available >= amount:
-                self._reserved_usd += amount
-                return True
-            return False
+        async with self._hold_ended:
+            while self.max_usd - self.spent_usd - self._reserved_usd < amount:
+                # A millionth of a dollar is rounding, not a hold.
+                if not wait or self._reserved_usd < 1e-6 or self.max_usd - self.spent_usd < amount:
+                    return False
+                await self._hold_ended.wait()
+            self._reserved_usd += amount
+            return True
 
     async def commit_reservation(
         self, reserved_amount: float, actual_amount: float, phase: str = "generation"
@@ -163,6 +172,7 @@ class Budget:
         """Convert reservation to actual charge."""
         async with self._lock:
             self._reserved_usd = max(0.0, self._reserved_usd - reserved_amount)
+            self._hold_ended.notify_all()
             self.spent_usd += actual_amount
             if phase in self.phase_spent:
                 self.phase_spent[phase] += actual_amount
@@ -171,6 +181,7 @@ class Budget:
         """Release unused reservation."""
         async with self._lock:
             self._reserved_usd = max(0.0, self._reserved_usd - amount)
+            self._hold_ended.notify_all()
 
     async def track_tokens(self, phase: str, input_tokens: int, output_tokens: int):
         """Record token consumption for a phase (thread-safe)."""

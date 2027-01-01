@@ -109,10 +109,11 @@ async def test_parallel_verifier_calls_cannot_overshoot_the_cap_together():
         async def call(self, model, prompt, **_k):
             sent.append(model)
             await asyncio.sleep(0)
-            return APIResponse("ok", model, 1, 1, 0.0)
+            return APIResponse("ok", model, 1, 1, cost)
 
     model = Model.GPT_4O_MINI
-    budget = Budget(max_usd=estimate_cost(model, 1, 1000) * 1.5)
+    cost = estimate_cost(model, 1, 1000)
+    budget = Budget(max_usd=cost * 1.5)
     client = BudgetedClient(Client(), budget, "evaluation")
 
     results = await asyncio.gather(
@@ -120,6 +121,7 @@ async def test_parallel_verifier_calls_cannot_overshoot_the_cap_together():
     )
 
     assert len(sent) == 1
+    assert budget.spent_usd == pytest.approx(cost)
     assert [type(r) for r in results[1:]] == [BudgetExceededError] * 2
 
 

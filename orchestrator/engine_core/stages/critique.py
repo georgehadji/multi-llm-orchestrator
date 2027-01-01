@@ -139,6 +139,11 @@ class CritiqueStage:
             "performance, security, and style:\n\n"
             f"{ctx.output[:4000]}"
         )
+        if len(ctx.output) > 4000:
+            base += (
+                f"\n\n[Cut here for length. {len(ctx.output) - 4000} more characters follow, "
+                "so do not report the code as incomplete.]"
+            )
 
         if self._lsp_validator is not None and ctx.task is not None:
             try:
