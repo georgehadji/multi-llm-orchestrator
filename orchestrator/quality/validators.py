@@ -42,12 +42,26 @@ class ValidationResult:
         self.validator_name = validator_name
 
 
+def _json_text(output: str) -> str:
+    """Return the JSON in an answer: the whole text, or else its first code fence."""
+    text = output.strip()
+    fences = [
+        re.search(rf"```(?:json)?\s*\n(.*{lazy})```", text, re.DOTALL | re.I) for lazy in ("", "?")
+    ]
+    for candidate in (text, *(f.group(1) for f in fences if f)):
+        candidate = _JS_HEADER.sub("", candidate)
+        try:
+            json.loads(candidate)
+            return candidate
+        except json.JSONDecodeError:
+            continue
+    return text
+
+
 def validate_json_schema(output: str, schema: dict | None = None) -> ValidationResult:
     """Validate that output is valid JSON, optionally against a schema."""
     try:
-        # A code fence around the whole answer is removed when it is written.
-        fenced = re.fullmatch(r"```(?:json)?\s*\n(.*)```", output.strip(), re.DOTALL | re.I)
-        parsed = json.loads(fenced.group(1) if fenced else output)
+        parsed = json.loads(_json_text(output))
         if schema:
             import jsonschema
 
@@ -143,6 +157,10 @@ _NEEDS_ITS_PROJECT = re.compile(
     r"(?:ModuleNotFoundError|ImportError|FileNotFoundError): .*|SystemExit.*"
 )
 _READS_ENVIRONMENT = re.compile(r"\b(?:getenv|environ)\b")
+# Errors that a missing setting does not cause.
+_CODE_ERROR = re.compile(
+    r"^E\s+(?:NameError|UnboundLocalError|AttributeError|SyntaxError|IndentationError)\b", re.M
+)
 
 
 def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> ValidationResult:
@@ -244,7 +262,8 @@ def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> Vali
                     logger.warning("pytest could not run: %s", result.stderr[-300:])
                     return ValidationResult(True, "pytest could not run, skipped", "pytest")
                 if not test_code and (
-                    _NEEDS_ITS_PROJECT.search(result.stdout) or _READS_ENVIRONMENT.search(code)
+                    _NEEDS_ITS_PROJECT.search(result.stdout)
+                    or (_READS_ENVIRONMENT.search(code) and not _CODE_ERROR.search(result.stdout))
                 ):
                     return ValidationResult(
                         True, "Import smoke test skipped: needs its own project", "pytest"
@@ -371,10 +390,12 @@ def validate_latex(output: str, timeout: int = 30) -> ValidationResult:
     For async callers use async_run_validators() which offloads via asyncio.to_thread().
     """
 
-    start = output.find("\\documentclass")
-    if start == -1:
+    if "\\documentclass" not in output:
         return ValidationResult(True, "Part of a document, not compiled", "latex")
-    source = output[start:]  # TeX ignores what follows \end{document}
+    fences = re.findall(r"```\w*\s*\n(.*?)```", output, re.DOTALL)
+    source = next((f for f in fences if "\\documentclass" in f), output)
+    # Leave out a header. TeX ignores what follows \end{document}.
+    source = source[re.search(r"\\(?:documentclass|RequirePackage|PassOptions)", source).start() :]
 
     def _run_sync() -> ValidationResult:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -1096,7 +1117,7 @@ def filter_validators_for_task(task: object, output: str) -> list[str]:
     path = task.target_path.lower()
     other_file = Path(path).suffix != "" or Path(path).name in {"dockerfile", "makefile"}
     if path.endswith((".py", ".pyi")):
-        return task.hard_validators
+        return [name for name in task.hard_validators if name != "json_schema"]
     stated = not other_file and (
         getattr(task, "target_language", "").lower() == "python"
         or re.search(r"```(?:python3?|py)\s*\n", output, re.IGNORECASE) is not None

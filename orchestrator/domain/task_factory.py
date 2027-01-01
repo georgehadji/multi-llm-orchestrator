@@ -23,7 +23,7 @@ from ..models import MODEL_MAX_TOKENS, Model, Task, TaskType
 # `ruff` also fail for good files that need their project, so they are not offered.
 OFFERED_VALIDATORS: dict[str, str] = {
     "python_syntax": "the task writes one Python file",
-    "json_schema": "the whole output must be one valid JSON document",
+    "json_schema": "the task writes one .json file",
 }
 VALIDATOR_INSTRUCTION = "Checks that reject the output when they fail. Use only: " + "; ".join(
     f'"{name}" when {when}' for name, when in OFFERED_VALIDATORS.items()
