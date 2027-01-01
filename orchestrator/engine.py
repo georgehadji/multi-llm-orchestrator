@@ -492,7 +492,6 @@ class Orchestrator:
             state_manager=self.state_mgr,
         )
 
-        self._project_id: str = ""  # DEPRECATED: use self._run_ctx.project_id
         self.results: dict[str, TaskResult] = (
             self._run_ctx.results
         )  # shared ref to _run_ctx.results
@@ -648,6 +647,11 @@ class Orchestrator:
         none_optional = [name for name, val in optional if val is None]
         if none_optional:
             logger.info("Optional services not configured: %s", none_optional)
+
+    @property
+    def current_project_id(self) -> str:
+        """Id of the latest run, including one that the runner generated."""
+        return self._run_state.project_id
 
     # ─────────────────────────────────────────
     # Async Context Manager
@@ -978,6 +982,7 @@ class Orchestrator:
         output_dir: Path | None = None,  # noqa: F821
         budget: Budget | None = None,
         policy_set: PolicySet | None = None,
+        event_sink: Any = None,
     ) -> ProjectState:
         """
         Main entry point. Decomposes project → executes tasks → returns state.
@@ -994,7 +999,11 @@ class Orchestrator:
         the run keeps whatever budget is already set on ``_run_ctx``.
 
         ``policy_set``: only models these policies accept are called.
+
+        ``event_sink``: receives this run's events through its ``publish()``.
         """
+        from .application.run_events import forward_events
+
         validate_project_args(project_description, success_criteria, project_id, output_dir)
 
         # The whole run holds _job_lock: _run_ctx (and the results dict
@@ -1014,14 +1023,15 @@ class Orchestrator:
                 policies=policy_set,
             )
             self._c.policy_guard.require_permitted_model()
-            return await self._project_runner.run_project(
-                project_description=project_description,
-                success_criteria=success_criteria,
-                project_id=project_id,
-                app_profile=app_profile,
-                analyze_on_complete=analyze_on_complete,
-                output_dir=output_dir,
-            )
+            async with forward_events(self._event_bus, event_sink):
+                return await self._project_runner.run_project(
+                    project_description=project_description,
+                    success_criteria=success_criteria,
+                    project_id=project_id,
+                    app_profile=app_profile,
+                    analyze_on_complete=analyze_on_complete,
+                    output_dir=output_dir,
+                )
 
     async def run_project_with_tasks(
         self,
@@ -1121,7 +1131,11 @@ class Orchestrator:
         async def _run() -> None:
             try:
                 await self.run_project(
-                    project_description, success_criteria, project_id, policy_set=policy_set
+                    project_description,
+                    success_criteria,
+                    project_id,
+                    policy_set=policy_set,
+                    event_sink=event_bus,
                 )
             finally:
                 await event_bus.close()
@@ -1281,8 +1295,15 @@ class Orchestrator:
         Execute a single task via the TaskPipeline.
         Delegates to PipelineExecutor (engine_core).
         """
+        from .application.run_events import with_task_events
+
         with self._c.policy_guard.for_task(task.id):
-            return await self._pipeline_executor.execute(task, policy)
+            return await with_task_events(
+                self._event_bus,
+                self._run_state.project_id,
+                task,
+                self._pipeline_executor.execute(task, policy),
+            )
 
     async def _evaluate(self, task: Task, output: str) -> float:
         """Evaluate task quality via EvaluatorService (wired through container)."""

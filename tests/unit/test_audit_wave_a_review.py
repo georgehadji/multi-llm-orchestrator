@@ -17,6 +17,8 @@ R6: writing the FAILED_ placeholder left an earlier run's plain-name file in pla
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 pytestmark = pytest.mark.unit
@@ -175,9 +177,10 @@ async def test_r4_cli_final_state_load_closes_the_reopened_connection(tmp_path) 
     await sm._get_conn()
     await sm.close()  # what project_runner does at the end of a CLI run
 
-    state = await _load_final_state(sm, "missing")
+    with pytest.raises(SystemExit) as exit_info:  # a missing state is an error exit
+        await _load_final_state(SimpleNamespace(state_mgr=sm, current_project_id="missing"))
 
-    assert state is None
+    assert exit_info.value.code == 1
     assert sm._conn is None
 
 

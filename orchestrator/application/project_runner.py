@@ -33,6 +33,8 @@ from ..models import RESUMABLE_STATUSES, ProjectState, ProjectStatus, TaskStatus
 from ..policy import PolicySet
 from ..resilience import RetryTemplate
 from .project_runner_deps import ProjectRunnerCallables, ProjectRunState
+from ..unified_events.core import ProjectCompletedEvent, ProjectStartedEvent
+from .run_events import publish
 from .unattended_guard import RunContext, UnattendedGuard
 
 logger = logging.getLogger("orchestrator")
@@ -55,7 +57,30 @@ def _detect_primary_language(description: str) -> str:
     Checks for keywords that suggest HTML/CSS/frontend vs Python/backend.
     Returns a language string suitable for ``target_language`` on Tasks.
     """
-    desc_lower = description.lower()
+    # The supervisor puts lessons of earlier runs before the directive.
+    desc_lower = re.sub(r"\A## Known pitfalls.*?\n\n", "", description, flags=re.DOTALL).lower()
+
+    # A named Python stack settles it, unless a web language is named as well: an
+    # "interactive Python CLI" is not JavaScript. Nor does it settle what a page is
+    # about: "a website for a Python course", but "a website with Django".
+    python = r"\b(python|fastapi|flask|django)\b"
+    if (
+        re.search(python, desc_lower)
+        and not re.search(
+            r"\b(html5?|css3?|scss|sass|tailwind|javascript|typescript|jquery|angular|svelte|"
+            r"react(\.?js)?|vue(\.?js)?|next\.?js|node\.?js)\b",
+            desc_lower,
+        )
+        and (
+            re.search(rf"\b(in|with|using|on|by) {python}", desc_lower)
+            or not re.search(
+                rf"\b(landing page|website|web page|static site|single-page|homepage)\b.*{python}",
+                desc_lower,
+                re.DOTALL,
+            )
+        )
+    ):
+        return "python"
 
     # Strong HTML/frontend signals
     html_keywords = {
@@ -269,9 +294,11 @@ class ProjectRunner:
                         await self._state_mgr.save_project(project_id, existing)
                 if existing and existing.status in RESUMABLE_STATUSES:
                     logger.info("Resuming project %s from checkpoint", project_id)
+                    await self._publish_started(project_id, existing)
                     state = await self._resumption_svc.resume(existing)
                     await self._state_mgr.save_project(project_id, state)
                     self._callables.log_summary(state)
+                    await self._publish_completed(project_id, state)
                     return state  # type: ignore[no-any-return]
 
                 # ── Phase 0: Architecture rules ──────────────────────────
@@ -280,6 +307,9 @@ class ProjectRunner:
                 )
                 # Publish to run_state so Orchestrator can still read it
                 self._run_state.architecture_rules = architecture_rules
+
+                # Taken before the assumptions are added, which may name any language.
+                _primary_lang = _detect_primary_language(project_description)
 
                 # ── Phase 1: Decompose ───────────────────────────────────
                 if precomposed_tasks is not None:
@@ -315,7 +345,6 @@ class ProjectRunner:
                     try:
                         from ..project_mgmt.context import ProjectContext as _PContext
 
-                        _primary_lang = _detect_primary_language(project_description)
                         _project_context = _PContext(
                             project_type=(
                                 "frontend"
@@ -336,23 +365,18 @@ class ProjectRunner:
                     )
                     if not gen_result.succeeded:
                         logger.error("Decomposition failed: %s", gen_result.error)
-                        return self._callables.make_state(  # type: ignore[no-any-return]
-                            project_description,
-                            success_criteria,
-                            {},
-                            ProjectStatus.SYSTEM_FAILURE,
-                        )
-                    tasks = gen_result.tasks
+                    tasks = gen_result.tasks if gen_result.succeeded else {}
                     if not tasks:
-                        return self._callables.make_state(  # type: ignore[no-any-return]
+                        state = self._callables.make_state(
                             project_description,
                             success_criteria,
                             {},
                             ProjectStatus.SYSTEM_FAILURE,
                         )
+                        await self._publish_completed(project_id, state)
+                        return state  # type: ignore[no-any-return]
 
                     # ── Inject target_language into tasks that lack it ─────
-                    _primary_lang = _detect_primary_language(project_description)
                     if _primary_lang and _primary_lang not in ("", "python"):
                         injected = 0
                         for task in tasks.values():
@@ -394,20 +418,7 @@ class ProjectRunner:
                 )
                 logger.debug("Dashboard notification complete")
 
-                # ProjectStarted event
-                if self._event_bus:
-                    from ..unified_events.core import ProjectStartedEvent
-
-                    logger.debug("Publishing ProjectStarted event...")
-                    await self._event_bus.publish(
-                        ProjectStartedEvent(
-                            aggregate_id=project_id,
-                            project_id=project_id,
-                            description=project_description[:200],
-                            budget=self._budget.max_usd,
-                        )
-                    )
-                    logger.debug("ProjectStarted event published")
+                await self._publish_started(project_id, initial_state)
 
                 # ── Phases 2-5: Execute ──────────────────────────────────
                 logger.info("Starting task execution...")
@@ -453,25 +464,7 @@ class ProjectRunner:
                     elapsed_time=self._budget.elapsed_seconds,
                 )
 
-                # ProjectCompleted event
-                if self._event_bus:
-                    from ..unified_events.core import ProjectCompletedEvent
-
-                    results = self._run_state.results
-                    completed_count = sum(
-                        1 for r in results.values() if r.status != TaskStatus.FAILED
-                    )
-                    failed_count = sum(1 for r in results.values() if r.status == TaskStatus.FAILED)
-                    await self._event_bus.publish(
-                        ProjectCompletedEvent(
-                            aggregate_id=project_id,
-                            project_id=project_id,
-                            status=state.status.value,
-                            total_cost=self._budget.spent_usd,
-                            tasks_completed=completed_count,
-                            tasks_failed=failed_count,
-                        )
-                    )
+                await self._publish_completed(project_id, state)
 
                 # Optional post-project analysis
                 if analyze_on_complete and output_dir:
@@ -486,6 +479,33 @@ class ProjectRunner:
                 if not self._run_state.entered:
                     await self._state_mgr.close()
                     await self._cache.close()
+
+    async def _publish_started(self, project_id: str, state: ProjectState) -> None:
+        await publish(
+            self._event_bus,
+            ProjectStartedEvent(
+                aggregate_id=project_id,
+                project_id=project_id,
+                description=state.project_description[:200],
+                budget=self._budget.max_usd,
+                total_tasks=len(state.tasks),
+            ),
+        )
+
+    async def _publish_completed(self, project_id: str, state: ProjectState) -> None:
+        failed = sum(1 for r in state.results.values() if r.status == TaskStatus.FAILED)
+        await publish(
+            self._event_bus,
+            ProjectCompletedEvent(
+                aggregate_id=project_id,
+                project_id=project_id,
+                status=state.status.value,
+                total_cost=self._budget.spent_usd,
+                tasks_completed=len(state.results) - failed,
+                tasks_failed=failed,
+                duration_seconds=self._budget.elapsed_seconds,
+            ),
+        )
 
     async def _charge_decomposition(self, amount: float) -> None:
         """Charge planning-phase LLM calls (e.g. the assumption gate) to the run budget."""

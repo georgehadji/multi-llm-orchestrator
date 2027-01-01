@@ -131,7 +131,7 @@ class ProgressRenderer:
             self._active[task_id] = model
             if not self.quiet:
                 print(
-                    f"   → {task_id}  [{task_type}]  model={model}",
+                    f"   → {task_id}  [{task_type}]" + (f"  model={model}" if model else ""),
                     file=sys.stderr,
                 )
         elif TaskProgressUpdate and isinstance(event, TaskProgressUpdate):
@@ -156,7 +156,7 @@ class ProgressRenderer:
             # Handle both unified_events (metadata) and events.py (direct attribute)
             task_id = getattr(event, "task_id", None) or event.metadata.get("task_id", "unknown")
             score = getattr(event, "score", None) or event.metadata.get("score", 0.0)
-            cost_usd = getattr(event, "cost_usd", None) or event.metadata.get("cost_usd", 0.0)
+            cost_usd = getattr(event, "cost_usd", None) or event.metadata.get("cost", 0.0)
             iterations = getattr(event, "iterations", None) or event.metadata.get("iterations", 1)
             status = getattr(event, "status", None)
             if status is None:

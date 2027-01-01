@@ -58,11 +58,15 @@ def _default_output_dir(project_id: str | None, description: str = "") -> str:
     if project_id:
         return str(Path("outputs") / project_id)
     if description:
+        import hashlib
         import re
 
         slug = re.sub(r"[^a-z0-9]+", "-", description.lower()).strip("-")
         words = slug.split("-")
         trimmed = "-".join(words[:5])[:50].rstrip("-")
+        if trimmed and trimmed != "-".join(description.lower().split()):
+            # Something was left out: keep apart what differs only in that.
+            trimmed += "-" + hashlib.sha256(description.encode("utf-8")).hexdigest()[:8]
         if trimmed:
             return str(Path("outputs") / trimmed)
     from datetime import datetime
