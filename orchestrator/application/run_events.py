@@ -64,7 +64,8 @@ async def forward_events(source: Any, sink: Any) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        await source.drain()
-        source.unsubscribe(sink.publish)
-        if started_here:
-            await source.stop()
+        try:
+            # stop() handles what is queued as well
+            await (source.stop() if started_here else source.drain())
+        finally:
+            source.unsubscribe(sink.publish)

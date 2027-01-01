@@ -933,7 +933,7 @@ class UnifiedEventBus(HookRegistry):
         before ``start()`` is called will be processed once it is, but callers
         should ensure the bus is running before publishing.
         """
-        if not self._running:
+        if not self.is_running:
             logger.warning(
                 "UnifiedEventBus.publish called before start() — event %s queued "
                 "but will not be processed until start() is invoked.",
@@ -943,15 +943,20 @@ class UnifiedEventBus(HookRegistry):
 
     async def start(self) -> None:
         """Start event processing loop."""
-        if self._running:
+        if self.is_running:
             return
+        # A queue belongs to the event loop that first waited on it, and this may
+        # be another one (a second asyncio.run()).
+        waiting, self._event_queue = self._event_queue, asyncio.Queue()
+        while not waiting.empty():
+            self._event_queue.put_nowait(waiting.get_nowait())
         self._running = True
         self._process_task = asyncio.create_task(self._process_loop())
 
     @property
     def is_running(self) -> bool:
-        """True between start() and stop()."""
-        return self._running
+        """True between start() and stop(), while the processing loop is alive."""
+        return self._running and self._process_task is not None and not self._process_task.done()
 
     async def drain(self, timeout: float = 5.0) -> None:
         """Wait until every queued event has been handled."""
@@ -964,16 +969,18 @@ class UnifiedEventBus(HookRegistry):
 
     async def stop(self) -> None:
         """Stop event processing loop, after handling what is already queued."""
-        await self.drain()
-        self._running = False
-        if self._process_task:
-            # Cancel only: a sentinel that the cancelled loop never reads would end
-            # the loop of the next start().
-            self._process_task.cancel()
-            try:
-                await self._process_task
-            except asyncio.CancelledError:
-                pass
+        try:
+            await self.drain()
+        finally:  # also when the caller is cancelled while it waits
+            self._running = False
+            if self._process_task:
+                # Cancel only: a sentinel that the cancelled loop never reads would end
+                # the loop of the next start().
+                self._process_task.cancel()
+                try:
+                    await self._process_task
+                except asyncio.CancelledError:
+                    pass
 
     async def _process_loop(self) -> None:
         """Process events from queue."""

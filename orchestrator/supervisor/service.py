@@ -16,6 +16,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
+from orchestrator.application.validators import MAX_PROJECT_DESCRIPTION_LEN
 from orchestrator.engine import Orchestrator
 from orchestrator.unified_events.core import DomainEvent, EventType
 
@@ -27,6 +28,7 @@ from .store import SupervisorStore
 logger = logging.getLogger("orchestrator.supervisor.service")
 
 _DEFAULT_LESSON_CAP = 5
+_LESSON_LEN = 300  # characters of one lesson in the next description
 
 
 class _RunState:
@@ -179,9 +181,16 @@ class Supervisor:
             return description
         lines = ["## Known pitfalls (learned from prior runs) — avoid repeating:"]
         for lesson in lessons:
-            lines.append(f"- [{lesson.task_type}] {lesson.signal}: {lesson.detail}")
-        block = "\n".join(lines)
-        return f"{block}\n\n{description}"
+            # One line each: the blank line after the block marks where it ends.
+            text = " ".join(f"[{lesson.task_type}] {lesson.signal}: {lesson.detail}".split())
+            lines.append(f"- {text[:_LESSON_LEN]}")
+        # Lessons must never make a valid directive too long.
+        while len(lines) > 1:
+            described = "\n".join(lines) + f"\n\n{description}"
+            if len(described) <= MAX_PROJECT_DESCRIPTION_LEN:
+                return described
+            lines.pop()
+        return description
 
 
 def _task_type_from_event(event: Any) -> str:

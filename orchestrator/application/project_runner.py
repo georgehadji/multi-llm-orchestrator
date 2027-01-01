@@ -57,14 +57,28 @@ def _detect_primary_language(description: str) -> str:
     Checks for keywords that suggest HTML/CSS/frontend vs Python/backend.
     Returns a language string suitable for ``target_language`` on Tasks.
     """
-    desc_lower = description.lower()
+    # The supervisor puts lessons of earlier runs before the directive.
+    desc_lower = re.sub(r"\A## Known pitfalls.*?\n\n", "", description, flags=re.DOTALL).lower()
 
-    # A named Python stack settles it, unless a web language is named as well:
-    # an "interactive Python CLI" is not JavaScript.
-    if re.search(r"\b(python|fastapi|flask|django)\b", desc_lower) and not re.search(
-        r"\b(html|css|scss|sass|tailwind|javascript|typescript|react|vue|angular|svelte|"
-        r"next\.js|node\.js)\b",
-        desc_lower,
+    # A named Python stack settles it, unless a web language is named as well: an
+    # "interactive Python CLI" is not JavaScript. Nor does it settle what a page is
+    # about: "a website for a Python course", but "a website with Django".
+    python = r"\b(python|fastapi|flask|django)\b"
+    if (
+        re.search(python, desc_lower)
+        and not re.search(
+            r"\b(html5?|css3?|scss|sass|tailwind|javascript|typescript|jquery|angular|svelte|"
+            r"react(\.?js)?|vue(\.?js)?|next\.?js|node\.?js)\b",
+            desc_lower,
+        )
+        and (
+            re.search(rf"\b(in|with|using|on|by) {python}", desc_lower)
+            or not re.search(
+                rf"\b(landing page|website|web page|static site|single-page|homepage)\b.*{python}",
+                desc_lower,
+                re.DOTALL,
+            )
+        )
     ):
         return "python"
 
@@ -294,6 +308,9 @@ class ProjectRunner:
                 # Publish to run_state so Orchestrator can still read it
                 self._run_state.architecture_rules = architecture_rules
 
+                # Taken before the assumptions are added, which may name any language.
+                _primary_lang = _detect_primary_language(project_description)
+
                 # ── Phase 1: Decompose ───────────────────────────────────
                 if precomposed_tasks is not None:
                     # Spec-Kit (or other) pre-composed path — skip LLM decomposition
@@ -328,7 +345,6 @@ class ProjectRunner:
                     try:
                         from ..project_mgmt.context import ProjectContext as _PContext
 
-                        _primary_lang = _detect_primary_language(project_description)
                         _project_context = _PContext(
                             project_type=(
                                 "frontend"
@@ -361,7 +377,6 @@ class ProjectRunner:
                         return state  # type: ignore[no-any-return]
 
                     # ── Inject target_language into tasks that lack it ─────
-                    _primary_lang = _detect_primary_language(project_description)
                     if _primary_lang and _primary_lang not in ("", "python"):
                         injected = 0
                         for task in tasks.values():

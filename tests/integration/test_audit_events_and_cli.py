@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import threading
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,6 +18,8 @@ import orchestrator.entrypoints.cli_dispatch as cli
 from orchestrator.analysis.progress import ProgressRenderer
 from orchestrator.application.cli_helpers import _default_output_dir
 from orchestrator.application.project_runner import _detect_primary_language
+from orchestrator.application.run_events import forward_events
+from orchestrator.application.validators import MAX_PROJECT_DESCRIPTION_LEN
 from orchestrator.budget import Budget
 from orchestrator.cache import DiskCache
 from orchestrator.engine import Orchestrator
@@ -30,6 +33,8 @@ from orchestrator.models import (
     TaskStatus,
     TaskType,
 )
+from orchestrator.supervisor.models import Lesson
+from orchestrator.supervisor.service import Supervisor
 from orchestrator.unified_events.core import TaskStartedEvent, UnifiedEventBus
 
 pytestmark = pytest.mark.integration
@@ -197,6 +202,93 @@ async def test_event_bus_can_be_started_again_after_a_stop():
     assert len(seen) == 2
 
 
+def test_streams_in_two_event_loops_both_end(tmp_path, monkeypatch):
+    """A library caller may use asyncio.run() for each run of one engine."""
+    bus = UnifiedEventBus()
+
+    class Sink:
+        seen: list = []
+
+        async def publish(self, event):
+            self.seen.append(event)
+
+    async def run():
+        async with forward_events(bus, Sink()):
+            await asyncio.sleep(0)  # let the loop of the bus wait on its queue
+            await bus.publish(TaskStartedEvent("t", "t", "code_generation"))
+
+    for _ in range(2):
+        asyncio.run(run())
+
+    assert len(Sink.seen) == 2
+
+
+async def test_cancelled_stream_releases_its_sink_and_the_bus():
+    bus = UnifiedEventBus()
+    handling = asyncio.Event()
+
+    async def slow(_event):
+        handling.set()
+        await asyncio.sleep(0.3)
+
+    bus.subscribe(slow)
+    sink = SimpleNamespace(publish=lambda _event: asyncio.sleep(0))
+
+    async def run():
+        async with forward_events(bus, sink):
+            await bus.publish(TaskStartedEvent("t", "t", "code_generation"))
+
+    task = asyncio.create_task(run())
+    await handling.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert bus.subscribers == [slow]
+    assert not bus.is_running
+
+
+async def test_bus_can_be_started_again_after_a_subscriber_ended_its_loop():
+    bus = UnifiedEventBus()
+
+    async def cancelled(_event):
+        raise asyncio.CancelledError
+
+    bus.subscribe(cancelled)
+    await bus.start()
+    await bus.publish(TaskStartedEvent("t", "t", "code_generation"))
+    await asyncio.sleep(0.05)
+    assert not bus.is_running
+
+    bus.unsubscribe(cancelled)
+    seen: list = []
+
+    async def record(event):
+        seen.append(event)
+
+    bus.subscribe(record)
+    await bus.start()
+    await bus.publish(TaskStartedEvent("t", "t", "code_generation"))
+    await bus.stop()
+    assert len(seen) == 1
+
+
+def test_lessons_leave_room_for_the_directive_and_do_not_change_its_language():
+    critique = "The Python code has no tests.\n\n" + "long critique " * 300
+    lessons = [
+        Lesson(f"l{i}", "s", "p", "general", "task_failed", "t", critique, 0.0) for i in range(5)
+    ]
+    inject = partial(Supervisor._inject_lessons, None)
+
+    page = inject("Build a landing page for a bakery", lessons)
+    assert _detect_primary_language(page) == "html"
+    assert len(page) < 2_500
+    for directive in ("x" * 9_000, "x" * MAX_PROJECT_DESCRIPTION_LEN):
+        described = inject(directive, lessons)
+        assert described.endswith(directive)
+        assert len(described) <= MAX_PROJECT_DESCRIPTION_LEN
+
+
 async def test_progress_shows_the_real_numbers(make, capsys):
     async def execute(task, policy=None):
         return _result(task.id, TaskStatus.DEGRADED, iterations=3)
@@ -242,10 +334,11 @@ def _args(tmp_path, **kwargs) -> argparse.Namespace:
     return argparse.Namespace(**{**defaults, **kwargs})
 
 
-def _spec_file(tmp_path) -> str:
+def _spec_file(tmp_path, project_id: str = "") -> str:
     path = tmp_path / "spec.yaml"
     path.write_text(
-        "project: summarise a topic\ncriteria: clear\nbudget_usd: 1.0\n",
+        "project: summarise a topic\ncriteria: clear\nbudget_usd: 1.0\n"
+        + (f"project_id: {project_id}\n" if project_id else ""),
         encoding="utf-8",
     )
     return str(path)
@@ -270,12 +363,12 @@ def run_cli(make, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "organize_project_output", no_tests_run)
 
-    async def run(path: str, **engine):
+    async def run(path: str, project_id: str = "", **engine):
         monkeypatch.setattr(cli, "Orchestrator", lambda **kw: make(**engine, **kw))
         if path == "raw":
-            await cli._async_new_project(_args(tmp_path))
+            await cli._async_new_project(_args(tmp_path, project_id=project_id))
         elif path == "file":
-            await cli._async_file_project(_args(tmp_path, file=_spec_file(tmp_path)))
+            await cli._async_file_project(_args(tmp_path, file=_spec_file(tmp_path, project_id)))
         else:
             await cli._async_speckit_project(_args(tmp_path, from_speckit=_speckit_dir(tmp_path)))
 
@@ -291,12 +384,24 @@ async def test_cli_writes_the_output_when_no_project_id_was_given(run_cli, tmp_p
 
 
 @pytest.mark.parametrize("path", ["raw", "file"])
-async def test_cli_fails_when_there_is_no_saved_state(run_cli, capsys, path):
+async def test_cli_fails_when_the_run_got_no_plan(run_cli, capsys, path):
     with pytest.raises(SystemExit) as stop:
         await run_cli(path, tasks={})
 
     assert stop.value.code == 1
-    assert "no saved state" in capsys.readouterr().err
+    assert "SYSTEM_FAILURE" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("path", ["raw", "file"])
+async def test_cli_does_not_report_an_older_run_of_the_same_project(run_cli, capsys, path):
+    await run_cli(path, project_id="demo")
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit) as stop:
+        await run_cli(path, project_id="demo", tasks={})
+
+    assert stop.value.code == 1
+    assert "SUCCESS" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("path", ["file", "speckit"])
@@ -392,10 +497,40 @@ async def test_resuming_an_unknown_project_leaves_no_thread_behind(make, tmp_pat
         ("A Flask server and a React frontend", "html"),
         ("A landing page for a bakery", "html"),
         ("An interactive Node.js CLI", "javascript"),
+        ("A landing page for a Python conference", "html"),
+        ("A website for my Python course", "html"),
+        ("A landing page; do not use Python", "html"),
+        ("Build a website with Django", "python"),
+        ("Flask app with HTML5 and CSS3 templates", "html"),
+        ("A Python API with a ReactJS frontend", "html"),
+        ("An interactive jQuery dashboard served by Flask", "javascript"),
     ],
 )
 def test_named_language_wins_over_weak_hints(description, language):
     assert _detect_primary_language(description) == language
+
+
+async def test_language_is_taken_from_the_description_not_from_the_assumptions(make, monkeypatch):
+    from orchestrator import assumption_gate
+
+    async def surface(*_a, **_k):
+        return SimpleNamespace(
+            has_ambiguity=True,
+            assumptions=["x"],
+            clarification_questions=[],
+            to_prompt_context=lambda: "The bakery website needs no Flask; use Python in the shop",
+        )
+
+    monkeypatch.setattr(assumption_gate, "surface_assumptions", surface)
+    tasks = {"t": Task(id="t", type=TaskType.CODE_GEN, prompt="p")}
+
+    await make(tasks).run_project("Build a landing page for a bakery", "clear", "p")
+
+    assert tasks["t"].target_language == "html"
+
+
+def test_descriptions_that_differ_only_in_lost_characters_get_different_folders():
+    assert _default_output_dir("", "C++ parser") != _default_output_dir("", "C# parser")
 
 
 def test_similar_descriptions_get_different_output_folders():

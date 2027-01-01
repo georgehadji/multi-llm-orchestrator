@@ -22,12 +22,14 @@ from typing import Any
 from orchestrator.budget import Budget
 from orchestrator.domain.exceptions import PolicyError
 from orchestrator.engine import Orchestrator
+from orchestrator.models import ProjectStatus
 from orchestrator.output_organizer import organize_project_output
 from orchestrator.output_writer import write_output_dir
 from orchestrator.progress import ProgressRenderer
 from orchestrator.project_mgmt.file import load_project_file
 from orchestrator.safety.guardrails import refuse_if_killed
 from orchestrator.state import StateManager
+from orchestrator.unified_events.core import ProjectCompletedEvent
 from orchestrator.application.cli_helpers import (
     _build_tracing_cfg,
     _default_output_dir,
@@ -327,8 +329,21 @@ def run() -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-async def _load_final_state(orch: Any) -> Any:
+async def _stream_run(orch: Any, renderer: ProgressRenderer, **run: Any) -> str:
+    """Run a project, show its progress and return the status it ended with."""
+    status = ""
+    async for event in orch.run_project_streaming(**run):
+        renderer.handle(event)
+        if isinstance(event, ProjectCompletedEvent):
+            status = event.metadata["status"]
+    return status
+
+
+async def _load_final_state(orch: Any, status: str = "") -> Any:
     """Load the finished run's saved state, or exit with 1 if there is none.
+
+    A run that ended with *status* SYSTEM_FAILURE produced nothing. What is saved
+    under its project id can be the result of an earlier run.
 
     run_project already closed the StateManager, so this load reopens a
     connection; aiosqlite's worker thread is non-daemon and would block exit.
@@ -341,6 +356,9 @@ async def _load_final_state(orch: Any) -> Any:
         state = None
     finally:
         await orch.state_mgr.close()
+    if status == ProjectStatus.SYSTEM_FAILURE.value:
+        print(f"ERROR: project {project_id!r} ended with status {status}", file=sys.stderr)
+        sys.exit(1)
     if state is None:
         print(f"ERROR: no saved state for project {project_id!r}", file=sys.stderr)
         sys.exit(1)
@@ -482,13 +500,14 @@ async def _async_file_project(args: Any) -> None:
     renderer = ProgressRenderer(quiet=getattr(args, "quiet", False))
     project_id = result.project_id or ""
     try:
-        async for event in orch.run_project_streaming(
+        status = await _stream_run(
+            orch,
+            renderer,
             project_description=spec.project_description,
             success_criteria=spec.success_criteria,
             project_id=project_id,
             policy_set=spec.policy_set,
-        ):
-            renderer.handle(event)
+        )
     except Exception as e:
         safe_print(f"\n❌ Error during execution: {e}")
         import traceback
@@ -497,7 +516,7 @@ async def _async_file_project(args: Any) -> None:
         sys.exit(1)
 
     actual_project_id = orch.current_project_id
-    state = await _load_final_state(orch)
+    state = await _load_final_state(orch, status)
     _print_results(state, orch)
 
     if state:
@@ -661,17 +680,18 @@ async def _async_new_project(args: Any) -> None:
                 safe_print(f"  ✅ Tests: {passed}/{len(org_report.tests_run)} passed")
             print(f"\n[DIR] Output directory: {output_dir}")
         else:
-            reports = [r for r in (result.local_verify, result.docker_verify) if r]
-            errors = [*result.errors, *(e for r in reports for e in r.errors)]
-            print(f"Build failed: {', '.join(errors) or 'unknown error'}")
             if result.state and result.state.results:
-                # The task output is paid for, so it is kept when the app does not verify.
+                # The task output is paid for: kept when the app does not verify, and
+                # written before anything else can go wrong.
                 path = write_output_dir(
                     result.state,
                     Path(output_dir) / "tasks",
                     project_id=getattr(result.state, "project_id", ""),
                 )
                 print(f"Task files written to: {path}")
+            reports = [r for r in (result.local_verify, result.docker_verify) if r]
+            errors = [*result.errors, *(e for r in reports for e in r.errors)]
+            safe_print(f"Build failed: {', '.join(errors) or 'unknown error'}")
             sys.exit(1)
         return
 
@@ -704,14 +724,15 @@ async def _async_new_project(args: Any) -> None:
     print("-" * 60)
 
     renderer = ProgressRenderer(quiet=getattr(args, "quiet", False))
-    async for event in orch.run_project_streaming(
+    status = await _stream_run(
+        orch,
+        renderer,
         project_description=description,
         success_criteria=criteria,
         project_id=args.project_id,
-    ):
-        renderer.handle(event)
+    )
 
-    state = await _load_final_state(orch)
+    state = await _load_final_state(orch, status)
     _print_results(state, orch)
     output_dir = args.output_dir or _default_output_dir(orch.current_project_id)
     path = write_output_dir(state, output_dir, project_id=orch.current_project_id)
