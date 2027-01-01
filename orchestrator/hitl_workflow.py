@@ -197,7 +197,7 @@ class ApprovalRequest:
     def from_dict(cls, data: dict) -> ApprovalRequest:
         return cls(
             request_id=data["request_id"],
-            proposal=StrategyProposal(**data["proposal"]),
+            proposal=StrategyProposal.from_dict(data["proposal"]),
             impact_level=ImpactLevel(data["impact_level"]),
             submitted_at=data["submitted_at"],
             status=ApprovalStatus(data["status"]),

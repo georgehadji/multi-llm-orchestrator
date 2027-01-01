@@ -454,7 +454,9 @@ class ProjectRunner:
                 if self._meta_v2:
                     from ..meta_integration import on_project_completed
 
-                    await on_project_completed(self._meta_v2, state, run_optimization=True)
+                    await on_project_completed(
+                        self._meta_v2, state, run_optimization=True, project_id=project_id
+                    )
 
                 # Git commit (P3-5 GitBridge, null-safe)
                 self._git_bridge.commit_project(

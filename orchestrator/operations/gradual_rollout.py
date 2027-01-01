@@ -257,7 +257,7 @@ class Rollout:
     def from_dict(cls, data: dict) -> Rollout:
         rollout = cls(
             rollout_id=data["rollout_id"],
-            proposal=StrategyProposal(**data["proposal"]),
+            proposal=StrategyProposal.from_dict(data["proposal"]),
             stages=[RolloutStage.from_dict(s) for s in data["stages"]],
             current_stage_index=data["current_stage_index"],
             status=RolloutStatus(data["status"]),
@@ -444,6 +444,7 @@ class GradualRolloutManager:
         cost_usd: float,
         latency_ms: float,
         project_id: str,
+        save: bool = True,
     ) -> RolloutOutcome:
         """
         Record an execution outcome for a rollout.
@@ -455,6 +456,8 @@ class GradualRolloutManager:
             cost_usd: Actual cost
             latency_ms: Execution latency
             project_id: Project identifier
+            save: Write the rollout to disk. Each write rewrites the whole file, so
+                when recording several outcomes, pass False for all but the last
 
         Returns:
             Recorded outcome
@@ -508,7 +511,8 @@ class GradualRolloutManager:
                 },
             )
 
-            self._persist_rollout(rollout)
+            if save:
+                self._persist_rollout(rollout)
 
             return outcome
 
@@ -658,6 +662,12 @@ class GradualRolloutManager:
 
             logger.warning(f"Rollout {rollout_id} rolled back: {reason}")
             return True
+
+    def has_rolled_out(self, proposal: StrategyProposal) -> bool:
+        """Whether a rollout, running or finished, already covers the proposed change."""
+        return any(
+            r.proposal.proposed_config == proposal.proposed_config for r in self._rollouts.values()
+        )
 
     async def get_active_rollouts(self) -> list[Rollout]:
         """Get all in-progress rollouts."""

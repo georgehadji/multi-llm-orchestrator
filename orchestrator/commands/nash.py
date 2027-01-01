@@ -34,7 +34,7 @@ def register(subparsers):
     compare_parser = nash_subparsers.add_parser("compare", help="Compare two models")
     compare_parser.add_argument("model_a", help="First model to compare")
     compare_parser.add_argument("model_b", help="Second model to compare")
-    compare_parser.add_argument("--task-type", default="CODE_GEN", help="Task type")
+    compare_parser.add_argument("--task-type", default="code_generation", help="Task type")
     compare_parser.set_defaults(func=compare)
 
 
@@ -191,7 +191,7 @@ def compare(args):
             model_b = Model(args.model_b)
             task_type = TaskType(args.task_type)
 
-            comparison = frontier.compare_models(model_a, model_b, task_type)
+            comparison = await frontier.compare_models(model_a, model_b, task_type)
 
             print("\n" + "=" * 70)
             print(f"MODEL COMPARISON: {args.model_a} vs {args.model_b}".center(70))

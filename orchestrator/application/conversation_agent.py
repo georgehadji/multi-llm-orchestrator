@@ -20,6 +20,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..models import Model
+
 logger = logging.getLogger(__name__)
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -279,10 +281,13 @@ class ConversationAgent:
 
         # Parse response
         parsed = self._parse_response(raw)
-        agent_message = parsed.get("message", raw)
-        suggestions = parsed.get("suggestions", [])
+        message, suggestions = parsed.get("message"), parsed.get("suggestions")
+        agent_message = message if message and isinstance(message, str) else raw
+        suggestions = [str(s) for s in suggestions] if isinstance(suggestions, list) else []
         ready = parsed.get("ready", False)
-        spec_partial = parsed.get("spec_partial", {})
+        spec_partial = parsed.get("spec_partial")
+        if not isinstance(spec_partial, dict):
+            spec_partial = {}
 
         # Merge partial spec
         self._merge_spec(spec_partial)
@@ -313,11 +318,12 @@ class ConversationAgent:
 
     async def _call_llm(self) -> str:
         """Call the LLM with the full conversation history."""
-        messages = [{"role": "system", "content": _SYSTEM_PROMPT}] + self._history
+        transcript = "\n\n".join(f"{m['role']}: {m['content']}" for m in self._history)
         try:
             response = await self._client.call(
-                model="gemini-2.5-flash",  # fast + cheap for conversation
-                messages=messages,
+                Model.GEMINI_3_5_FLASH_LITE,  # fast + cheap for conversation
+                transcript,
+                system=_SYSTEM_PROMPT,
                 temperature=0.7,
                 max_tokens=800,
             )
@@ -341,31 +347,35 @@ class ConversationAgent:
             lines = text.split("\n")
             text = "\n".join(line for line in lines if not line.startswith("```"))
         try:
-            return json.loads(text)  # type: ignore[no-any-return]
+            parsed = json.loads(text)
         except json.JSONDecodeError:
-            # LLM returned plain text — treat it as the message
-            return {
-                "message": raw.strip(),
-                "suggestions": [],
-                "ready": False,
-                "spec_partial": {},
-            }
+            parsed = None
+        if isinstance(parsed, dict):
+            return parsed
+        # LLM returned plain text, or JSON that is not an object — treat it as the message
+        return {
+            "message": raw.strip(),
+            "suggestions": [],
+            "ready": False,
+            "spec_partial": {},
+        }
 
     def _merge_spec(self, partial: dict) -> None:  # type: ignore[type-arg]
         """Merge a partial spec dict into self._spec."""
         for key, value in partial.items():
             if not value:
                 continue
-            if key == "core_features" and isinstance(value, list):
-                for f in value:
-                    if f and f not in self._spec.core_features:
-                        self._spec.core_features.append(f)
-            elif key == "integrations" and isinstance(value, list):
-                for i in value:
-                    if i and i not in self._spec.integrations:
-                        self._spec.integrations.append(i)
-            elif hasattr(self._spec, key):
-                setattr(self._spec, key, value)
+            # The model picks the JSON types, so fit each value to the field it is for.
+            current = getattr(self._spec, key, None)
+            if isinstance(current, list):
+                for item in value if isinstance(value, list) else [value]:
+                    if item and item not in current:
+                        current.append(item)
+            elif isinstance(current, str):
+                text = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+                setattr(self._spec, key, text)
+            elif isinstance(current, (int, float)) and isinstance(value, (int, float)):
+                setattr(self._spec, key, float(value))
 
     def _compute_confidence(self) -> float:
         """Score 0.0–1.0 based on how many required fields are established."""

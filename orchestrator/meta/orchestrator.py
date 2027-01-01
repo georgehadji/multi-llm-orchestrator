@@ -183,6 +183,14 @@ class StrategyProposal:
             "applied_at": self.applied_at,
         }
 
+    @classmethod
+    def from_dict(cls, data: dict) -> StrategyProposal:
+        enums = {
+            "strategy_type": StrategyType(data["strategy_type"]),
+            "status": ProposalStatus(data["status"]),
+        }
+        return cls(**{**data, **enums})
+
 
 # ─────────────────────────────────────────────
 # Execution Archive

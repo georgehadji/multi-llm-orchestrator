@@ -41,7 +41,7 @@ import json
 import logging
 import math
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -185,16 +185,8 @@ class ExperimentResult:
     def to_dict(self) -> dict:
         return {
             "experiment_id": self.experiment_id,
-            "control_metrics": {
-                "mean": self.control_metrics.mean,
-                "std": self.control_metrics.std,
-                "count": self.control_metrics.count,
-            },
-            "treatment_metrics": {
-                "mean": self.treatment_metrics.mean,
-                "std": self.treatment_metrics.std,
-                "count": self.treatment_metrics.count,
-            },
+            "control_metrics": asdict(self.control_metrics),
+            "treatment_metrics": asdict(self.treatment_metrics),
             "p_value": self.p_value,
             "confidence_level": self.confidence_level,
             "effect_size": self.effect_size,
@@ -202,6 +194,16 @@ class ExperimentResult:
             "recommendation": self.recommendation.value,
             "reasoning": self.reasoning,
         }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> ExperimentResult:
+        typed = {
+            "control_metrics": MetricSummary(**data["control_metrics"]),
+            "treatment_metrics": MetricSummary(**data["treatment_metrics"]),
+            "confidence_interval": tuple(data["confidence_interval"]),
+            "recommendation": Recommendation(data["recommendation"]),
+        }
+        return cls(**{**data, **typed})
 
 
 @dataclass
@@ -248,7 +250,7 @@ class Experiment:
     def from_dict(cls, data: dict) -> Experiment:
         experiment = cls(
             experiment_id=data["experiment_id"],
-            proposal=StrategyProposal(**data["proposal"]),
+            proposal=StrategyProposal.from_dict(data["proposal"]),
             traffic_split=data["traffic_split"],
             min_samples=data["min_samples"],
             significance_level=data["significance_level"],
@@ -264,7 +266,7 @@ class Experiment:
 
         # Load result if present
         if data.get("result"):
-            experiment.result = ExperimentResult(**data["result"])
+            experiment.result = ExperimentResult.from_dict(data["result"])
 
         return experiment
 
@@ -534,6 +536,7 @@ class ABTestingEngine:
         score: float,
         cost_usd: float,
         latency_ms: float,
+        save: bool = True,
     ) -> ExperimentOutcome:
         """
         Record an outcome for an experiment.
@@ -546,6 +549,8 @@ class ABTestingEngine:
             score: Quality score (0-1)
             cost_usd: Actual cost
             latency_ms: Execution latency
+            save: Write the experiment to disk. Each write rewrites the whole file, so
+                when recording several outcomes, pass False for all but the last
 
         Returns:
             Recorded outcome
@@ -574,7 +579,8 @@ class ABTestingEngine:
             else:
                 experiment.treatment_count += 1
 
-            self._persist_experiment(experiment)
+            if save:
+                self._persist_experiment(experiment)
 
             logger.debug(
                 f"Recorded outcome for {experiment_id}: "
@@ -683,6 +689,13 @@ class ABTestingEngine:
             )
 
             return result
+
+    def has_tested(self, proposal: StrategyProposal) -> bool:
+        """Whether an experiment, running or finished, already covers the proposed change."""
+        return any(
+            exp.proposal.proposed_config == proposal.proposed_config
+            for exp in self._experiments.values()
+        )
 
     async def get_active_experiments(self) -> list[Experiment]:
         """Get all running experiments."""

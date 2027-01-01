@@ -44,7 +44,11 @@ class NexusScopeProfiler:
             interval=self._config.interval,
             async_mode="enabled" if self._config.async_mode else "disabled",
         )
-        p.start()
+        try:
+            p.start()
+        except RuntimeError as exc:  # one is already running; the work matters more
+            logger.warning("profiler not started: %s", exc)
+            return None
         return p
 
     @contextmanager
@@ -99,5 +103,5 @@ class NexusScopeProfiler:
 def get_profiler() -> NexusScopeProfiler:
     global _PROFILER_INSTANCE
     if _PROFILER_INSTANCE is None:
-        _PROFILER_INSTANCE = NexusScopeProfiler()
+        _PROFILER_INSTANCE = NexusScopeProfiler(NexusScopeConfig.from_env())
     return _PROFILER_INSTANCE

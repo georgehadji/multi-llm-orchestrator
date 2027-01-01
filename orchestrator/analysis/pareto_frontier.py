@@ -723,7 +723,7 @@ class CostQualityFrontier:
 
         return recommendations
 
-    def compare_models(
+    async def compare_models(
         self,
         model_a: Model,
         model_b: Model,
@@ -732,8 +732,9 @@ class CostQualityFrontier:
     ) -> dict[str, Any]:
         """Compare two models with statistical significance."""
         # Get predictions
-        pred_a = asyncio.run(self._predict_model(model_a, task_type, fingerprint, list(Objective)))
-        pred_b = asyncio.run(self._predict_model(model_b, task_type, fingerprint, list(Objective)))
+        objectives = list(Objective)
+        pred_a = await self._predict_model(model_a, task_type, fingerprint, objectives)
+        pred_b = await self._predict_model(model_b, task_type, fingerprint, objectives)
 
         if not pred_a or not pred_b:
             return {"error": "Could not generate predictions"}

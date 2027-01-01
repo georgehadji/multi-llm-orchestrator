@@ -1,36 +1,23 @@
-"""Profiling wrappers for TaskPipeline stages."""
+"""Profiling variant of TaskPipeline."""
 
 from __future__ import annotations
+
 from typing import TYPE_CHECKING
 
+from ...engine_core.pipeline import TaskPipeline
 from .profiler import NexusScopeProfiler
 
 if TYPE_CHECKING:
     from ...engine_core.pipeline import PipelineContext, PipelineStage
 
 
-class ProfilingStageWrapper:
-    """Wraps a single PipelineStage with profiling."""
+class ProfilingTaskPipeline(TaskPipeline):
+    """A TaskPipeline that records a profiling session for each stage."""
 
-    def __init__(self, stage: "PipelineStage", profiler: NexusScopeProfiler):
-        self._stage = stage
-        self._profiler = profiler
-
-    async def process(self, ctx: "PipelineContext") -> "PipelineContext":
-        async with self._profiler.async_session(f"pipeline.stage.{type(self._stage).__name__}"):
-            return await self._stage.process(ctx)
-
-
-class ProfilingTaskPipeline:
-    """Drop-in replacement for TaskPipeline with profiling wrappers."""
-
-    def __init__(self, stages: list["PipelineStage"], profiler: NexusScopeProfiler | None = None):
+    def __init__(self, stages: list[PipelineStage], profiler: NexusScopeProfiler | None = None):
+        super().__init__(stages)
         self._profiler = profiler or NexusScopeProfiler()
-        self._stages = [ProfilingStageWrapper(s, self._profiler) for s in stages]
 
-    async def run(self, ctx: "PipelineContext") -> "PipelineContext":
-        for stage in self._stages:
-            ctx = await stage.process(ctx)
-            if ctx.should_abort:
-                break
-        return ctx
+    async def _run_stage(self, stage: PipelineStage, ctx: PipelineContext) -> PipelineContext:
+        async with self._profiler.async_session(f"pipeline.stage.{type(stage).__name__}"):
+            return await super()._run_stage(stage, ctx)

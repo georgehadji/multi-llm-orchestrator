@@ -107,6 +107,11 @@ def initialize_meta_optimization(
         return None
 
 
+def _plain(value: Any) -> str:
+    """The string behind an enum member, or the value as a string."""
+    return str(getattr(value, "value", value))
+
+
 class MetaOptimizationV2Wrapper:
     """
     Wrapper for MetaOptimizationV2 with engine-specific integration.
@@ -119,12 +124,13 @@ class MetaOptimizationV2Wrapper:
         self._enabled = True
         self._optimization_count = 0
 
-    async def record_project_completion(self, state: Any):
+    async def record_project_completion(self, state: Any, project_id: str = ""):
         """
         Record project completion for meta-optimization.
 
         Args:
             state: ProjectState from orchestrator
+            project_id: Id of the run; ProjectState does not carry one
         """
         if not self._enabled:
             return
@@ -132,7 +138,7 @@ class MetaOptimizationV2Wrapper:
         try:
 
             # Convert state to trajectory
-            trajectory = self._state_to_trajectory(state)
+            trajectory = self._state_to_trajectory(state, project_id)
 
             # Record completion
             await self.meta_v2.record_project_completion(trajectory)
@@ -177,9 +183,11 @@ class MetaOptimizationV2Wrapper:
             logger.warning(f"Meta-optimization failed: {e}")
             return []
 
-    def _state_to_trajectory(self, state: Any) -> ProjectTrajectory:
+    def _state_to_trajectory(self, state: Any, project_id: str = "") -> ProjectTrajectory:
         """Convert ProjectState to ProjectTrajectory."""
         from .meta_orchestrator import ExecutionRecord, ProjectTrajectory
+
+        project_id = project_id or getattr(state, "project_id", "") or "unknown"
 
         # Extract task records from results
         task_records = []
@@ -195,19 +203,24 @@ class MetaOptimizationV2Wrapper:
             record = ExecutionRecord(
                 task_id=task_id,
                 task_type=task_type_value,
-                model_used=result.model_used if hasattr(result, "model_used") else "unknown",
-                success=result.success if hasattr(result, "success") else True,
+                # The records are stored as JSON: plain strings, not enum members.
+                model_used=_plain(getattr(result, "model_used", "unknown")),
+                success=(
+                    result.success
+                    if hasattr(result, "success")
+                    else _plain(getattr(result, "status", "")) != "failed"
+                ),
                 cost_usd=getattr(result, "cost_usd", 0.0),
                 latency_ms=getattr(result, "latency_ms", 0.0),
                 input_tokens=getattr(result, "input_tokens", 0),
                 output_tokens=getattr(result, "output_tokens", 0),
                 score=getattr(result, "score", 0.9),
-                project_id=state.project_id if hasattr(state, "project_id") else "",
+                project_id=project_id,
             )
             task_records.append(record)
 
         trajectory = ProjectTrajectory(
-            project_id=state.project_id if hasattr(state, "project_id") else "unknown",
+            project_id=project_id,
             project_description=(
                 state.project_description if hasattr(state, "project_description") else ""
             ),
@@ -215,7 +228,7 @@ class MetaOptimizationV2Wrapper:
             total_time=state.budget.elapsed_seconds if hasattr(state, "budget") else 0.0,
             # status may be an enum (use .value) or a plain str — normalize both.
             success=(
-                (getattr(state.status, "value", state.status) == "success")
+                _plain(state.status).lower() == "success"
                 if getattr(state, "status", None) is not None
                 else True
             ),
@@ -270,6 +283,7 @@ async def on_project_completed(
     meta_wrapper: MetaOptimizationV2Wrapper | None,
     state: Any,
     run_optimization: bool = True,
+    project_id: str = "",
 ):
     """
     Hook called when a project completes.
@@ -280,7 +294,7 @@ async def on_project_completed(
         return state
 
     # Record completion
-    await meta_wrapper.record_project_completion(state)
+    await meta_wrapper.record_project_completion(state, project_id)
 
     # Run optimization if requested
     if run_optimization:

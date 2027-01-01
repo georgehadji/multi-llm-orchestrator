@@ -29,7 +29,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse, urlsplit, urlunsplit
 
 from .standard import Evidence
 
@@ -46,8 +46,9 @@ _STYLE_BLOCK = re.compile(r"<style[^>]*>(.*?)</style>", re.S | re.I)
 _SCRIPT_BLOCK = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.S | re.I)
 _TAG = re.compile(r"<[^>]+>")
 _HREF = re.compile(r"""<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']""", re.I)
+# The lookahead accepts rel before or after href.
 _LINK_CSS = re.compile(
-    r"""<link\b[^>]*\brel\s*=\s*["']?stylesheet["']?[^>]*\bhref\s*=\s*["']([^"']+)["']""", re.I
+    r"""<link\b(?=[^>]*\brel\s*=\s*["']?stylesheet)[^>]*\bhref\s*=\s*["']([^"']+)["']""", re.I
 )
 _SCRIPT_SRC = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.I)
 _IMG_SRC = re.compile(r"""<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", re.I)
@@ -185,6 +186,11 @@ class HttpResponse:
         return ""
 
     @property
+    def answered(self) -> bool:
+        """Whether the server sent the resource. Status 0 means that nothing answered."""
+        return 0 < self.status < 400
+
+    @property
     def text(self) -> str:
         return self.body.decode("utf-8", errors="replace")
 
@@ -288,7 +294,7 @@ class SiteEvidence:
         for item in sorted(root.rglob("*")):
             if not item.is_file():
                 continue
-            if any(part in _SKIP_DIRS for part in item.parts):
+            if any(part in _SKIP_DIRS for part in item.relative_to(root).parts):
                 continue
             rel = item.relative_to(root).as_posix()
             try:
@@ -335,28 +341,44 @@ class SiteEvidence:
         entry = fetcher(url)
         if entry.status >= 400:
             raise ValueError(f"{url} answered {entry.status}: nothing to audit")
+        if not entry.status:
+            raise ValueError(f"{url} could not be reached: {entry.text}")
 
-        origin = _origin(url)
-        responses: dict[str, HttpResponse] = {url: entry}
-        pages: list[Page] = [Page(path=_path_of(url), markup=entry.text, url=url)]
-        seen = {_normalise(url)}
-        queue = [url]
+        # Links are relative to where the redirects ended, not to where they began.
+        landed = entry.final_url or url
+        origin = _origin(landed)
+        responses: dict[str, HttpResponse] = {landed: entry}
+        pages: list[Page] = [Page(path=_path_of(landed), markup=entry.text, url=landed)]
+        home = {_origin(url), origin}
+        seen = {_normalise(url), _normalise(landed)}
+        queue = [landed]
         styles: list[str] = []
         scripts: list[str] = []
         assets: dict[str, int] = {}
         files: dict[str, str] = {}
 
+        def resolve(page_url: str, raw: str) -> str:
+            """The address a link leads to, or "" when it is broken or leaves the site.
+
+            A link to the address the site redirects from counts as the same site.
+            """
+            base = responses[page_url].final_url or page_url
+            try:
+                target = urljoin(base, raw.split("#")[0].strip())
+                if _origin(target) not in home:
+                    return ""
+            except ValueError:  # not a URL, such as "http://[bad/"
+                return ""
+            return urlunsplit((*urlsplit(origin)[:2], *urlsplit(target)[2:]))
+
         while queue and len(pages) < max_pages:
             current = queue.pop(0)
             markup = responses[current].text
-            styles.extend(_STYLE_BLOCK.findall(markup))
-            scripts.extend(_SCRIPT_BLOCK.findall(markup))
-
             for raw in _HREF.findall(markup):
                 if len(pages) >= max_pages:
                     break
-                target = urljoin(current, raw.split("#")[0])
-                if not target or _origin(target) != origin:
+                target = resolve(current, raw)
+                if not target:
                     continue
                 key = _normalise(target)
                 if key in seen:
@@ -364,12 +386,17 @@ class SiteEvidence:
                 seen.add(key)
                 response = fetcher(target)
                 responses[target] = response
-                if response.status >= 400:
+                if not response.answered:
                     continue
                 if not _looks_like_a_page(target, response):
                     continue
                 pages.append(Page(path=_path_of(target), markup=response.text, url=target))
                 queue.append(target)
+
+        # Every page, including the ones the page limit left in the queue.
+        for page in pages:
+            styles.extend(_STYLE_BLOCK.findall(page.markup))
+            scripts.extend(_SCRIPT_BLOCK.findall(page.markup))
 
         # Subresources: fetched for their real transferred size, which is the
         # number the performance budget is actually about.
@@ -379,12 +406,12 @@ class SiteEvidence:
                 + _SCRIPT_SRC.findall(page.markup)
                 + _IMG_SRC.findall(page.markup)
             ):
-                target = urljoin(page.url or url, raw)
-                if _origin(target) != origin or target in responses:
+                target = resolve(page.url, raw)
+                if not target or target in responses:
                     continue
                 response = fetcher(target)
                 responses[target] = response
-                if response.status >= 400:
+                if not response.answered:
                     continue
                 rel = _path_of(target).lstrip("/")
                 assets[rel] = len(response.body)
@@ -398,7 +425,7 @@ class SiteEvidence:
             target = urljoin(origin + "/", name)
             response = fetcher(target)
             responses[target] = response
-            if response.status < 400:
+            if response.answered:
                 files[name] = response.text
 
         plain = None
@@ -414,7 +441,7 @@ class SiteEvidence:
             scripts="\n".join(scripts),
             assets=assets,
             files=files,
-            http=HttpEvidence(responses=responses, entry_url=url, plain_http=plain),
+            http=HttpEvidence(responses=responses, entry_url=landed, plain_http=plain),
             record=record,
             source=url,
             mode="url",
@@ -484,7 +511,7 @@ def _read(path: Path) -> str:
 
 def _origin(url: str) -> str:
     parsed = urlparse(url)
-    return f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else ""
+    return f"{parsed.scheme}://{_ascii_host(parsed.netloc)}" if parsed.netloc else ""
 
 
 def _path_of(url: str) -> str:
@@ -496,13 +523,37 @@ def _normalise(url: str) -> str:
     return url.split("#")[0].rstrip("/") or url
 
 
+def _ascii_host(netloc: str) -> str:
+    host = netloc if netloc.isascii() else netloc.encode("idna").decode("ascii")
+    return host.lower()
+
+
+def _ascii_url(url: str) -> str:
+    """Percent-encode what a browser would: urllib sends the URL as it is given."""
+    parts = urlsplit(url)
+    return urlunsplit(
+        (
+            parts.scheme,
+            _ascii_host(parts.netloc),
+            quote(parts.path, safe="/%:@!$&'()*+,;=~"),
+            quote(parts.query, safe="/%:@!$&'()*+,;=~?"),
+            "",
+        )
+    )
+
+
 def _urllib_fetch(url: str, method: str = "GET", timeout: float = 15.0) -> HttpResponse:
     """The real fetcher. Kept thin so the crawl above stays testable offline."""
+    import http.client
     import urllib.error
     import urllib.request
 
+    try:
+        ascii_url = _ascii_url(url)
+    except ValueError as exc:  # no such host can exist, so nothing can answer
+        return HttpResponse(url=url, status=0, headers={}, body=str(exc).encode("utf-8"))
     request = urllib.request.Request(  # noqa: S310 - scheme is validated below
-        url, method=method, headers={"User-Agent": "WF-100-Auditor/1.0"}
+        ascii_url, method=method, headers={"User-Agent": "WF-100-Auditor/1.0"}
     )
     if urlparse(url).scheme not in {"http", "https"}:
         raise ValueError(f"refusing to fetch non-HTTP url: {url!r}")
@@ -519,7 +570,7 @@ def _urllib_fetch(url: str, method: str = "GET", timeout: float = 15.0) -> HttpR
         return HttpResponse(
             url=url, status=exc.code, headers=dict(exc.headers.items()), body=exc.read() or b""
         )
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
         return HttpResponse(url=url, status=0, headers={}, body=str(exc).encode("utf-8"))
 
 
