@@ -161,6 +161,31 @@ async def test_verifier_without_budget_does_not_fail_a_good_task(make):
     assert result.status == TaskStatus.COMPLETED
 
 
+async def test_planning_calls_are_charged_to_the_budget(make):
+    """Architecture rules, and decomposition answers that could not be parsed."""
+    paid: list = []
+
+    async def call(model=None, prompt="", system="", **_k):
+        paid.append(system)
+        return APIResponse("not json", model, 1, 1, 0.01)
+
+    orch = make(call)
+
+    await orch._architect.generate_rules("an add function", "it adds")
+    rules_calls = len(paid)
+    assert rules_calls
+    assert orch.budget.spent_usd == pytest.approx(0.01 * rules_calls)
+
+    await orch._decomposer.decompose(
+        project="an add function",
+        criteria="it adds",
+        api_health={},
+        charge_fn=lambda cost: orch.budget.charge(cost, "decomposition"),
+    )
+    assert len(paid) > rules_calls
+    assert orch.budget.spent_usd == pytest.approx(0.01 * len(paid))
+
+
 # ── DA-27: the time limit stops new tasks ────────────────────────────────────
 
 

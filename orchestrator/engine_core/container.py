@@ -710,8 +710,10 @@ class ServiceContainer:
         )
 
         # Engine core components
+        from ..application.budgeted_client import BudgetedClient
+
         decomposer = Decomposer(client=client, selector=selector, tracer=tracer)
-        architect = Architect(client=client)
+        architect = Architect(client=BudgetedClient(client, budget, "decomposition"))
 
         # Preflight + validator
         preflight_validator = PreflightValidator()
@@ -756,7 +758,6 @@ class ServiceContainer:
 
         # ARA integration
         try:
-            from ..application.budgeted_client import BudgetedClient
             from ..ara_integration import create_ara_integration
 
             ara = create_ara_integration(
