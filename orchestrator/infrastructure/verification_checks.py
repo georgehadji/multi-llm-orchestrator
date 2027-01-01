@@ -283,56 +283,28 @@ def _make_type_check() -> VerificationCheck:
 
 
 def _make_build_check() -> VerificationCheck:
-    """Check artifact can be imported (executes import-level code in isolated subprocess).
+    """Check artifact can be imported, which executes its import-level code.
 
-    Uses asyncio.create_subprocess_exec in a temp directory instead of
-    in-process exec() to avoid security risks (D-2 fix).
+    The import runs in the subprocess sandbox, without the user's API keys or
+    home folder: the code was written by a model and nobody has read it yet.
     """
+    from .sandboxes import SubprocessSandbox
 
     async def _check(artifact: str) -> tuple[bool, str]:
         artifact = strip_code_block(artifact)
         if not is_python_code(artifact):
             return True, ""
         try:
-            import tempfile as _tf
-
-            # Write artifact to a temp file and try to import it in a subprocess
-            with _tf.TemporaryDirectory() as td:
-                test_file = Path(td) / "_verify_target.py"
-                test_file.write_text(artifact, encoding="utf-8")
-
-                proc = await asyncio.create_subprocess_exec(
-                    sys.executable,
-                    "-c",
-                    "import sys, os; "
-                    "sys.path.insert(0, os.environ['_ORCH_VERIFY_DIR']); "
-                    "import _verify_target",
-                    env={**os.environ, "_ORCH_VERIFY_DIR": td},
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+                (Path(td) / "_verify_target.py").write_text(artifact, encoding="utf-8")
+                returncode, _, stderr = await SubprocessSandbox().exec(
+                    [sys.executable, "-c", "import _verify_target"], cwd=Path(td), timeout_s=10.0
                 )
-                try:
-                    _, stderr = await asyncio.wait_for(proc.communicate(), timeout=10.0)
-                except asyncio.TimeoutError:
-                    proc.kill()
-                    await proc.wait()
-                    return False, "Import check timed out"
-
-                if proc.returncode != 0:
-                    stderr_text = stderr.decode("utf-8", errors="replace")
-                    if "SyntaxError" in stderr_text:
-                        return False, stderr_text.splitlines()[-1].strip()
-                    return False, (
-                        stderr_text.splitlines()[-1].strip() if stderr_text else "Import failed"
-                    )
-
-                return True, ""
-        except SyntaxError as exc:
-            return False, f"SyntaxError: {exc.msg} (line {exc.lineno})"
-        except ImportError as exc:
-            return False, f"ImportError: {exc}"
         except Exception as exc:
             return False, f"{type(exc).__name__}: {exc}"
+        if returncode == 0:
+            return True, ""
+        return False, stderr.strip().splitlines()[-1] if stderr.strip() else "Import failed"
 
     return make_check_adapter(name="build", run=_check, command="subprocess_import(<verify>)")
 
