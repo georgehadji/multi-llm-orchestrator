@@ -41,9 +41,6 @@ def _make_tracker(threshold: int = 3, initial_failures: dict | None = None):
     """Build a ModelHealthTracker with test doubles."""
     from orchestrator.application.model_health_tracker import ModelHealthTracker
 
-    telemetry = MagicMock()
-    telemetry.record_call = MagicMock()
-
     adaptive_router = MagicMock()
     adaptive_router.record_success = AsyncMock()
     adaptive_router.record_latency = AsyncMock()
@@ -55,14 +52,13 @@ def _make_tracker(threshold: int = 3, initial_failures: dict | None = None):
     state_mgr.save_circuit_breaker_state = AsyncMock()
 
     tracker = ModelHealthTracker(
-        telemetry=telemetry,
         dashboard=None,
         adaptive_router=adaptive_router,
         state_mgr=state_mgr,
         circuit_breaker_threshold=threshold,
         initial_consecutive_failures=initial_failures,
     )
-    return tracker, telemetry, adaptive_router, state_mgr
+    return tracker, adaptive_router, state_mgr
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -71,7 +67,7 @@ def _make_tracker(threshold: int = 3, initial_failures: dict | None = None):
 
 
 async def test_record_success_resets_failure_counter():
-    tracker, _, _, _ = _make_tracker(initial_failures={Model.GPT_4O_MINI: 2})
+    tracker, _, _ = _make_tracker(initial_failures={Model.GPT_4O_MINI: 2})
     model = Model.GPT_4O_MINI
 
     resp = _make_response()
@@ -80,23 +76,8 @@ async def test_record_success_resets_failure_counter():
     assert tracker.consecutive_failures.get(model, 0) == 0
 
 
-async def test_record_success_calls_telemetry():
-    tracker, telemetry, _, _ = _make_tracker()
-    model = Model.GPT_4O_MINI
-    resp = _make_response(latency_ms=123.0, cost_usd=0.005)
-
-    await tracker.record_success(model, resp)
-
-    telemetry.record_call.assert_called_once_with(
-        model,
-        latency_ms=123.0,
-        cost_usd=0.005,
-        success=True,
-    )
-
-
 async def test_record_success_calls_adaptive_router():
-    tracker, _, adaptive_router, _ = _make_tracker()
+    tracker, adaptive_router, _ = _make_tracker()
     model = Model.GPT_4O_MINI
     resp = _make_response(latency_ms=50.0)
 
@@ -108,7 +89,7 @@ async def test_record_success_calls_adaptive_router():
 
 async def test_record_success_clears_the_persisted_count():
     """The saved count must go back to 0, or the next start re-opens the breaker."""
-    tracker, _, _, state_mgr = _make_tracker(threshold=3)
+    tracker, _, state_mgr = _make_tracker(threshold=3)
     model = Model.GPT_4O_MINI
     await tracker.record_failure(model, error=Exception("transient"))
     state_mgr.save_circuit_breaker_state.reset_mock()
@@ -119,7 +100,7 @@ async def test_record_success_clears_the_persisted_count():
 
 
 async def test_record_success_does_not_write_when_nothing_to_clear():
-    tracker, _, _, state_mgr = _make_tracker()
+    tracker, _, state_mgr = _make_tracker()
 
     await tracker.record_success(Model.GPT_4O_MINI, _make_response())
 
@@ -127,7 +108,7 @@ async def test_record_success_does_not_write_when_nothing_to_clear():
 
 
 async def test_record_success_closes_a_tripped_breaker():
-    tracker, _, _, _ = _make_tracker(threshold=3)
+    tracker, _, _ = _make_tracker(threshold=3)
     model = Model.GPT_4O_MINI
     for _ in range(3):
         await tracker.record_failure(model, error=Exception("transient"))
@@ -140,7 +121,7 @@ async def test_record_success_closes_a_tripped_breaker():
 
 async def test_failures_split_by_a_success_do_not_trip():
     """'Consecutive' means consecutive: fail, fail, ok, fail, fail stays closed."""
-    tracker, _, _, _ = _make_tracker(threshold=3)
+    tracker, _, _ = _make_tracker(threshold=3)
     model = Model.GPT_4O_MINI
     for _ in range(2):
         await tracker.record_failure(model, error=Exception("transient"))
@@ -152,7 +133,7 @@ async def test_failures_split_by_a_success_do_not_trip():
 
 
 async def test_load_state_only_asks_for_recent_trips():
-    tracker, _, _, state_mgr = _make_tracker(threshold=3)
+    tracker, _, state_mgr = _make_tracker(threshold=3)
     state_mgr.load_circuit_breaker_state = AsyncMock(return_value={})
 
     await tracker.load_state()
@@ -186,7 +167,7 @@ async def test_state_manager_drops_stale_circuit_breaker_rows(tmp_path, monkeypa
 
 
 async def test_record_failure_increments_counter():
-    tracker, _, _, _ = _make_tracker()
+    tracker, _, _ = _make_tracker()
     model = Model.GPT_4O_MINI
 
     await tracker.record_failure(model, error=Exception("timeout"))
@@ -195,7 +176,7 @@ async def test_record_failure_increments_counter():
 
 
 async def test_record_failure_does_not_trip_below_threshold():
-    tracker, _, _, _ = _make_tracker(threshold=3)
+    tracker, _, _ = _make_tracker(threshold=3)
     model = Model.GPT_4O_MINI
 
     await tracker.record_failure(model, error=Exception("err"))
@@ -205,7 +186,7 @@ async def test_record_failure_does_not_trip_below_threshold():
 
 
 async def test_record_failure_trips_circuit_breaker_at_threshold():
-    tracker, _, _, _ = _make_tracker(threshold=3)
+    tracker, _, _ = _make_tracker(threshold=3)
     model = Model.GPT_4O_MINI
 
     for _ in range(3):
@@ -215,7 +196,7 @@ async def test_record_failure_trips_circuit_breaker_at_threshold():
 
 
 async def test_record_failure_401_marks_unhealthy_immediately():
-    tracker, _, _, _ = _make_tracker(threshold=3)
+    tracker, _, _ = _make_tracker(threshold=3)
     model = Model.GPT_4O_MINI
 
     await tracker.record_failure(model, error=Exception("401 unauthorized"))
@@ -226,7 +207,7 @@ async def test_record_failure_401_marks_unhealthy_immediately():
 
 
 async def test_record_failure_persists_circuit_breaker_state():
-    tracker, _, _, state_mgr = _make_tracker(threshold=3)
+    tracker, _, state_mgr = _make_tracker(threshold=3)
     model = Model.GPT_4O_MINI
 
     await tracker.record_failure(model, error=Exception("transient"))
@@ -235,7 +216,7 @@ async def test_record_failure_persists_circuit_breaker_state():
 
 
 async def test_record_failure_404_marks_unhealthy_immediately():
-    tracker, _, _, _ = _make_tracker(threshold=3)
+    tracker, _, _ = _make_tracker(threshold=3)
     model = Model.GPT_4O_MINI
 
     await tracker.record_failure(model, error=Exception("404 model not found"))
@@ -254,7 +235,6 @@ async def test_tracker_owns_its_dicts():
 
     init_failures = {Model.GPT_4O_MINI: 0}
     tracker = ModelHealthTracker(
-        telemetry=MagicMock(),
         dashboard=None,
         adaptive_router=None,
         state_mgr=MagicMock(save_circuit_breaker_state=AsyncMock()),
@@ -267,7 +247,7 @@ async def test_tracker_owns_its_dicts():
 
 async def test_update_from_persisted_state():
     """M6: update_from_persisted_state merges loaded state correctly."""
-    tracker, _, _, _ = _make_tracker(threshold=3)
+    tracker, _, _ = _make_tracker(threshold=3)
     model = Model.GPT_4O_MINI
 
     tracker.update_from_persisted_state(

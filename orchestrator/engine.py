@@ -525,7 +525,6 @@ class Orchestrator:
         # initial values so persisted circuit-breaker counts are preserved.
         self._health_tracker = build_health_tracker(
             container=container,
-            telemetry=self._telemetry,
             dashboard=self._dashboard_bridge,
             adaptive_router=self._adaptive_router,
             state_mgr=self.state_mgr,

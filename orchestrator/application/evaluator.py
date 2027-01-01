@@ -19,7 +19,6 @@ import asyncio
 import json
 import logging
 import re
-import time
 from typing import TYPE_CHECKING, Callable
 
 from ..domain.verification import DeterministicResult
@@ -179,8 +178,6 @@ class EvaluatorService:
         )
 
         scores: list[float] = []
-        total_cost = 0.0
-        eval_start = time.monotonic()  # BUG-003 FIX: track wall time
         for run in range(self._consistency_runs):
             try:
                 logger.debug(
@@ -204,7 +201,6 @@ class EvaluatorService:
                     parsed,
                 )
                 await self._budget.charge(response.cost_usd, "evaluation")
-                total_cost += response.cost_usd
                 scores.append(parsed)
             except asyncio.CancelledError:
                 raise
@@ -215,17 +211,11 @@ class EvaluatorService:
                 scores.append(0.5)
 
         final_score = self._aggregate(scores, task.id)
-        eval_latency_ms = (time.monotonic() - eval_start) * 1000  # BUG-003 FIX
 
         if self._telemetry is not None:
             try:
-                self._telemetry.record_call(
-                    model=eval_model,
-                    latency_ms=eval_latency_ms,
-                    cost_usd=total_cost,
-                    success=True,
-                    quality_score=final_score,
-                )
+                # The client has recorded the calls themselves.
+                self._telemetry.record_quality(eval_model, final_score)
             except Exception:
                 logger.debug("Telemetry recording failed for eval %s", task.id, exc_info=True)
 

@@ -180,53 +180,36 @@ class TestBug002CircuitBreakerProbeRace:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# BUG-003: Evaluator hardcoded latency_ms=0.0
+# BUG-003: Evaluator recorded the call itself, with latency_ms=0.0
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
-class TestBug003EvaluatorLatency:
+class TestBug003EvaluatorTelemetry:
 
     @pytest.mark.asyncio
-    async def test_evaluator_telemetry_has_nonzero_latency(self):
-        """Evaluator telemetry must include actual wall-clock latency."""
+    async def test_evaluator_records_only_the_quality_score(self):
+        """The client records the judge's call, with its latency (DA-50)."""
         from orchestrator.application.evaluator import EvaluatorService
 
-        budget = Budget(max_usd=10.0)
-
-        # Mock client that returns a response with non-trivial delay
-        mock_client = AsyncMock()
-        mock_response = MagicMock()
-        mock_response.text = '{"score": 0.85, "issues": []}'
-        mock_response.cost_usd = 0.01
-        mock_response.input_tokens = 50
-        mock_response.output_tokens = 30
-
-        async def delayed_call(*args, **kwargs):
-            await asyncio.sleep(0.01)  # 10ms minimum delay
-            return mock_response
-
-        mock_client.call = delayed_call
-
+        mock_response = MagicMock(
+            text='{"score": 0.85, "issues": []}', cost_usd=0.01, input_tokens=50, output_tokens=30
+        )
+        judge = MagicMock(value="openai/gpt-4o-mini")
         telemetry = MagicMock()
-        get_models = MagicMock(return_value=[MagicMock(value="openai/gpt-4o-mini")])
-
         evaluator = EvaluatorService(
-            client=mock_client,
-            budget=budget,
-            get_models_fn=get_models,
+            client=MagicMock(call=AsyncMock(return_value=mock_response)),
+            budget=Budget(max_usd=10.0),
+            get_models_fn=MagicMock(return_value=[judge]),
             consistency_runs=1,
             telemetry=telemetry,
         )
 
-        task = Task(id="test_001", type=TaskType.CODE_GEN, prompt="write code")
+        await evaluator.evaluate(
+            Task(id="test_001", type=TaskType.CODE_GEN, prompt="write code"), "def foo(): pass"
+        )
 
-        await evaluator.evaluate(task, "def foo(): pass")
-
-        # Verify telemetry.record_call was called with non-zero latency
-        telemetry.record_call.assert_called_once()
-        call_kwargs = telemetry.record_call.call_args[1]
-        recorded_latency = call_kwargs.get("latency_ms", 0.0)
-        assert recorded_latency > 0.0, f"Expected non-zero latency, got {recorded_latency}"
+        telemetry.record_quality.assert_called_once_with(judge, 0.85)
+        telemetry.record_call.assert_not_called()
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

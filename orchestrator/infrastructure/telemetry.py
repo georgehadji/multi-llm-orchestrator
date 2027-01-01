@@ -152,15 +152,22 @@ class TelemetryCollector:
 
         # ── Quality EMA (only when evaluator score available) ─────────────────
         if quality_score is not None:
-            profile.quality_score = (
-                _EMA_ALPHA * quality_score + (1 - _EMA_ALPHA) * profile.quality_score
-            )
+            self.record_quality(model, quality_score)
 
         # ── Trust factor: degradation / recovery ──────────────────────────────
         if success:
             profile.trust_factor = min(_TRUST_CAP, profile.trust_factor * _TRUST_RECOVER)
         else:
             profile.trust_factor *= _TRUST_DEGRADE
+
+    def record_quality(self, model: Model, quality_score: float) -> None:
+        """Update the quality score of a model whose call is already recorded."""
+        profile = self._profiles.get(model)
+        if profile is None:
+            return
+        profile.quality_score = (
+            _EMA_ALPHA * quality_score + (1 - _EMA_ALPHA) * profile.quality_score
+        )
 
     def record_policy_violation(self, model: Model) -> None:
         """Record a policy violation for the given model."""
