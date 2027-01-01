@@ -31,3 +31,51 @@ async def test_build_check_hides_the_home_folder_from_generated_code(monkeypatch
     ok, reason = await checks._make_build_check().run(code)
 
     assert ok, reason
+
+
+# ── DA-06: only one Python module is judged as Python ────────────────────────
+
+NOT_ONE_PYTHON_MODULE = {
+    "markdown": "# A heading\n\nThe water comes from the well.",
+    "prose": "Our class of 2020 will import goods.",
+    "wrapped prose": "We changed this\nfor users in most places:\nimport duties fell",
+    "named files": "**a.py**\n```python\nx = 1\n```\n\n**b.py**\n```python\ny = 2\n```",
+    "files without names": "```python\n# a.py\nx = 1\n```\n\n```python\n# b.py\ny = 2\n```",
+    "yaml": "on: push\njobs:\n  build:\n    steps:\n      - uses: x\n        with:\n          a: b",
+    "dotenv": "API_URL=http://localhost\nAPI_NAME=",
+    "typescript": "import React, { useState } from 'react'\nclass A extends B {\n}",
+    "kotlin": "import kotlin.math.abs\n\nclass Point(val x: Int) {\n}",
+    "ruby": "def add(a, b)\n  a + b\nend",
+    "json": '{"a": 1}',
+    "tagged shell": "```bash\nx = 1\n```",
+}
+
+
+@pytest.mark.parametrize("name", NOT_ONE_PYTHON_MODULE)
+async def test_prose_markdown_and_multi_file_answers_are_not_one_python_module(name):
+    text = NOT_ONE_PYTHON_MODULE[name]
+
+    assert checks.is_python_code(text) is False
+    assert await checks._make_syntax_check().run(text) == (True, "")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "def f(:\n    pass",
+        "import os\nx = = 1",
+        "x = ",
+        "for i in range(3)\n    print(i)",
+        "```python\nthis was broken\n```",
+        "def page(:\n    return '</div>'  # let it be\n",
+    ],
+)
+async def test_broken_python_still_fails_the_syntax_check(text):
+    assert checks.is_python_code(text) is True
+    ok, reason = await checks._make_syntax_check().run(text)
+    assert not ok
+    assert "SyntaxError" in reason
+
+
+def test_valid_python_is_recognised_whatever_words_it_contains():
+    assert checks.is_python_code('"""Set the type of </div>, ```let x``` be."""\nx = 1\n')

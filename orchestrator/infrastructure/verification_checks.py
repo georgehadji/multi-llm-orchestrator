@@ -12,8 +12,10 @@ from this module directly.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -47,112 +49,60 @@ def strip_code_block(artifact: str) -> str:
     return artifact
 
 
-def is_python_code(artifact: str) -> bool:
-    """Detect if the artifact is Python code. Returns False for TS/JS, JSON, and CLI/shell scripts."""
-    text = strip_code_block(artifact).strip()
-    if not text:
-        return False
+# Lines that mean Python and nothing else.
+_ONLY_PYTHON = re.compile(
+    r"^(?:(?:async\s+)?def\s+\w+\s*\(.*:\s*$|from\s+[\w.]+\s+import\s+[\w(*])", re.M
+)
+# A line that ends in "name {" or ") {", or a lone "end": Kotlin, Swift, Ruby, CSS and so on.
+_OTHER_LANGUAGE = re.compile(r"[\w)]\s*\{\s*$|^\s*end\s*$", re.M)
+# Lines that other languages share with Python, but prose and markup do not.
+# The last one is an assignment cut off at the end of the answer.
+_LIKELY_PYTHON = re.compile(
+    r"^(?:(?:async\s+)?def\s+\w+\s*\(|"
+    r"class\s+\w+\s*[:(]|"
+    r"import\s+[\w.]+(?:\s+as\s+\w+)?\s*(?:#.*)?$|"
+    r"print\(|"
+    r"for\s+\w+(?:\s*,\s*\w+)*\s+in\s+[\w.]+[(\[:]|"
+    r"[A-Za-z_][\w.\[\]'\"]*\s+=\s*\Z)",
+    re.M,
+)
 
-    # Remove markdown code-blocks if present
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if len(lines) > 1:
-            lang = lines[0].replace("```", "").strip().lower()
-            if lang in ("python", "py"):
-                return True
-            if lang in (
-                "typescript",
-                "ts",
-                "javascript",
-                "js",
-                "html",
-                "css",
-                "json",
-                "bash",
-                "sh",
-                "yaml",
-                "yml",
-                "markdown",
-                "md",
-            ):
-                return False
 
-    # Check for typescript/javascript/bash/json/html patterns
-    non_python_patterns = [
-        "import React",
-        "import {",
-        "export default",
-        "export const",
-        "export interface",
-        "interface ",
-        "const ",
-        "let ",
-        "type ",
-        "npm ",
-        "yarn ",
-        "pnpm ",
-        "npx ",
-        "node ",
-        "package.json",
-        "tsconfig.json",
-        "vite.config",
-        "<div",
-        "</",
-        "import type",
-        "as const",
-    ]
-    if any(p in text for p in non_python_patterns):
-        return False
+def _python_source(artifact: str) -> str | None:
+    """Return the source if the artifact is one Python module, valid or broken, else None."""
+    source = strip_code_block(artifact)
+    if not source.strip():
+        return None
+    fence = re.match(r"```([^\s:{]*)", artifact.strip())
+    language = fence.group(1).lower() if fence else ""
+    if language and not language.startswith("py") and not language.endswith(".py"):
+        return None
 
-    # If it parses as JSON, it's not Python code (except maybe a trivial number or string)
-    import json
-
-    if text.startswith("{") or text.startswith("["):
+    if source.lstrip()[0] in "{[":
         try:
-            json.loads(text)
-            return False
-        except Exception:
+            json.loads(source)
+            return None
+        except ValueError:
             pass
-
-    # Try compile. If it compiles successfully as Python, then it is indeed Python.
     try:
-        compile(text, "<verify>", "exec")
-        return True
-    except SyntaxError:
-        # If compile failed, check for TS/JS patterns or CLI/shell scripts
-        import re
+        compile(source, "<verify>", "exec")
+        return source
+    except (SyntaxError, ValueError):
+        pass
 
-        if re.search(r"===|=>|\bfunction\b", text):
-            return False
-        # If it starts with common bash commands:
-        if text.startswith(("npm ", "cd ", "git ", "pip install ", "python -m ", "python3 ")):
-            return False
+    # It does not compile: broken Python, or not Python at all?
+    if re.search(r"^\s*```", source, re.M):
+        return None  # a document with several code blocks
+    if language or _ONLY_PYTHON.search(source):
+        return source
+    if _OTHER_LANGUAGE.search(source):
+        return None
+    return source if _LIKELY_PYTHON.search(source) else None
 
-    # A line ending in a bare "=" is a truncated assignment: the model was cut
-    # off mid-statement. No prose ends a line that way, so this is safe to treat
-    # as Python even though it does not compile. Without it, `x = ` was
-    # classified "not Python" and the syntax check PASSED a truncated artifact —
-    # exactly the silent failure the check exists to catch. Deliberately narrow:
-    # matching a general `name = value` pattern would misclassify prose such as
-    # "Total = 5 items" and reject valid non-code output.
-    if re.search(r"^\s*[A-Za-z_][\w.\[\]'\"]*\s*=\s*$", text, re.M):
-        return True
 
-    # Check for standard Python markers:
-    python_markers = ["def ", "class ", "import ", "from ", "print(", "#"]
-    if any(m in text for m in python_markers):
-        return True
-
-    # Ambiguous assignment/expression fragments (e.g. "x = ") — treat as
-    # Python so the syntax check can report the real SyntaxError instead
-    # of silently passing broken code (pre-existing bug: is_python_code
-    # returned False for "x = ", letting invalid Python through the gate).
-    import re as _re
-
-    if _re.search(r"\b\w+\s*=", text):
-        return True
-
-    return False
+def is_python_code(artifact: str) -> bool:
+    """Tell whether the artifact is one Python module, valid or broken."""
+    return _python_source(artifact) is not None
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -210,11 +160,11 @@ def _make_syntax_check() -> VerificationCheck:
     """Check that Python code compiles (AST parse)."""
 
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
-        if not is_python_code(artifact):
+        source = _python_source(artifact)
+        if source is None:
             return True, ""
         try:
-            compile(artifact, "<verify>", "exec")
+            compile(source, "<verify>", "exec")
             return True, ""
         except SyntaxError as exc:
             return False, f"SyntaxError: {exc.msg} (line {exc.lineno})"
@@ -226,12 +176,12 @@ def _make_lint_check() -> VerificationCheck:
     """Check artifact with ruff (if available)."""
 
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
-        if not is_python_code(artifact):
+        source = _python_source(artifact)
+        if source is None:
             return True, ""
         returncode, stdout, stderr = await _run_command(
             [sys.executable, "-m", "ruff", "check", "--stdin-filename", "verify.py", "-"],
-            input_text=artifact,
+            input_text=source,
         )
         if returncode == 0:
             return True, ""
@@ -257,13 +207,13 @@ def _make_type_check() -> VerificationCheck:
         logger.warning("Invalid ORCH_MYPY_TIMEOUT value, falling back to 30s")
 
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
-        if not is_python_code(artifact):
+        source = _python_source(artifact)
+        if source is None:
             return True, ""
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".py", delete=False, encoding="utf-8"
         ) as f:
-            f.write(artifact)
+            f.write(source)
             tmp_path = f.name
 
         try:
@@ -291,12 +241,12 @@ def _make_build_check() -> VerificationCheck:
     from .sandboxes import SubprocessSandbox
 
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
-        if not is_python_code(artifact):
+        source = _python_source(artifact)
+        if source is None:
             return True, ""
         try:
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-                (Path(td) / "_verify_target.py").write_text(artifact, encoding="utf-8")
+                (Path(td) / "_verify_target.py").write_text(source, encoding="utf-8")
                 returncode, _, stderr = await SubprocessSandbox().exec(
                     [sys.executable, "-c", "import _verify_target"], cwd=Path(td), timeout_s=10.0
                 )
