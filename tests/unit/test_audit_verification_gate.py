@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
+import time
 
 import pytest
 
@@ -169,3 +171,27 @@ async def test_security_check_finds_risky_calls(text):
 
     assert not ok
     assert reason.startswith("L")
+
+
+# ── DA-34: the time limit covers the whole run ───────────────────────────────
+
+
+async def test_lsp_timeout_covers_the_whole_run(monkeypatch, tmp_path):
+    """The checker is a wrapper that starts the real work in a child, as pyright does."""
+    from orchestrator.infrastructure import lsp_validator as lsp
+
+    target = tmp_path / "x.py"
+    target.write_text("x = 1", encoding="utf-8")
+    done = tmp_path / "child-finished"
+    child = f"import time, pathlib; time.sleep(4); pathlib.Path({str(done)!r}).touch()"
+    wrapper = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}])"
+    slow = (sys.executable, lambda _p: [sys.executable, "-c", wrapper], lambda _out: [])
+    monkeypatch.setitem(lsp._SERVERS, "python", slow)
+    monkeypatch.setattr(lsp, "_binary_exists", lambda _name: True)
+
+    start = time.monotonic()
+    assert await lsp.LspValidator(timeout_seconds=1).validate_file(str(target)) == []
+    assert time.monotonic() - start < 3.5
+
+    time.sleep(max(0.0, 5.5 - (time.monotonic() - start)))
+    assert not done.exists(), "the child outlived the time limit"
