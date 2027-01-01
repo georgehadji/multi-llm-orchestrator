@@ -231,11 +231,9 @@ class AutoTuner:
         # Performance tracking
         self._metric_history: dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
 
-        # Load saved state
-        self._load_state()
-
-        # Register default parameters
+        # Defaults first: the saved values must win over them.
         self._register_defaults()
+        self._load_state()
 
     def _register_defaults(self) -> None:
         """Register default tunable parameters."""
@@ -376,7 +374,7 @@ class AutoTuner:
         elif param.strategy == TuningStrategy.BAYESIAN:
             new_value = self._tune_bayesian(param, metric_value)
         elif param.strategy == TuningStrategy.BANDIT:
-            new_value = self._tune_bandit(param_name, metric_value)
+            new_value = self._tune_bandit(parameter_name, metric_value)
         elif param.strategy == TuningStrategy.ADAPTIVE:
             new_value = self._tune_adaptive(param, metric_value)
         else:

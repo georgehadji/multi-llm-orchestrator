@@ -396,7 +396,7 @@ def _check_drift():
 @nash_cli.command(name="compare")
 @click.argument("model_a")
 @click.argument("model_b")
-@click.option("--task-type", default="CODE_GEN", help="Task type to compare")
+@click.option("--task-type", default="code_generation", help="Task type to compare")
 @click.option("--format", "output_format", type=click.Choice(["table", "json"]), default="table")
 def nash_compare(model_a: str, model_b: str, task_type: str, output_format: str):
     """Compare two models using Pareto frontier analysis."""
@@ -415,7 +415,7 @@ async def _compare_models(model_a: str, model_b: str, task_type: str, output_for
         model_b_enum = Model(model_b)
         task_enum = TaskType(task_type)
 
-        comparison = frontier.compare_models(
+        comparison = await frontier.compare_models(
             model_a_enum,
             model_b_enum,
             task_enum,
