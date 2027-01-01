@@ -50,6 +50,7 @@ class PipelineContext:
         preflight_result: Result from preflight check stage.
         evaluation_failed: If True, evaluator raised an exception (score=0.0 forced).
         evaluation_error: Error message when evaluation_failed is True.
+        deterministic_check_passed: False when a hard validator rejected the output.
     """
 
     task: Task
@@ -79,6 +80,7 @@ class PipelineContext:
     evaluation_failed: bool = False
     # Error message if evaluation failed.
     evaluation_error: str = ""
+    deterministic_check_passed: bool = True
 
     def reset_for_retry(self) -> None:
         """Reset mutable state for a retry attempt while preserving task context."""
@@ -105,6 +107,7 @@ class PipelineContext:
             cost_usd=self.cost_usd,
             status=status,
             critique=self.critique,
+            deterministic_check_passed=self.deterministic_check_passed,
             attempt_history=list(self.attempt_history),
             preflight_result=self.preflight_result,
             preflight_passed=(

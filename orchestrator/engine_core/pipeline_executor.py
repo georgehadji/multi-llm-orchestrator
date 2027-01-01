@@ -109,21 +109,33 @@ class PipelineExecutor:
 
         # Loop for self-consistency / ARA retries. A retry can score lower than
         # the attempt it replaced, so keep the best one seen, not the last.
-        best: tuple[float, str, Any, str] | None = None
+        best: tuple[float, str, Any, str, bool] | None = None
         while True:
             ctx = await self._pipeline.run(ctx)
             if best is None or ctx.score > best[0]:
-                best = (ctx.score, ctx.output, ctx.model, ctx.critique)
+                best = (
+                    ctx.score,
+                    ctx.output,
+                    ctx.model,
+                    ctx.critique,
+                    ctx.deterministic_check_passed,
+                )
             if ctx.abort_reason not in RETRY_REASONS:
                 break
             # Reset for next attempt
             ctx.reset_for_retry()
         if best is not None and best[0] > ctx.score:
-            ctx.score, ctx.output, ctx.model, ctx.critique = best
+            (
+                ctx.score,
+                ctx.output,
+                ctx.model,
+                ctx.critique,
+                ctx.deterministic_check_passed,
+            ) = best
 
         # Determine final status
         status = TaskStatus.COMPLETED
-        if ctx.score < task.acceptance_threshold:
+        if ctx.score < task.acceptance_threshold or not ctx.deterministic_check_passed:
             status = TaskStatus.DEGRADED
         if ctx.abort_reason and ctx.abort_reason.startswith("stage_error"):
             status = TaskStatus.FAILED

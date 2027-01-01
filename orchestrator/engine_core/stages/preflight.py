@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 from ..pipeline import PipelineContext
 from ...engine_core.validator import TaskValidator
+from .validate import ValidateStage
 
 logger = logging.getLogger("orchestrator.engine_core.stages.preflight")
 
@@ -40,8 +41,12 @@ class PreflightStage:
             score=ctx.score,
             primary=ctx.model,
         )
+        revised = result != ctx.output
         ctx.output = result
         ctx.score = new_score
         ctx.preflight_result = pf_result
+        if revised:
+            # ValidateStage ran before this, so it has not seen the revision.
+            ctx = await ValidateStage().process(ctx)
 
         return ctx

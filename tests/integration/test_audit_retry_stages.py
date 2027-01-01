@@ -85,6 +85,62 @@ def _answers(author, score=0.95, reviewer="fine", verifier="{}"):
     return answer
 
 
+# DA-09
+
+
+async def test_failed_hard_validator_vetoes_the_output(run):
+    prompts = []
+
+    def author(prompt, _model):
+        prompts.append(prompt)
+        return "this is : not json"
+
+    result = await run(
+        _task(hard_validators=["json_schema"], acceptance_threshold=0.85), _answers(author)
+    )
+
+    assert result.deterministic_check_passed is False
+    assert result.score <= 0.15
+    assert result.status == TaskStatus.DEGRADED
+    assert len(prompts) == 3
+    assert "Invalid JSON" in prompts[1]
+
+
+async def test_retry_that_passes_the_hard_validator_is_accepted(run):
+    texts = iter(["this is : not json"])
+    result = await run(
+        _task(hard_validators=["json_schema"], acceptance_threshold=0.85),
+        _answers(lambda *_: next(texts, '{"ok": true}')),
+    )
+
+    assert result.output == '{"ok": true}'
+    assert result.status == TaskStatus.COMPLETED
+    assert result.deterministic_check_passed is True
+    assert "Invalid JSON" not in result.critique
+
+
+async def test_blocking_validator_does_not_stop_the_event_loop(run, monkeypatch):
+    def slow(_output):
+        time.sleep(0.5)
+        return validators.ValidationResult(True, "", "pytest")
+
+    monkeypatch.setitem(validators.VALIDATORS, "pytest", slow)
+    window = []
+
+    async def ticker(gaps):
+        while True:
+            start = time.monotonic()
+            await asyncio.sleep(0.01)
+            gaps.append(time.monotonic() - start)
+
+    tick = asyncio.create_task(ticker(window))
+    await run(_task(prompt="write python", hard_validators=["pytest"]), _answers(lambda *_: CODE))
+    tick.cancel()
+
+    assert len(window) > 10
+    assert max(window) < 0.45
+
+
 # DA-30
 
 
