@@ -36,7 +36,7 @@ Citations: `orchestrator/models.py`, `TaskResult`
 
 - **Hits:**
   - `orchestrator/engine_core/pipeline.py`, `PipelineContext.to_task_result`, which builds the result and names each field.
-  - `orchestrator/engine_core/pipeline_executor.py`, `PipelineExecutor.execute`, which adds `metadata["stop_reason"]` and, after retries, restores the score, output, model and critique of the best attempt. Any other per-attempt field keeps the last attempt's value.
+  - `orchestrator/engine_core/pipeline_executor.py`, `PipelineExecutor.execute`, which adds `metadata["stop_reason"]` and, after retries, restores the best attempt. Only the fields in `_ATTEMPT_FIELDS` (`orchestrator/engine_core/pipeline.py`) are restored; any other per-attempt field keeps the last attempt's value.
   - `orchestrator/engine_core/pipeline_runner.py`, `_build_failure_result`, which builds the result of a task that raised.
   - `orchestrator/infrastructure/state.py`, `_result_to_dict` and `_result_from_dict`.
   - `orchestrator/output_writer.py`, `_write_summary_json`, which lists the fields by hand. A new field stays out of the summary until it is added there.
