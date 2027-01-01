@@ -658,3 +658,18 @@ def reset_guardrails() -> None:
     """Reset singleton (for testing)."""
     global _guardrails
     _guardrails = None
+
+
+def refuse_if_killed() -> None:
+    """Raise when the kill switch is on. Call it before opening anything.
+
+    A caller that is refused never reaches its cleanup, and one open database
+    connection is enough to keep the process alive.
+    """
+    guard = get_guardrails()
+    if guard.check_kill_switch():
+        raise RuntimeError(
+            "Kill switch is active — refusing to start. Remove the kill-switch file "
+            f"({guard.config.kill_switch_file} or {guard.config.force_kill_file}) "
+            "and start again."
+        )
