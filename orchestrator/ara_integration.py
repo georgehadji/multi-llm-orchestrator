@@ -18,6 +18,8 @@ from .ara_pipelines import (
     ReasoningMethod,
 )
 from .cache import DiskCache
+from .domain.exceptions import BudgetExceededError
+from .domain.ports import LLMClient
 from .engine_core.method_selector import (
     ComplexityLevel,
     MethodSelection,
@@ -44,7 +46,7 @@ class ARAPipelineIntegration:
 
     def __init__(
         self,
-        client: UnifiedClient,
+        client: LLMClient,
         cache: DiskCache | None = None,
         telemetry: TelemetryCollector | None = None,
         default_method: ReasoningMethod = ReasoningMethod.MULTI_PERSPECTIVE,
@@ -266,6 +268,9 @@ class ARAPipelineIntegration:
 
             return result
 
+        except BudgetExceededError:
+            # The fallback would spend too, and its score of 0 reads as a failed check.
+            raise
         except Exception as e:
             logger.error(f"Pipeline execution failed: {e}")
             # Fallback to standard execution
@@ -444,7 +449,7 @@ class ARAPipelineIntegration:
 
 
 def create_ara_integration(
-    client: UnifiedClient | None = None,
+    client: LLMClient | None = None,
     cache: DiskCache | None = None,
     telemetry: TelemetryCollector | None = None,
     enabled: bool = True,

@@ -756,10 +756,11 @@ class ServiceContainer:
 
         # ARA integration
         try:
+            from ..application.budgeted_client import BudgetedClient
             from ..ara_integration import create_ara_integration
 
             ara = create_ara_integration(
-                client=client,
+                client=BudgetedClient(client, budget, "evaluation"),
                 cache=cache,
                 telemetry=telemetry,
                 enabled=True,

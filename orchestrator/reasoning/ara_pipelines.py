@@ -53,7 +53,7 @@ def _get_vs_sampler(client):
 from ..telemetry import TelemetryCollector
 
 if TYPE_CHECKING:
-    from ..api_clients import UnifiedClient
+    from ..domain.ports import LLMClient
 
 logger = logging.getLogger("orchestrator")
 
@@ -172,7 +172,7 @@ class BasePipeline(ABC):
 
     def __init__(
         self,
-        client: UnifiedClient,
+        client: LLMClient,
         cache: DiskCache | None = None,
         telemetry: TelemetryCollector | None = None,
         top_k: int = 2,
@@ -4225,7 +4225,7 @@ class PipelineFactory:
     def create(
         cls,
         method: ReasoningMethod,
-        client: UnifiedClient,
+        client: LLMClient,
         cache: DiskCache | None = None,
         telemetry: TelemetryCollector | None = None,
     ) -> BasePipeline:
