@@ -287,18 +287,21 @@ class KeyStore:
         return True
 
     def rotate(self, key_id: str) -> tuple[str, KeyRecord]:
-        """Issue a replacement with the same principal and permissions."""
+        """Issue a replacement with the same principal, permissions and expiry date."""
         with self._lock:
             record = self._records.get(key_id)
         if record is None:
             raise KeyStoreError(f"unknown key {key_id!r}")
+        ttl = None if record.expires_at is None else record.expires_at - time.time()
+        if ttl is not None and ttl <= 0:
+            raise KeyStoreError(f"key {key_id!r} has expired; issue a new one")
 
         if not self.revoke(key_id):
             # Concurrently revoked (or already revoked) between the read
             # above and here — do not mint a fresh key under an identity
             # someone else just killed.
             raise KeyStoreError(f"key {key_id!r} was concurrently revoked; rotate aborted")
-        return self.issue(record.principal_id, record.permissions)
+        return self.issue(record.principal_id, record.permissions, ttl_seconds=ttl)
 
     def list_for(self, principal_id: str) -> list[KeyRecord]:
         with self._lock:
