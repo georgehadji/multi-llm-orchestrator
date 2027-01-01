@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -110,7 +111,8 @@ class DependencyResolver:
         if package_json.exists():
             report.npm_install_skipped = False
             result = subprocess.run(
-                ["npm", "install", "--legacy-peer-deps"],
+                # On Windows npm is npm.cmd, which subprocess only finds by full path.
+                [shutil.which("npm") or "npm", "install", "--legacy-peer-deps"],
                 capture_output=True,
                 text=True,
                 cwd=str(output_dir),
@@ -231,9 +233,12 @@ class DependencyResolver:
         # Replace existing dependencies = [...] block
         import re  # noqa: PLC0415 — local import to avoid top-level dependency
 
-        pattern = r"dependencies\s*=\s*\[[^\]]*\]"
-        if re.search(pattern, content, re.DOTALL):
-            new_content = re.sub(pattern, new_deps_block, content, flags=re.DOTALL)
+        # Strings and comments are matched whole: the "]" in "uvicorn[standard]" ends nothing.
+        pattern = r"""^dependencies\s*=\s*\[(?:[^\]"'#]|"[^"\n]*"|'[^'\n]*'|#[^\n]*\n)*\]"""
+        if re.search(pattern, content, re.MULTILINE):
+            new_content = re.sub(
+                pattern, lambda _: new_deps_block, content, count=1, flags=re.MULTILINE
+            )
             if new_content != content:
                 pyproject_path.write_text(new_content, encoding="utf-8")
                 logger.debug("Updated pyproject.toml dependencies")

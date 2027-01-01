@@ -131,7 +131,8 @@ class OutputOrganizer:
         format_code: bool = True,
         security_scan: bool = True,
     ):
-        self.output_dir = Path(output_dir)
+        # Absolute: pytest runs with this folder as its cwd.
+        self.output_dir = Path(output_dir).resolve()
         self.auto_generate_tests = auto_generate_tests
         self.run_tests = run_tests
         self.min_coverage = min_coverage

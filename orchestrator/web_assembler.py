@@ -19,6 +19,7 @@ Runs AFTER task output collection, as a counterpart to the Python
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from pathlib import Path
@@ -56,17 +57,25 @@ _FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <text x="50" y="68" text-anchor="middle" font-size="50" fill="#e94560">✦</text>
 </svg>"""
 
-_SITE_WEBMANIFEST = """{
-  "name": "{title}",
-  "short_name": "{title}",
-  "start_url": ".",
-  "display": "standalone",
-  "theme_color": "#1a1a2e",
-  "background_color": "#0f0f23",
-  "icons": [
-    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }
-  ]
-}"""
+_SITE_WEBMANIFEST: dict[str, Any] = {
+    "start_url": ".",
+    "display": "standalone",
+    "theme_color": "#1a1a2e",
+    "background_color": "#0f0f23",
+    "icons": [{"src": "favicon.svg", "sizes": "any", "type": "image/svg+xml"}],
+}
+
+# An inline <script> that holds JavaScript: no src, and no type for data such as JSON-LD.
+_INLINE_SCRIPT = re.compile(
+    r"""<script(?![^>]*\bsrc\s*=)"""
+    r"""(?![^>]*\btype\s*=\s*["']?(?!["'\s>]|module\b|(?:text|application)/(?:java|ecma)script\b))"""
+    r"""[^>]*>(.*?)</script>""",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+# A static import or export, which a browser accepts only in a module
+_MODULE_CODE = re.compile(r"""^\s*(?:import\s*[\w{*"']|export\s*[\w{*])""", re.MULTILINE)
 
 
 class WebProjectAssembler:
@@ -82,11 +91,9 @@ class WebProjectAssembler:
         app_dir.mkdir(parents=True, exist_ok=True)
 
         # Collect all task outputs by extension
-        html_parts: list[str] = []
         css_parts: list[str] = []
         js_parts: list[str] = []
         best_html: str = ""
-        best_html_len: int = 0
 
         for task_id in state.execution_order or state.results:
             result = state.results.get(task_id)
@@ -98,21 +105,17 @@ class WebProjectAssembler:
             ext = _guess_ext(task, output)
 
             if ext == ".html":
-                html_parts.append(output)
                 # Track the best (largest) HTML file for index.html
-                stripped = _strip_fences(output)
-                if len(stripped) > best_html_len:
-                    best_html = stripped
-                    best_html_len = len(stripped)
+                best_html = max(best_html, _extract_code(output, ext), key=len)
             elif ext == ".css":
-                css_parts.append(_extract_css_from_output(output))
+                css_parts.append(_extract_code(output, ext))
             elif ext in (".js", ".ts"):
-                js_parts.append(_extract_js_from_output(output))
+                js_parts.append(_extract_code(output, ext))
 
-        # Also extract inline <style> and <script> from HTML outputs
-        for html in html_parts:
-            css_parts.append(_extract_inline_css(html))
-            js_parts.append(_extract_inline_js(html))
+        # Also extract inline <style> and <script> from that page. Code of the pages
+        # that are not written would clash with it, as in two "const app".
+        css_parts = [css for css in (*css_parts, _extract_inline_css(best_html)) if css.strip()]
+        js_parts = [js for js in (*js_parts, _extract_inline_js(best_html)) if js.strip()]
 
         created: list[str] = []
 
@@ -122,6 +125,12 @@ class WebProjectAssembler:
             description = state.success_criteria[:150] if state.success_criteria else title
             index_html = _inject_meta_tags(
                 _strip_inline_css_js(best_html), title=title, description=description
+            )
+            index_html = _link_assets(
+                index_html,
+                css=bool(css_parts),
+                js=bool(js_parts),
+                module=any(_MODULE_CODE.search(js) for js in js_parts),
             )
             (app_dir / "index.html").write_text(index_html, encoding="utf-8")
             created.append("index.html")
@@ -148,7 +157,10 @@ class WebProjectAssembler:
         # ── Write favicon + manifest ─────────────────────────────────────
         (app_dir / "favicon.svg").write_text(_FAVICON_SVG, encoding="utf-8")
         created.append("favicon.svg")
-        manifest = _SITE_WEBMANIFEST.format(title=state.project_description[:40])
+        name = state.project_description[:40]
+        manifest = json.dumps(
+            {"name": name, "short_name": name, **_SITE_WEBMANIFEST}, indent=2, ensure_ascii=False
+        )
         (app_dir / "site.webmanifest").write_text(manifest, encoding="utf-8")
         created.append("site.webmanifest")
 
@@ -177,23 +189,11 @@ def _guess_ext(task: Any, output: str) -> str:
         return ".html"  # default for web projects
 
 
-def _strip_fences(text: str) -> str:
-    """Remove leading/trailing markdown code fences."""
-    text = text.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```\w*\n?", "", text)
-        text = re.sub(r"\n?```$", "", text)
-    return text.strip()
+def _extract_code(output: str, ext: str) -> str:
+    """Return the code in a task output, without the prose and fences around it."""
+    from .output_writer import _extract_code_for_py_task
 
-
-def _extract_css_from_output(output: str) -> str:
-    """Extract CSS from a .css task output (strip fences, return content)."""
-    return _strip_fences(output)
-
-
-def _extract_js_from_output(output: str) -> str:
-    """Extract JS from a .js task output (strip fences, return content)."""
-    return _strip_fences(output)
+    return _extract_code_for_py_task(output, f"file{ext}").strip()
 
 
 def _extract_inline_css(html: str) -> str:
@@ -204,13 +204,7 @@ def _extract_inline_css(html: str) -> str:
 
 def _extract_inline_js(html: str) -> str:
     """Extract content from non-CDN <script> blocks in HTML."""
-    # Match <script> blocks that are NOT loading external URLs
-    matches = re.findall(
-        r"<script(?![^>]*\bsrc\s*=\s*['\"])[^>]*>(.*?)</script>",
-        html,
-        re.DOTALL | re.IGNORECASE,
-    )
-    return "\n\n".join(m.strip() for m in matches if m.strip())
+    return "\n\n".join(m.strip() for m in _INLINE_SCRIPT.findall(html) if m.strip())
 
 
 def _strip_inline_css_js(html: str) -> str:
@@ -218,13 +212,26 @@ def _strip_inline_css_js(html: str) -> str:
     # Remove <style> blocks
     html = re.sub(r"<style[^>]*>.*?</style>", "", html, flags=re.DOTALL | re.IGNORECASE)
     # Remove non-CDN <script> blocks
-    html = re.sub(
-        r"<script(?![^>]*\bsrc\s*=\s*['\"])[^>]*>.*?</script>",
-        "",
-        html,
-        flags=re.DOTALL | re.IGNORECASE,
-    )
+    return _INLINE_SCRIPT.sub("", html)
+
+
+def _link_assets(html: str, *, css: bool, js: bool, module: bool) -> str:
+    """Reference style.css and script.js, which hold what was cut out of the page."""
+    if css and not re.search(r"""href\s*=\s*["']?(?:\./)?style\.css\b""", html, re.IGNORECASE):
+        html = _insert_before(
+            r"</head>|<body\b", '<link rel="stylesheet" href="style.css">\n', html
+        )
+    if js and not re.search(r"""src\s*=\s*["']?(?:\./)?script\.js\b""", html, re.IGNORECASE):
+        kind = 'type="module" ' if module else ""
+        tag = f'<script {kind}src="script.js" defer></script>\n'
+        html = _insert_before(r"</body>|</html>|\Z", tag, html)
     return html
+
+
+def _insert_before(pattern: str, tag: str, html: str) -> str:
+    match = re.search(pattern, html, re.IGNORECASE)
+    at = match.start() if match else 0
+    return html[:at] + tag + html[at:]
 
 
 def _inject_meta_tags(html: str, title: str = "", description: str = "") -> str:

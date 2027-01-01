@@ -44,7 +44,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .output_writer import _ext_for, _render_content, _strip_fences
+from .output_writer import (
+    _ext_for,
+    _extract_code_for_py_task,
+    _render_content,
+    _strip_fences,
+)
 from .safety.secure_execution import PathTraversalError, SecurePath
 
 if TYPE_CHECKING:
@@ -167,8 +172,7 @@ class ProjectAssembler:
             dest.parent.mkdir(parents=True, exist_ok=True)
 
             # Render content
-            ext = dest.suffix or _ext_for(task.type, task_result.output)
-            content = _render_content_for_ext(task.type, task_result.output, ext)
+            content = _render_content_for_ext(task.type, task_result.output, dest.suffix)
 
             try:
                 dest.write_text(content, encoding="utf-8")
@@ -221,59 +225,31 @@ class ProjectAssembler:
 
 def _render_content_for_ext(task_type: TaskType, raw_output: str, ext: str) -> str:
     """
-    Render content for an arbitrary file extension.
+    Render content for an arbitrary file extension (``""`` for a file without one).
 
     Strategy:
-    - ``.json``               → parse+pretty-print, fall back to raw
-    - Recognised code exts    → strip any markdown code fence (language-agnostic),
-                                return bare code.  For ``.py`` specifically we also
-                                run the Python-aware extractor via output_writer.
-    - Everything else         → return prose as-is (markdown, txt, rst, …)
+    - Markdown                → return prose as-is
+    - ``.txt``, ``.rst``      → strip a fence around the whole text only
+    - ``.json``               → parse+pretty-print, fall back to the fenced block
+    - ``.py``                 → the Python-aware extractor of output_writer
+    - Everything else         → the fenced block in the file's language, else the
+                                first one, else the text
     """
-    _CODE_EXTS = {
-        ".py",
-        ".ts",
-        ".tsx",
-        ".jsx",
-        ".js",
-        ".rs",
-        ".go",
-        ".sh",
-        ".bash",
-        ".sql",
-        ".proto",
-        ".toml",
-        ".yaml",
-        ".yml",
-        ".xml",
-        ".ini",
-        ".dockerfile",
-        ".rb",
-        ".java",
-        ".cs",
-        ".cpp",
-        ".c",
-        ".h",
-        ".kt",
-        ".swift",
-    }
-
     ext_lower = ext.lower()
 
-    if ext_lower == ".json":
-        return _render_content(task_type, raw_output, ".json")
+    if ext_lower in (".md", ".markdown"):
+        return raw_output
 
-    if ext_lower == ".py":
-        # Use the full Python-aware extractor
-        return _render_content(task_type, raw_output, ".py")
+    if ext_lower in (".txt", ".rst"):
+        return _strip_fences(raw_output)
 
-    if ext_lower in _CODE_EXTS:
-        # Generic fence stripping — handles ```typescript, ```rust, etc.
-        stripped = _strip_fences(raw_output)
-        return stripped if stripped else raw_output
+    if ext_lower in (".json", ".py"):
+        rendered = _render_content(task_type, raw_output, ext_lower)
+        if ext_lower == ".py" or rendered != raw_output:
+            return rendered
 
-    # Prose (md, txt, rst, …) — return as-is
-    return raw_output
+    # "file.txt" is a stand-in for no extension: any name but Python's default will do.
+    return _extract_code_for_py_task(raw_output, f"file{ext_lower or '.txt'}") or raw_output
 
 
 # ── Verification helper ───────────────────────────────────────────────────────

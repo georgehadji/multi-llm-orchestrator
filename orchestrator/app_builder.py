@@ -137,6 +137,12 @@ class AppBuilder:
                     f"{len(tasks)} tasks were not run"
                 )
 
+            if len(assembly.files_skipped) == len(results):
+                # The scaffold alone passes verification, so this must be said here.
+                result.errors.append(
+                    f"{project_state.status.value}: the run produced no file for the app"
+                )
+
             # -- Step 5: Resolve dependencies --
             logger.info("AppBuilder: resolving dependencies...")
             deps = self._resolver.resolve(output_dir)
