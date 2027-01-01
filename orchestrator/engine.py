@@ -88,6 +88,7 @@ CacheConfig = _feat.get("CacheConfig")
 HAS_CACHE_OPTIMIZER = CacheOptimizer is not None
 
 from .policy import JobSpec, PolicySet
+from .safety.guardrails import refuse_if_killed
 from .state import StateManager
 
 # Test validation for reliable test generation
@@ -667,6 +668,9 @@ class Orchestrator:
 
         P0-2 OPTIMIZATION: Starts periodic cleanup timer for background tasks.
         """
+        # First: __aexit__ does not run when this method raises.
+        refuse_if_killed()
+
         self._entered = True
         if hasattr(self, "_run_state"):
             self._run_state.entered = True
@@ -693,19 +697,6 @@ class Orchestrator:
         if self._telemetry_store is not None:
             await self._telemetry_store.drain_queue()
 
-        # Refuse to start while the kill switch is active. safety/guardrails.py
-        # was imported by nothing at all until now, so its file-based emergency
-        # stop had no effect on any run (P3-GUARD0). Wiring the check here, beside
-        # the other lifecycle wiring, is the smallest honest use of it: a run that
-        # has not begun is the cheapest one to stop.
-        from .safety.guardrails import get_guardrails
-
-        if get_guardrails().check_kill_switch():
-            raise RuntimeError(
-                "Kill switch is active — refusing to start. Remove the kill-switch "
-                "file (or call deactivate_kill_switch()) to resume."
-            )
-
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb) -> None:
@@ -718,7 +709,12 @@ class Orchestrator:
 
     @contextlib.asynccontextmanager
     async def _project_lock(self, project_id: str) -> AsyncIterator[None]:
-        """Hold the cross-process project lock for one run; released on any exit."""
+        """Hold the cross-process project lock for one run; released on any exit.
+
+        Every run passes here, so the kill switch is checked here, before the
+        lock opens the state database.
+        """
+        refuse_if_killed()
         _pid = project_id or self._run_ctx.project_id
         if not _pid or self.state_mgr is None:
             yield
@@ -901,6 +897,7 @@ class Orchestrator:
         from orchestrator.codebase.decomposer import CodebaseDecomposer
         from orchestrator.codebase.writer import CodebaseWriter
 
+        refuse_if_killed()
         logger = logging.getLogger("orchestrator.modify_codebase")
         logger.info("Starting codebase modification at %s", repo_path)
         repo_path = Path(repo_path).resolve()
@@ -1090,6 +1087,7 @@ class Orchestrator:
         is delegated to ProjectRunner.run_job().
         """
         validate_job_spec(spec)
+        refuse_if_killed()
         async with self._job_lock:
             with self._run_ctx.job_scope(spec):
                 self._c.policy_guard.require_permitted_model()
@@ -1142,6 +1140,7 @@ class Orchestrator:
 
         P3-4: Delegates to ProjectRunner.
         """
+        refuse_if_killed()
         return await self._project_runner.dry_run(
             project_description=project_description,
             success_criteria=success_criteria,

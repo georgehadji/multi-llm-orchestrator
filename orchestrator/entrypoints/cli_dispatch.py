@@ -26,6 +26,7 @@ from orchestrator.output_organizer import organize_project_output
 from orchestrator.output_writer import write_output_dir
 from orchestrator.progress import ProgressRenderer
 from orchestrator.project_mgmt.file import load_project_file
+from orchestrator.safety.guardrails import refuse_if_killed
 from orchestrator.state import StateManager
 from orchestrator.application.cli_helpers import (
     _build_tracing_cfg,
@@ -45,6 +46,21 @@ from orchestrator.state_mgmt.resume_detector import (
 from orchestrator.visualization import DagRenderer
 
 logger = logging.getLogger("orchestrator.cli")
+
+# Subcommands that call models themselves. The long-running ones (gateway, kanban,
+# dashboard) are not listed: they check the switch before each job or chat turn.
+_PAID_SUBCOMMANDS = frozenset(
+    {"agent", "analyze", "build", "chat", "modify", "slash", "website", "website-batch"}
+)
+
+
+def _exit_if_killed() -> None:
+    """Stop here, before a command opens the state database or calls a model."""
+    try:
+        refuse_if_killed()
+    except RuntimeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 def run() -> None:
@@ -244,6 +260,8 @@ def run() -> None:
     # ── Dispatch ──────────────────────────────────────────────────────────────
 
     if args.subcommand is not None:
+        if args.subcommand in _PAID_SUBCOMMANDS:
+            _exit_if_killed()
         func = getattr(args, "func", None)
         if func:
             func(args)
@@ -256,6 +274,8 @@ def run() -> None:
     if args.aggregate_metrics:
         print("Aggregate metrics: feature not yet implemented")
         return
+
+    _exit_if_killed()
 
     if args.resume:
         asyncio.run(_async_resume(args))

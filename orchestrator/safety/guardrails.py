@@ -225,7 +225,7 @@ class ProductionGuardrails:
     # Kill Switch
     # ─────────────────────────────────────────────────────────────────────────
 
-    def check_kill_switch(self) -> bool:
+    def check_kill_switch(self, *, fresh: bool = False) -> bool:
         """
         Check if kill switch is activated.
 
@@ -233,6 +233,10 @@ class ProductionGuardrails:
         The sibling KillSwitch class in this module has always latched; this one
         did not, so a caller re-checking during shutdown saw the switch flip back
         off (P3-GUARD2).
+
+        Args:
+            fresh: Look at the files now instead of trusting an answer up to 5
+                seconds old. For checks that run once per start, not in a loop.
 
         Returns:
             True if kill switch is activated (should terminate)
@@ -248,7 +252,7 @@ class ProductionGuardrails:
         # the last known answer rather than False: reporting "not activated" for a
         # check that did not run is the permissive answer to a safety question.
         now = time.monotonic()
-        if now - self._kill_switch_checked < 5.0:
+        if not fresh and now - self._kill_switch_checked < 5.0:
             return self._kill_switch_active
         self._kill_switch_checked = now
 
@@ -658,3 +662,19 @@ def reset_guardrails() -> None:
     """Reset singleton (for testing)."""
     global _guardrails
     _guardrails = None
+
+
+def refuse_if_killed() -> None:
+    """Raise when the kill switch is on. Call it before opening anything.
+
+    A caller that is refused never reaches its cleanup, and one open database
+    connection is enough to keep the process alive.
+
+    The message can reach chat and API clients, so the file's path stays in the
+    log, where check_kill_switch() writes it.
+    """
+    if get_guardrails().check_kill_switch(fresh=True):
+        raise RuntimeError(
+            "Kill switch is active — refusing to start. Remove the kill-switch file "
+            "(its path is in the log) and start again."
+        )
