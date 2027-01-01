@@ -122,6 +122,7 @@ class AppBuilder:
                 budget=budget,
                 max_concurrency=max_concurrency,
             )
+            result.state = project_state  # kept even if a later step fails
 
             # -- Step 4: Assemble --
             logger.info("AppBuilder: assembling...")
@@ -158,9 +159,6 @@ class AppBuilder:
                 result.success = result.success and result.docker_verify.success
             if result.errors:
                 result.success = False
-
-            # Store state for task file output
-            result.state = project_state
 
             logger.info(
                 "AppBuilder: done -- success=%s files_written=%d",

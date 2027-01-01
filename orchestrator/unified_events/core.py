@@ -170,7 +170,14 @@ class ProjectStartedEvent(DomainEvent):
     project_description: str = ""
     budget: float = 0.0
 
-    def __init__(self, aggregate_id: str, project_id: str, description: str, budget: float):
+    def __init__(
+        self,
+        aggregate_id: str,
+        project_id: str,
+        description: str,
+        budget: float,
+        total_tasks: int = 0,
+    ):
         super().__init__(
             event_type=EventType.PROJECT_STARTED,
             aggregate_id=aggregate_id,
@@ -178,6 +185,7 @@ class ProjectStartedEvent(DomainEvent):
                 "project_id": project_id,
                 "description": description,
                 "budget": budget,
+                "total_tasks": total_tasks,
             },
         )
 
@@ -197,6 +205,7 @@ class ProjectCompletedEvent(DomainEvent):
         total_cost: float,
         tasks_completed: int = 0,
         tasks_failed: int = 0,
+        duration_seconds: float = 0.0,
     ):
         super().__init__(
             event_type=EventType.PROJECT_COMPLETED,
@@ -207,6 +216,7 @@ class ProjectCompletedEvent(DomainEvent):
                 "total_cost": total_cost,
                 "tasks_completed": tasks_completed,
                 "tasks_failed": tasks_failed,
+                "duration_seconds": duration_seconds,
             },
         )
 
@@ -242,6 +252,8 @@ class TaskCompletedEvent(DomainEvent):
         score: float = 0.0,
         cost: float = 0.0,
         duration_ms: int = 0,
+        status: str = "completed",
+        iterations: int = 1,
     ):
         super().__init__(
             event_type=EventType.TASK_COMPLETED,
@@ -251,6 +263,8 @@ class TaskCompletedEvent(DomainEvent):
                 "score": score,
                 "cost": cost,
                 "duration_ms": duration_ms,
+                "status": status,
+                "iterations": iterations,
             },
         )
 
@@ -934,11 +948,27 @@ class UnifiedEventBus(HookRegistry):
         self._running = True
         self._process_task = asyncio.create_task(self._process_loop())
 
+    @property
+    def is_running(self) -> bool:
+        """True between start() and stop()."""
+        return self._running
+
+    async def drain(self, timeout: float = 5.0) -> None:
+        """Wait until every queued event has been handled."""
+        if self._process_task is None or self._process_task.done():
+            return
+        try:
+            await asyncio.wait_for(self._event_queue.join(), timeout=timeout)
+        except asyncio.TimeoutError:
+            logger.warning("Event bus still busy after %.0fs; events may be lost", timeout)
+
     async def stop(self) -> None:
-        """Stop event processing loop."""
+        """Stop event processing loop, after handling what is already queued."""
+        await self.drain()
         self._running = False
         if self._process_task:
-            await self._event_queue.put(None)  # Sentinel
+            # Cancel only: a sentinel that the cancelled loop never reads would end
+            # the loop of the next start().
             self._process_task.cancel()
             try:
                 await self._process_task
@@ -950,9 +980,10 @@ class UnifiedEventBus(HookRegistry):
         while self._running:
             try:
                 event = await self._event_queue.get()
-                if event is None:  # Sentinel
-                    break
-                await self._handle_event(event)
+                try:
+                    await self._handle_event(event)
+                finally:
+                    self._event_queue.task_done()
             except asyncio.CancelledError:
                 # Properly handle cancellation
                 logger.debug("Event processing loop was cancelled")

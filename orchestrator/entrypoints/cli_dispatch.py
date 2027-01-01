@@ -327,16 +327,24 @@ def run() -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-async def _load_final_state(state_mgr: Any, project_id: str) -> Any:
-    """Load a finished run's saved state, then close the manager again.
+async def _load_final_state(orch: Any) -> Any:
+    """Load the finished run's saved state, or exit with 1 if there is none.
 
     run_project already closed the StateManager, so this load reopens a
     connection; aiosqlite's worker thread is non-daemon and would block exit.
     """
+    project_id = orch.current_project_id
     try:
-        return await state_mgr.load_project(project_id)
+        state = await orch.state_mgr.load_project(project_id)
+    except Exception as exc:
+        logger.error("Could not load the saved state of %s: %s", project_id, exc)
+        state = None
     finally:
-        await state_mgr.close()
+        await orch.state_mgr.close()
+    if state is None:
+        print(f"ERROR: no saved state for project {project_id!r}", file=sys.stderr)
+        sys.exit(1)
+    return state
 
 
 async def _async_list_projects() -> None:
@@ -380,9 +388,13 @@ async def _async_resume(args: Any) -> None:
         existing = await orch.state_mgr.load_project(args.resume)
     except PolicyError as exc:
         await orch.state_mgr.close()
+        await orch.cache.close()
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
     if not existing:
+        # Their worker threads are non-daemon and would keep the process alive.
+        await orch.state_mgr.close()
+        await orch.cache.close()
         print(f"Project {args.resume} not found.")
         sys.exit(1)
     print(f"Resuming project {args.resume}...")
@@ -482,17 +494,11 @@ async def _async_file_project(args: Any) -> None:
         import traceback
 
         traceback.print_exc()
-        return
+        sys.exit(1)
 
-    actual_project_id = getattr(orch, "_project_id", None) or project_id
-
-    try:
-        state = await _load_final_state(orch.state_mgr, actual_project_id)
-    except Exception:
-        state = None
-
-    if state:
-        _print_results(state, orch)
+    actual_project_id = orch.current_project_id
+    state = await _load_final_state(orch)
+    _print_results(state, orch)
 
     if state:
         path = write_output_dir(state, output_dir, project_id=actual_project_id)
@@ -655,8 +661,18 @@ async def _async_new_project(args: Any) -> None:
                 safe_print(f"  ✅ Tests: {passed}/{len(org_report.tests_run)} passed")
             print(f"\n[DIR] Output directory: {output_dir}")
         else:
-            errors = ", ".join(result.errors) if result.errors else "unknown error"
-            print(f"Build failed: {errors}")
+            reports = [r for r in (result.local_verify, result.docker_verify) if r]
+            errors = [*result.errors, *(e for r in reports for e in r.errors)]
+            print(f"Build failed: {', '.join(errors) or 'unknown error'}")
+            if result.state and result.state.results:
+                # The task output is paid for, so it is kept when the app does not verify.
+                path = write_output_dir(
+                    result.state,
+                    Path(output_dir) / "tasks",
+                    project_id=getattr(result.state, "project_id", ""),
+                )
+                print(f"Task files written to: {path}")
+            sys.exit(1)
         return
 
     # --raw-tasks: legacy flat-file path
@@ -695,10 +711,10 @@ async def _async_new_project(args: Any) -> None:
     ):
         renderer.handle(event)
 
-    state = await _load_final_state(orch.state_mgr, orch._project_id)
+    state = await _load_final_state(orch)
     _print_results(state, orch)
-    output_dir = args.output_dir or _default_output_dir(orch._project_id)
-    path = write_output_dir(state, output_dir, project_id=orch._project_id)
+    output_dir = args.output_dir or _default_output_dir(orch.current_project_id)
+    path = write_output_dir(state, output_dir, project_id=orch.current_project_id)
     print(f"\nOutput written to: {path}")
 
     org_report = await organize_project_output(path, auto_generate_tests=True, run_tests=True)
@@ -830,17 +846,10 @@ async def _async_speckit_project(args: Any) -> None:
         import traceback
 
         traceback.print_exc()
-        return
+        sys.exit(1)
 
-    actual_project_id = getattr(orch, "_project_id", None) or project_id
-
-    try:
-        state = state if state else await _load_final_state(orch.state_mgr, actual_project_id)
-    except Exception:
-        pass
-
-    if state:
-        _print_results(state, orch)
+    actual_project_id = orch.current_project_id
+    _print_results(state, orch)
 
     output_dir = args.output_dir or _default_output_dir(actual_project_id)
     path = write_output_dir(state, output_dir, project_id=actual_project_id)
