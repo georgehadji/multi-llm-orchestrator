@@ -349,6 +349,7 @@ class SiteEvidence:
         origin = _origin(landed)
         responses: dict[str, HttpResponse] = {landed: entry}
         pages: list[Page] = [Page(path=_path_of(landed), markup=entry.text, url=landed)]
+        home = {_origin(url), origin}
         seen = {_normalise(url), _normalise(landed)}
         queue = [landed]
         styles: list[str] = []
@@ -356,14 +357,28 @@ class SiteEvidence:
         assets: dict[str, int] = {}
         files: dict[str, str] = {}
 
+        def resolve(page_url: str, raw: str) -> str:
+            """The address a link leads to, or "" when it is broken or leaves the site.
+
+            A link to the address the site redirects from counts as the same site.
+            """
+            base = responses[page_url].final_url or page_url
+            try:
+                target = urljoin(base, raw.split("#")[0].strip())
+                if _origin(target) not in home:
+                    return ""
+            except ValueError:  # not a URL, such as "http://[bad/"
+                return ""
+            return urlunsplit((*urlsplit(origin)[:2], *urlsplit(target)[2:]))
+
         while queue and len(pages) < max_pages:
             current = queue.pop(0)
             markup = responses[current].text
             for raw in _HREF.findall(markup):
                 if len(pages) >= max_pages:
                     break
-                target = urljoin(current, raw.split("#")[0])
-                if not target or _origin(target) != origin:
+                target = resolve(current, raw)
+                if not target:
                     continue
                 key = _normalise(target)
                 if key in seen:
@@ -391,8 +406,8 @@ class SiteEvidence:
                 + _SCRIPT_SRC.findall(page.markup)
                 + _IMG_SRC.findall(page.markup)
             ):
-                target = urljoin(page.url or url, raw)
-                if _origin(target) != origin or target in responses:
+                target = resolve(page.url, raw)
+                if not target or target in responses:
                     continue
                 response = fetcher(target)
                 responses[target] = response
@@ -496,7 +511,7 @@ def _read(path: Path) -> str:
 
 def _origin(url: str) -> str:
     parsed = urlparse(url)
-    return f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else ""
+    return f"{parsed.scheme}://{_ascii_host(parsed.netloc)}" if parsed.netloc else ""
 
 
 def _path_of(url: str) -> str:
@@ -508,14 +523,18 @@ def _normalise(url: str) -> str:
     return url.split("#")[0].rstrip("/") or url
 
 
+def _ascii_host(netloc: str) -> str:
+    host = netloc if netloc.isascii() else netloc.encode("idna").decode("ascii")
+    return host.lower()
+
+
 def _ascii_url(url: str) -> str:
     """Percent-encode what a browser would: urllib sends the URL as it is given."""
     parts = urlsplit(url)
-    host = parts.netloc if parts.netloc.isascii() else parts.netloc.encode("idna").decode("ascii")
     return urlunsplit(
         (
             parts.scheme,
-            host,
+            _ascii_host(parts.netloc),
             quote(parts.path, safe="/%:@!$&'()*+,;=~"),
             quote(parts.query, safe="/%:@!$&'()*+,;=~?"),
             "",

@@ -65,6 +65,24 @@ async def test_chat_survives_an_answer_in_another_shape(reply, shown):
     assert (turn.content, turn.suggestions) == (shown, [])
 
 
+async def test_chat_keeps_spec_values_of_an_unexpected_type():
+    first = {"core_features": "login", "tech_stack": ["Vue", "Go"], "budget_usd": 5}
+    agent, call = _chat(
+        json.dumps({"message": {"t": 1}, "suggestions": "abc", "spec_partial": first})
+    )
+
+    turn = await agent.process_turn("A recipe app")
+    assert (turn.content, turn.suggestions) == (call.return_value.text, [])
+
+    for partial in ({"core_features": ["search"], "budget_usd": "cheap"}, ["x"]):
+        call.return_value.text = json.dumps({"message": "Hi", "spec_partial": partial})
+        await agent.process_turn("more")
+
+    spec = agent.spec
+    assert (spec.core_features, spec.tech_stack) == (["login", "search"], "Vue, Go")
+    assert spec.budget_usd == 5
+
+
 @pytest.mark.parametrize(("given", "passed"), [("out", Path("out")), ("", None)])
 async def test_chat_build_passes_a_path(monkeypatch, given, passed):
     from orchestrator import engine
@@ -184,6 +202,35 @@ def test_crawl_follows_the_site_it_was_redirected_to():
     assert evidence.http.entry().final_url == "http://www.x.test/"
 
 
+def test_links_to_the_address_before_the_redirect_are_followed():
+    """Both the typed host and the host it redirects to are the site, and no page counts twice."""
+    home = (
+        '<h1>Hi</h1><a href="http://x.test/about">A</a><a href="/about">A</a>'
+        '<a href="https://\u03b2.test/blog">B</a><a href="http://other.test/">C</a>'
+    )
+    site = "https://xn--nxa.test"
+    pages = {f"{site}/": home, f"{site}/about": "<h1>About</h1>", f"{site}/blog": "<h1>Blog</h1>"}
+    fetch = _site(pages, final={"http://x.test/": f"{site}/"})
+
+    evidence = SiteEvidence.from_url("http://x.test/", fetch=fetch)
+
+    assert [page.path for page in evidence.pages] == ["/", "/about", "/blog"]
+
+
+def test_odd_links_do_not_lose_pages_or_stop_the_audit():
+    pages = {
+        "http://x.test/": '<h1>Hi</h1><a href=" old ">Old</a><img src="http://[bad/x.png">'
+        '<a href="http://[bad/">Bad</a>',
+        "http://x.test/new/": '<h1>New</h1><a href="next">Next</a>',
+        "http://x.test/new/next": "<h1>Next</h1>",
+    }
+    fetch = _site(pages, final={"http://x.test/old": "http://x.test/new/"})
+
+    evidence = SiteEvidence.from_url("http://x.test/", fetch=fetch)
+
+    assert [page.path for page in evidence.pages] == ["/", "/old", "/new/next"]
+
+
 def test_site_stored_under_a_folder_with_a_skipped_name_is_read(tmp_path):
     root = tmp_path / ".cache" / "site"
     (root / "node_modules").mkdir(parents=True)
@@ -293,6 +340,44 @@ async def test_completed_project_is_archived_with_its_id(tmp_path, status, succe
     assert {(r["project_id"], r["model_used"]) for r in records} == {("p1", list(Model)[0].value)}
 
 
+@pytest.mark.parametrize("cost", [0.01, 0.0])
+async def test_learning_goes_on_over_many_projects(tmp_path, caplog, cost):
+    """Each project gets a new process here, so everything is saved and loaded again."""
+    for number in range(40):
+        wrapper = meta.initialize_meta_optimization(None, None, storage_path=tmp_path)
+        state = _state(ProjectStatus.SUCCESS)
+        for i in range(10):
+            state.results[f"t{i}"] = TaskResult(
+                f"t{i}", "x", 0.95, list(Model)[0], cost_usd=cost, task_type="code_generation"
+            )
+        await meta.on_project_completed(wrapper, state, project_id=f"p{number}")
+
+    experiments = list(wrapper.meta_v2.ab_testing._experiments.values())
+    for started in (experiments, list(wrapper.meta_v2.rollout._rollouts.values())):
+        changes = [json.dumps(s.proposal.proposed_config) for s in started]
+        assert changes and len(changes) == len(set(changes))
+    assert max(len(e.outcomes) for e in experiments) > 100
+    assert wrapper.meta_v2.archive.total_projects == 40
+    assert not [r.message for r in caplog.records if "Failed" in r.message]
+
+
+def test_saved_experiment_and_rollout_are_restored(tmp_path):
+    from orchestrator.events.ab_testing import Experiment, ExperimentResult, MetricSummary
+    from orchestrator.events.ab_testing import Recommendation
+    from orchestrator.meta.orchestrator import StrategyProposal, StrategyType
+    from orchestrator.operations.gradual_rollout import Rollout
+
+    proposal = StrategyProposal("p", StrategyType.MODEL_ROUTING, "d", {}, {}, 0.1, 0.8, [])
+    metrics = MetricSummary.from_samples([0.5, 1.0])
+    result = ExperimentResult(
+        "e", metrics, metrics, 0.5, 0.5, 0.0, (0.0, 1.0), Recommendation.REJECT, "r"
+    )
+    experiment = Experiment("e", proposal, 0.1, 30, 0.05, 1.0, result=result)
+
+    for saved in (experiment, Rollout("r", proposal, [], started_at=1.0)):
+        assert type(saved).from_dict(json.loads(json.dumps(saved.to_dict()))) == saved
+
+
 # ── DA-49: profiling ─────────────────────────────────────────────────────────
 
 
@@ -362,6 +447,21 @@ def test_the_shared_profiler_obeys_the_switch(monkeypatch, switch):
     monkeypatch.setenv("ORCHESTRATOR_PROFILING", switch)
 
     assert profiler.get_profiler()._config.enabled is (switch == "1")
+
+
+def test_a_bad_profiling_setting_does_not_stop_the_app(tmp_path, monkeypatch, caplog):
+    from orchestrator.infrastructure.nexusscope import profiler
+
+    monkeypatch.setattr(profiler, "_PROFILER_INSTANCE", None)
+    monkeypatch.setenv("ORCHESTRATOR_PROFILING", "1")
+    monkeypatch.setenv("NEXUSSCOPE_INTERVAL", "1ms")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
+    monkeypatch.setenv("ORCH_CACHE_HOME", str(tmp_path))
+
+    container = ServiceContainer.build(budget=Budget(max_usd=1.0))
+
+    assert type(container.pipeline) is TaskPipeline
+    assert "1ms" in caplog.text
 
 
 async def test_a_profiler_that_cannot_start_does_not_fail_the_stage(monkeypatch):

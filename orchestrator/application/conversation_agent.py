@@ -281,10 +281,13 @@ class ConversationAgent:
 
         # Parse response
         parsed = self._parse_response(raw)
-        agent_message = parsed.get("message") or raw
-        suggestions = parsed.get("suggestions") or []
+        message, suggestions = parsed.get("message"), parsed.get("suggestions")
+        agent_message = message if message and isinstance(message, str) else raw
+        suggestions = [str(s) for s in suggestions] if isinstance(suggestions, list) else []
         ready = parsed.get("ready", False)
-        spec_partial = parsed.get("spec_partial") or {}
+        spec_partial = parsed.get("spec_partial")
+        if not isinstance(spec_partial, dict):
+            spec_partial = {}
 
         # Merge partial spec
         self._merge_spec(spec_partial)
@@ -362,16 +365,17 @@ class ConversationAgent:
         for key, value in partial.items():
             if not value:
                 continue
-            if key == "core_features" and isinstance(value, list):
-                for f in value:
-                    if f and f not in self._spec.core_features:
-                        self._spec.core_features.append(f)
-            elif key == "integrations" and isinstance(value, list):
-                for i in value:
-                    if i and i not in self._spec.integrations:
-                        self._spec.integrations.append(i)
-            elif hasattr(self._spec, key):
-                setattr(self._spec, key, value)
+            # The model picks the JSON types, so fit each value to the field it is for.
+            current = getattr(self._spec, key, None)
+            if isinstance(current, list):
+                for item in value if isinstance(value, list) else [value]:
+                    if item and item not in current:
+                        current.append(item)
+            elif isinstance(current, str):
+                text = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+                setattr(self._spec, key, text)
+            elif isinstance(current, (int, float)) and isinstance(value, (int, float)):
+                setattr(self._spec, key, float(value))
 
     def _compute_confidence(self) -> float:
         """Score 0.0–1.0 based on how many required fields are established."""

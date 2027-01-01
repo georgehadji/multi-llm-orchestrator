@@ -900,8 +900,8 @@ class ServiceContainer:
                 from ..infrastructure.nexusscope import get_profiler as _get_ns
 
                 pipeline = _PTP(pipeline._stages, profiler=_get_ns())
-            except ImportError:
-                pass
+            except (ImportError, ValueError) as exc:  # ValueError: a bad NEXUSSCOPE_* setting
+                logger.warning("Profiling is off: %s", exc)
 
         # PipelineExecutor — wraps pipeline with context enrichment
         # skill_manager and taste_skill_service are late-bound via wire_pipeline_executor
