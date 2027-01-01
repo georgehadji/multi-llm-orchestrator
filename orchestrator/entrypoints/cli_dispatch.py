@@ -47,7 +47,7 @@ from orchestrator.visualization import DagRenderer
 logger = logging.getLogger("orchestrator.cli")
 
 # Subcommands that call models themselves. The long-running ones (gateway, kanban,
-# dashboard) are not listed: the engine refuses each of their jobs instead.
+# dashboard) are not listed: they check the switch before each job or chat turn.
 _PAID_SUBCOMMANDS = frozenset(
     {"agent", "analyze", "build", "chat", "modify", "slash", "website", "website-batch"}
 )

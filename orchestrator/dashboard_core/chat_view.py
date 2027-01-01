@@ -54,6 +54,10 @@ async def handle_chat_websocket(websocket: WebSocket) -> None:  # type: ignore[v
         from ..api_clients import UnifiedClient
         from ..cache import DiskCache
         from ..application.conversation_agent import ConversationAgent
+        from ..safety.guardrails import refuse_if_killed
+
+        # The chat calls a model on every turn, without the engine.
+        refuse_if_killed()
 
         cache = DiskCache()
         client = UnifiedClient(cache=cache)
@@ -94,6 +98,7 @@ async def handle_chat_websocket(websocket: WebSocket) -> None:  # type: ignore[v
                 if not text:
                     continue
 
+                refuse_if_killed()
                 turn = await agent.process_turn(text)
                 await websocket.send_json(
                     {

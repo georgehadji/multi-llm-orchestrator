@@ -19,6 +19,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
+from ..safety.guardrails import refuse_if_killed
+
 if TYPE_CHECKING:
     from .board import KanbanBoard
 
@@ -104,6 +106,10 @@ class KanbanDispatcher:
         Returns:
             Number of tasks dispatched in this cycle.
         """
+        # Before claiming: a card that is claimed and then refused would be marked
+        # failed, and would not run again once the switch is off.
+        refuse_if_killed()
+
         dispatched = 0
         for _ in range(self._max_workers):
             task = await self._board.claim_next(self._worker_name)
