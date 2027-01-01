@@ -78,12 +78,9 @@ def _budget_from_dict(d: dict) -> Budget:
         spent_usd=d["spent_usd"],
         start_time=d["start_time"],
     )
-    # FIX-RESUME-001: Restore original_start_time for elapsed time calculation
-    b.original_start_time = d.get("original_start_time", d["start_time"])
-    if "elapsed_seconds" in d:
-        # Shift the start so elapsed_seconds resumes from the saved active time.
-        # Older saves lack the field and keep the wall-clock behaviour.
-        b.original_start_time = time.time() - d["elapsed_seconds"]
+    # Shift the start so elapsed_seconds resumes from the saved active time. Older
+    # saves lack it and get a fresh clock: the project's age would use up any limit.
+    b.original_start_time = time.time() - d.get("elapsed_seconds", 0.0)
     b.phase_spent = d.get("phase_spent", b.phase_spent)
     return b
 

@@ -1216,6 +1216,7 @@ class Orchestrator:
             execute_task_fn=self._execute_task,
             make_state_fn=self._make_state,
             persist_fn=persist_fn,
+            max_parallel_tasks=self._run_ctx.max_parallel_tasks,
         )
 
     async def _warm_cache_for_level(self, tasks: Dict[str, Task], runnable: List[str]) -> None:

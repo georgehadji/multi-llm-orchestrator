@@ -18,7 +18,7 @@ from ..reasoning.ara_pipelines import ReasoningMethod
 from ..models import Task, TaskType
 
 if TYPE_CHECKING:
-    from ..api_clients import UnifiedClient
+    from ..domain.ports import LLMClient
 
 logger = logging.getLogger("orchestrator")
 
@@ -330,7 +330,7 @@ class MethodSelector:
     2. LLM optimization (optional, for complex cases)
     """
 
-    def __init__(self, client: UnifiedClient | None = None):
+    def __init__(self, client: LLMClient | None = None):
         self.client = client
         self._method_keywords = METHOD_KEYWORDS
 
@@ -607,7 +607,7 @@ def select_method_for_task(
     complexity: str = "medium",
     risk: str = "medium",
     use_llm: bool = True,
-    client: UnifiedClient | None = None,
+    client: LLMClient | None = None,
 ) -> MethodSelection:
     """
     Convenience function for method selection.

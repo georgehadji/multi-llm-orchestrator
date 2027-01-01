@@ -199,7 +199,7 @@ class OrchestratorGateway:
                 )
 
             # Build summary
-            total = len(state.results)
+            total = len(state.tasks)
             passed = sum(1 for r in state.results.values() if r.status.value == "completed")
             lines = [
                 f"Project complete. Status: {state.status.value}",

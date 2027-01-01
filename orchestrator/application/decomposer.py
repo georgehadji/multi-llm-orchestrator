@@ -416,14 +416,15 @@ Each task JSON element MUST also include:
                     retries=2,
                 )
                 last_response_text = response.text
+                # Paid for whether or not the answer can be parsed.
+                if charge_fn is not None:
+                    try:
+                        await charge_fn(getattr(response, "cost_usd", 0.0))
+                    except Exception:
+                        logger.debug("charge_fn failed for decomposition", exc_info=True)
 
                 parsed = self._parse_decomposition(response.text)
                 if parsed:
-                    if charge_fn is not None:
-                        try:
-                            await charge_fn(getattr(response, "cost_usd", 0.0))
-                        except Exception:
-                            logger.debug("charge_fn failed for decomposition", exc_info=True)
                     logger.info(
                         "Decomposition succeeded on attempt %d with %s (%d tasks)",
                         attempt + 1,

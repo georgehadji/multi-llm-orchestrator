@@ -113,16 +113,20 @@ class RunContext:
 
     @contextlib.contextmanager
     def job_scope(self, spec: Any) -> Iterator[None]:
-        """Apply a JobSpec's settings, and drop its rules when the job ends."""
+        """Apply a JobSpec's settings, and drop its rules and limits when the job ends."""
+        parallelism = self.max_parallel_tasks
         self.apply_budget(spec.budget)
+        if self.budget is not None:
+            self.budget.restart_clock()  # the spec may hold this very budget
         self.active_policies = spec.policy_set
         self.quality_mode = getattr(spec, "quality_mode", "standard")
-        if spec.max_parallel_tasks > 0:
+        if spec.max_parallel_tasks:
             self.max_parallel_tasks = spec.max_parallel_tasks
         try:
             yield
         finally:
             self.active_policies = None
+            self.max_parallel_tasks = parallelism
 
     def reset(
         self,
@@ -146,6 +150,9 @@ class RunContext:
         self.active_policies = policies
 
         self.apply_budget(budget)
+        if self.budget is not None:
+            # The limit is for one run; an engine may have been idle since the last.
+            self.budget.restart_clock()
 
         # Reset streaming-scoped fields
         self.event_bus = None

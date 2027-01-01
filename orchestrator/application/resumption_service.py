@@ -10,7 +10,7 @@ import logging
 import time
 from typing import Any, Callable
 
-from ..models import ProjectState, TaskStatus
+from ..models import ProjectState, ProjectStatus, TaskStatus
 
 logger = logging.getLogger(__name__)
 
@@ -60,9 +60,21 @@ class ResumptionService:
             or self._results[tid].status in (TaskStatus.PENDING, TaskStatus.FAILED)
         ]
 
+        out_of_time = False
         if remaining:
             logger.info("Resuming: %d tasks remaining", len(remaining))
             for task_id in remaining:
+                if not self._budget.time_remaining():
+                    # Left without a new result, so the run can be resumed again.
+                    logger.warning(
+                        "Time limit of %.0fs used up (%.0fs so far): task %s and later ones "
+                        "not started. Resume with a higher limit (--time) to run them.",
+                        self._budget.max_time_seconds,
+                        self._budget.elapsed_seconds,
+                        task_id,
+                    )
+                    out_of_time = True
+                    break
                 if task_id in state.tasks:
                     task = state.tasks[task_id]
                     # Import directly from the module to bypass the operations
@@ -83,7 +95,8 @@ class ResumptionService:
         # M7: return a new state with updated status
         import dataclasses as _dc
 
-        final_status = self._determine_final_status(state)
+        # Old failed results stay in place, so the state alone can look fully run.
+        final_status = ProjectStatus.TIMEOUT if out_of_time else self._determine_final_status(state)
         state = _dc.replace(state, status=final_status)
         return state
 

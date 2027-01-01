@@ -3,7 +3,7 @@ type: object
 cluster: money
 universe: live
 status: verified
-verified: 2026-12-27 at f56eaecb
+verified: 2027-01-01 at 429d7166
 entity: orchestrator/budget.py
 ---
 
@@ -22,7 +22,7 @@ Pipeline stages keep a reference to one `Budget` for the life of the `Orchestrat
 - Caps: `max_usd=8.0`, `max_time_seconds=5400.0`.
 - Spend: `spent_usd`, private `_reserved_usd`, `phase_spent`, `phase_tokens`, `start_time`, `original_start_time`.
 - `BUDGET_PARTITIONS` holds the share of the cap per phase, as fractions: decomposition 0.05, generation 0.45, cross_review 0.25, evaluation 0.15, reserve 0.10.
-- Methods: `charge`, `reserve`, `commit_reservation`, `release_reservation`, `reset_limits`, `can_afford`, `phase_remaining`, `track_tokens`.
+- Methods: `charge`, `reserve`, `commit_reservation`, `release_reservation`, `reset_limits`, `restart_clock`, `time_remaining`, `can_afford`, `phase_remaining`, `track_tokens`.
 
 Citations: `orchestrator/budget.py`, `Budget`; `orchestrator/budget.py`, `BUDGET_PARTITIONS`
 
@@ -35,6 +35,7 @@ Citations: `orchestrator/budget.py`, `Budget`; `orchestrator/budget.py`, `BUDGET
   - `orchestrator/engine_core/stages/critique.py`, `CritiqueStage` (`critique`).
   - `orchestrator/engine_core/stages/design_critique.py` (`cross_review`).
   - `orchestrator/application/evaluator.py` (`evaluation`).
+  - `orchestrator/application/budgeted_client.py`, `BudgetedClient` (reserves first, `evaluation`), for the ARA pipelines and their verifier; also for the architecture rules (`decomposition`).
   - `orchestrator/application/verbalized_sampling.py` (`verbalized_sampling`).
   - `orchestrator/engine.py` and `orchestrator/application/project_runner.py`, `ProjectRunner._charge_decomposition` (`decomposition`).
 - **looks-like-but-is-not:** [BudgetHierarchy](BudgetHierarchy.md) (cross-run, synchronous). Both can be active.
@@ -46,8 +47,9 @@ Citations: `orchestrator/budget.py`, `Budget`; `orchestrator/budget.py`, `BUDGET
 - **Phase names are written in three places:** `BUDGET_PARTITIONS` and the defaults of `phase_spent` and `phase_tokens`. `charge` skips a phase that is not a key of `phase_spent`, so a phase added only to the partitions records nothing. `critique` and `verbalized_sampling` charges already raise `spent_usd` without raising any phase.
 - **Phase shares stop nothing.** The live check is `max_usd` in `reserve`. `orchestrator/engine.py`, `Orchestrator._check_phase_budget` only logs, and no caller was found.
 - **On resume:** `spent_usd`, `phase_spent` and the active run time come back. `phase_tokens` and `_reserved_usd` are not saved. The saved `max_usd` and `max_time_seconds` are ignored; the new run's caps apply.
+- **The clock is per run.** `RunContext.reset` and `RunContext.job_scope` restart it, and a resume then sets it back to the saved active time. A resumed run whose time is used up starts no task until the limit is raised.
 - **`phase_tokens` stays at zero:** no caller of `track_tokens` was found.
-- Tests: `tests/test_budget.py`; `tests/unit/test_audit_wave_a_review.py`, `test_r1_per_call_budget_resets_the_shared_budget_in_place`; `tests/unit/test_resume_time_accounting.py`; `tests/integration/test_resumption_service.py`.
+- Tests: `tests/test_budget.py`; `tests/unit/test_audit_wave_a_review.py`, `test_r1_per_call_budget_resets_the_shared_budget_in_place`; `tests/unit/test_resume_time_accounting.py`; `tests/integration/test_resumption_service.py`; `tests/integration/test_audit_budget_and_limits.py`.
 
 ## Surfaces
 

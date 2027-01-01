@@ -710,8 +710,10 @@ class ServiceContainer:
         )
 
         # Engine core components
+        from ..application.budgeted_client import BudgetedClient
+
         decomposer = Decomposer(client=client, selector=selector, tracer=tracer)
-        architect = Architect(client=client)
+        architect = Architect(client=BudgetedClient(client, budget, "decomposition"))
 
         # Preflight + validator
         preflight_validator = PreflightValidator()
@@ -759,7 +761,7 @@ class ServiceContainer:
             from ..ara_integration import create_ara_integration
 
             ara = create_ara_integration(
-                client=client,
+                client=BudgetedClient(client, budget, "evaluation"),
                 cache=cache,
                 telemetry=telemetry,
                 enabled=True,
@@ -921,6 +923,7 @@ class ServiceContainer:
             max_parallel_tasks=max_parallel_tasks,
             event_bus=event_bus,
             dashboard=None,  # wired later
+            budget=budget,
         )
 
         # Semantic cache — real SemanticCache wired by Orchestrator if needed;

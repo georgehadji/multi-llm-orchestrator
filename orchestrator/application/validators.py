@@ -64,7 +64,7 @@ def validate_job_spec(spec: object) -> None:
     # Use getattr to remain compatible with both JobSpec variants.
     description = getattr(spec, "project_description", None) or getattr(spec, "description", "")
     criteria = getattr(spec, "success_criteria", None) or ""
-    max_parallel_tasks = getattr(spec, "max_parallel_tasks", 3)
+    max_parallel_tasks = getattr(spec, "max_parallel_tasks", None)
     budget = getattr(spec, "budget", None)
 
     if not isinstance(description, str) or not description.strip():
@@ -81,7 +81,7 @@ def validate_job_spec(spec: object) -> None:
             f"JobSpec.success_criteria exceeds {MAX_SUCCESS_CRITERIA_LEN} characters"
         )
 
-    if (
+    if max_parallel_tasks is not None and (
         not isinstance(max_parallel_tasks, int)
         or not 1 <= max_parallel_tasks <= MAX_MAX_PARALLEL_TASKS
     ):

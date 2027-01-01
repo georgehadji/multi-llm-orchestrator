@@ -160,6 +160,10 @@ class KanbanDispatcher:
                     success_criteria=spec.get("criteria", ""),
                 )
 
+            unstarted = len(state.tasks) - len(state.results)
+            if unstarted:
+                raise RuntimeError(f"{state.status.value}: {unstarted} task(s) were not run")
+
             await self._board.complete(
                 task_id,
                 {

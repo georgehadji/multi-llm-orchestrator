@@ -253,7 +253,7 @@ class JobSpec:
     policy_set: PolicySet = field(default_factory=PolicySet)
     quality_targets: dict[TaskType, float] = field(default_factory=dict)
     preferred_regions: list[str] = field(default_factory=list)
-    max_parallel_tasks: int = 3
+    max_parallel_tasks: int | None = None  # None: the engine's own limit
     quality_mode: Literal["standard", "production"] = "standard"
     # Cross-run budget attribution. ProjectRunner.run_job() reads these to key
     # BudgetHierarchy's per-job and per-team caps; without them every job settled
@@ -276,7 +276,9 @@ class JobSpec:
         if len(self.success_criteria) > _max_criteria:
             raise ValueError(f"success_criteria exceeds {_max_criteria} characters")
 
-        if not isinstance(self.max_parallel_tasks, int) or self.max_parallel_tasks < 1:
+        if self.max_parallel_tasks is not None and (
+            not isinstance(self.max_parallel_tasks, int) or self.max_parallel_tasks < 1
+        ):
             raise ValueError("max_parallel_tasks must be a positive integer")
 
         if self.quality_mode not in VALID_QUALITY_MODES:
