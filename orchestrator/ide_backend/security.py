@@ -111,7 +111,7 @@ def allowed_hosts(host: str, origins: list[str]) -> list[str] | None:
     if not is_loopback(host) or ":" in host:
         return None
     names = {urlsplit(origin).hostname for origin in origins}
-    return sorted({"localhost", "127.0.0.1", "::1", host.strip().lower()} | {n for n in names if n})
+    return sorted({"localhost", "127.0.0.1", "[::1]", host.strip().lower()} | {n for n in names if n})
 
 
 def validate_bind_target(host: str, *, allow_remote: bool, auth_required: bool) -> None:
