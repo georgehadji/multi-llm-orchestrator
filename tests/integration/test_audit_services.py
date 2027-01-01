@@ -356,7 +356,9 @@ async def test_learning_goes_on_over_many_projects(tmp_path, caplog, cost):
     for started in (experiments, list(wrapper.meta_v2.rollout._rollouts.values())):
         changes = [json.dumps(s.proposal.proposed_config) for s in started]
         assert changes and len(changes) == len(set(changes))
-    assert max(len(e.outcomes) for e in experiments) > 100
+    # Groups are random, so an experiment can end early, but not before each group has
+    # 30 results: three projects of 12 tasks each.
+    assert min(len(e.outcomes) for e in experiments) >= 72
     assert wrapper.meta_v2.archive.total_projects == 40
     assert not [r.message for r in caplog.records if "Failed" in r.message]
 
