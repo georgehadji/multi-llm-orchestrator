@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from ..api_clients import UnifiedClient
 from ..domain.security import is_safe_id
+from ..domain.task_factory import VALIDATOR_INSTRUCTION, offered_validators
 from ..crosscutting.config import flags
 from ..exceptions import OrchestratorError, TaskError
 from ..models import Model, Task, TaskType, VSConfig
@@ -31,22 +32,6 @@ from ..project_context import ProjectContext as _ProjectContext
 _service_logger = logging.getLogger("orchestrator.services.generator")
 
 DecomposeFn = Callable[..., Awaitable[dict[str, Task]]]
-
-# The validators that DecompositionPrompt offers. A model chose the names, so any
-# other one is ignored.
-_PYTHON_VALIDATORS = ("python_syntax", "pytest", "ruff")
-_OFFERED_VALIDATORS = (*_PYTHON_VALIDATORS, "json_schema", "latex", "length")
-
-
-def _hard_validators(names: Any, task_type: TaskType) -> list[str]:
-    """Return the validators in a model's answer that may veto this task's output."""
-    if isinstance(names, str):
-        names = [names]
-    if not isinstance(names, list):
-        return []
-    # A review or an analysis is prose, which the Python checks would always reject.
-    dropped = () if task_type == TaskType.CODE_GEN else _PYTHON_VALIDATORS
-    return [n for n in _OFFERED_VALIDATORS if n in names and n not in dropped]
 
 
 # ---------------------------------------------------------------------------
@@ -381,6 +366,7 @@ Each task JSON element MUST also include:
             "Each task should be a single file or a tightly coupled pair of files.\n"
             "Dependencies MUST form a DAG — no circular dependencies.\n"
             f"Valid task types: {valid_types}\n"
+            f'Each task may have "hard_validators", a list. {VALIDATOR_INSTRUCTION}.\n'
         )
 
         prompt = f"PROJECT: {project}\n" f"SUCCESS CRITERIA: {criteria}\n\n" f"{app_context_block}"
@@ -582,11 +568,11 @@ Each task JSON element MUST also include:
                     dependencies=obj.get("dependencies", []),
                     acceptance_threshold=float(obj.get("acceptance_threshold", 0.85)),
                     max_iterations=int(obj.get("max_iterations", 3)),
-                    target_path=obj.get("target_path", ""),
+                    target_path=obj.get("target_path") or "",
                     module_name=obj.get("module_name", ""),
                     tech_context=obj.get("tech_context", ""),
-                    target_language=obj.get("target_language", ""),
-                    hard_validators=_hard_validators(obj.get("hard_validators"), task_type),
+                    target_language=obj.get("target_language") or "",
+                    hard_validators=offered_validators(obj.get("hard_validators"), task_type),
                 )
 
         return tasks if tasks else None
@@ -709,11 +695,11 @@ Each task JSON element MUST also include:
                 max_iterations=DecomposerService._safe_int(
                     item.get("max_iterations", 3), default=3, min_val=1
                 ),
-                target_path=item.get("target_path", ""),
+                target_path=item.get("target_path") or "",
                 module_name=item.get("module_name", ""),
                 tech_context=item.get("tech_context", ""),
-                target_language=item.get("target_language", ""),
-                hard_validators=_hard_validators(item.get("hard_validators"), task_type_enum),
+                target_language=item.get("target_language") or "",
+                hard_validators=offered_validators(item.get("hard_validators"), task_type_enum),
             )
 
         if not tasks:

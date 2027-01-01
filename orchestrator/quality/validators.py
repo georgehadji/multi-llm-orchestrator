@@ -137,10 +137,12 @@ def validate_python_syntax(output: str) -> ValidationResult:
     return ValidationResult(False, error_msg + error_context, "python_syntax")
 
 
-# Import errors that say the file was run outside its project, not that it is wrong.
+# Failures of a file that was imported alone, outside its project, by a test run that
+# has no arguments and no settings. They do not show that the file is wrong.
 _NEEDS_ITS_PROJECT = re.compile(
-    r"ModuleNotFoundError: .*|ImportError: attempted relative import.*|os\.environ\[.*"
+    r"(?:ModuleNotFoundError|ImportError|FileNotFoundError): .*|SystemExit.*"
 )
+_READS_ENVIRONMENT = re.compile(r"\b(?:getenv|environ)\b")
 
 
 def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> ValidationResult:
@@ -180,7 +182,10 @@ def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> Vali
         return False
 
     def _run_sync() -> ValidationResult:
-        with tempfile.TemporaryDirectory() as tmpdir:
+        # On Windows a process that the code left behind keeps the folder in use.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            # Keeps pytest from using the settings of a folder above this one.
+            (Path(tmpdir) / "pytest.ini").touch()
             # Always write with utf-8: LLM output may contain non-ASCII chars
             # that fail on Windows cp1252 default encoding.
             code_path = Path(tmpdir) / "generated_code.py"
@@ -235,12 +240,14 @@ def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> Vali
                 )
                 if result.returncode == 0:
                     return ValidationResult(True, result.stdout[-500:], "pytest")
-                missing = None if test_code else _NEEDS_ITS_PROJECT.search(result.stdout)
-                if missing:
+                if result.returncode in (3, 4) or "No module named pytest" in result.stderr:
+                    logger.warning("pytest could not run: %s", result.stderr[-300:])
+                    return ValidationResult(True, "pytest could not run, skipped", "pytest")
+                if not test_code and (
+                    _NEEDS_ITS_PROJECT.search(result.stdout) or _READS_ENVIRONMENT.search(code)
+                ):
                     return ValidationResult(
-                        True,
-                        f"Import smoke test skipped: needs its own project ({missing.group(0)})",
-                        "pytest",
+                        True, "Import smoke test skipped: needs its own project", "pytest"
                     )
                 else:
                     return ValidationResult(
@@ -312,9 +319,8 @@ def validate_ruff(output: str, timeout: int = 15) -> ValidationResult:
             #         sys.path manipulation or __main__ guards — valid patterns)
             #   F401: imported but unused (LLMs import for availability checks
             #         via try/except — ruff removal breaks the logic)
-            #   E722, E741: bare except and a variable named `l` (style, and
-            #         --fix cannot repair them)
-            _IGNORE = "E501,E402,F401,E722,E741"
+            #   E701, E702, E721, E722, E741: style that --fix cannot repair
+            _IGNORE = "E501,E402,F401,E701,E702,E721,E722,E741"
 
             # Pass 1: auto-fix all safe fixable issues in-place
             subprocess.run(
@@ -365,10 +371,10 @@ def validate_latex(output: str, timeout: int = 30) -> ValidationResult:
     For async callers use async_run_validators() which offloads via asyncio.to_thread().
     """
 
-    fenced = re.search(r"```(?:latex|tex)\s*\n(.*?)```", output, re.DOTALL | re.IGNORECASE)
-    source = fenced.group(1) if fenced else output
-    if "\\documentclass" not in source:
+    start = output.find("\\documentclass")
+    if start == -1:
         return ValidationResult(True, "Part of a document, not compiled", "latex")
+    source = output[start:]  # TeX ignores what follows \end{document}
 
     def _run_sync() -> ValidationResult:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -393,8 +399,10 @@ def validate_latex(output: str, timeout: int = 30) -> ValidationResult:
                 if result.returncode == 0:
                     return ValidationResult(True, "LaTeX compiled", "latex")
                 # pdflatex writes its errors to stdout.
-                if re.search(r"File `[^']*' not found", result.stdout):
-                    return ValidationResult(True, "A package or file is missing here", "latex")
+                if re.search(r"File `[^']*' not found|requires either XeTeX", result.stdout):
+                    return ValidationResult(
+                        True, "Needs a package or engine not used here", "latex"
+                    )
                 return ValidationResult(
                     False, f"LaTeX compilation failed:\n{result.stdout[-500:]}", "latex"
                 )

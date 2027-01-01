@@ -3,11 +3,15 @@
 import json
 import subprocess
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
 from orchestrator.application.decomposer import Decomposer
+from orchestrator.domain.task_factory import OFFERED_VALIDATORS
+from orchestrator.models import Model
 from orchestrator.quality import validators
+from orchestrator.structured_outputs import TaskInput
 
 pytestmark = pytest.mark.unit
 
@@ -42,6 +46,58 @@ def test_generated_code_gets_a_temporary_home(monkeypatch, tmp_path):
     assert result.passed, result.details
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import os\nif not os.getenv('AUDIT_UNSET'):\n    raise RuntimeError('set it')",
+        "import os\nPORT = int(os.getenv('AUDIT_UNSET'))",
+        "from os import environ\nKEY = environ['AUDIT_UNSET']",
+        "import argparse\np = argparse.ArgumentParser()\np.add_argument('x')\np.parse_args([])",
+        "import sys\nsys.exit(0)",
+        "DATA = open('config.json').read()",
+        "from queue import TaskQueue",
+    ],
+)
+def test_scripts_and_project_files_are_not_rejected_for_running_alone(code):
+    assert validators.validate_pytest(code).passed
+
+
+def test_settings_of_a_folder_above_do_not_reach_the_test_run(monkeypatch, tmp_path):
+    (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --no-such-option\n")
+    monkeypatch.setattr(validators.tempfile, "tempdir", str(tmp_path))
+
+    assert validators.validate_pytest("x = 1").passed
+    assert not validators.validate_pytest("x = 1 / 0").passed
+
+
+def test_code_is_not_rejected_when_pytest_cannot_start(monkeypatch):
+    failed = subprocess.CompletedProcess([], 1, stdout="", stderr="python: No module named pytest")
+    monkeypatch.setattr(validators.subprocess, "run", lambda *_, **__: failed)
+
+    assert validators.validate_pytest("x = 1").passed
+
+
+def test_broken_code_that_leaves_a_process_behind_is_rejected():
+    code = (
+        "import subprocess, sys\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(4)'],"
+        " stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+        "raise ValueError('broken')\n"
+    )
+
+    [result] = validators.run_validators(code, ["pytest"])
+
+    assert not result.passed
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["class NotFound(Exception): pass", "def f(a, b): return type(a) == type(b)", "a = 1; b = 2"],
+)
+def test_ruff_does_not_reject_compact_code(code):
+    assert validators.validate_ruff(code).passed
+
+
 def _item(task_type="code_generation", **kwargs):
     return {"id": "task_001", "type": task_type, "prompt": "write it", **kwargs}
 
@@ -58,21 +114,52 @@ def _parse_cut_off(item):
     return _parser()._repair_partial_tasks([item])["task_001"]
 
 
-@pytest.mark.parametrize("parse", [_parse_whole, _parse_cut_off])
+def _parse_structured(item):
+    return TaskInput(**item).to_task()
+
+
+@pytest.mark.parametrize("parse", [_parse_whole, _parse_cut_off, _parse_structured])
 @pytest.mark.parametrize(
     "item, kept",
     [
-        (_item(hard_validators=["python_syntax", "pytest"]), ["python_syntax", "pytest"]),
-        (_item(hard_validators="json_schema"), ["json_schema"]),
-        (_item(hard_validators=["ruff", "anti_slop", "no_such", 3, ["x"], "ruff"]), ["ruff"]),
+        (_item(hard_validators=["json_schema", "python_syntax"]), ["python_syntax", "json_schema"]),
+        (_item(hard_validators=["ruff", "pytest", "no_such", "json_schema"]), ["json_schema"]),
         (_item("code_review", hard_validators=["python_syntax", "json_schema"]), ["json_schema"]),
-        (_item(hard_validators=None), []),
-        (_item(hard_validators={"pytest": True}), []),
+        (_item(hard_validators=[]), []),
         (_item(), []),
     ],
 )
-def test_decomposed_tasks_keep_the_validators_the_prompt_offers(parse, item, kept):
+def test_decomposed_tasks_keep_the_validators_they_were_offered(parse, item, kept):
     assert parse(item).hard_validators == kept
+
+
+@pytest.mark.parametrize("parse", [_parse_whole, _parse_cut_off])
+@pytest.mark.parametrize("value", [None, {"json_schema": True}, 3, [3, ["json_schema"]]])
+def test_malformed_validators_are_ignored(parse, value):
+    assert parse(_item(hard_validators=value)).hard_validators == []
+
+
+@pytest.mark.parametrize("parse", [_parse_whole, _parse_cut_off])
+def test_null_path_and_language_become_empty(parse):
+    task = parse(_item(target_path=None, target_language=None))
+
+    assert (task.target_path, task.target_language) == ("", "")
+
+
+async def test_both_decomposition_paths_ask_for_the_validators():
+    systems = []
+
+    async def call(*_, system="", **__):
+        systems.append(system)
+        raise RuntimeError("stop here")
+
+    decomposer = Decomposer(client=SimpleNamespace(call=call), selector=MagicMock())
+    decomposer._get_decomposition_models = lambda *_: [Model.GPT_4O_MINI]
+    await decomposer.decompose("a tool", "works", api_health={})
+
+    for text in (systems[0], json.dumps(TaskInput.model_json_schema())):
+        assert "hard_validators" in text
+        assert all(name in text for name in OFFERED_VALIDATORS)
 
 
 DOCUMENT = "\\documentclass{article}\\begin{document}Hi\\end{document}"
@@ -84,6 +171,13 @@ DOCUMENT = "\\documentclass{article}\\begin{document}Hi\\end{document}"
         (f"Here:\n```latex\n{DOCUMENT}\n```", None, True),
         (DOCUMENT, "! LaTeX Error: File `rare.sty' not found.", True),
         (DOCUMENT, "! Undefined control sequence.", False),
+        (f"/** Author: Someone */\n{DOCUMENT}", None, True),
+        (f"```\n{DOCUMENT}\n```", None, True),
+        (
+            DOCUMENT,
+            "! Fatal Package fontspec Error: The fontspec package requires either XeTeX",
+            True,
+        ),
         ("\\section{Only a part}", "! LaTeX Error: Missing \\begin{document}.", True),
     ],
 )
@@ -91,7 +185,7 @@ def test_latex_validator_rejects_only_broken_documents(monkeypatch, answer, log,
     def run(argv, cwd, **_):
         assert "-no-shell-escape" in argv
         with open(argv[-1], encoding="utf-8") as tex:
-            assert tex.read().strip() == DOCUMENT
+            assert tex.read().startswith(DOCUMENT)
         return subprocess.CompletedProcess(argv, 1 if log else 0, stdout=log or "", stderr="")
 
     monkeypatch.setattr(validators, "subprocess", SimpleNamespace(run=run, TimeoutExpired=OSError))

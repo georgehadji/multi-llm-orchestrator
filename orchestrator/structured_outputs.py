@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Literal
 
 # Import orchestrator models for type compatibility
+from .domain.task_factory import VALIDATOR_INSTRUCTION, offered_validators
 from .models import TaskType, Task
 
 # ═══════════════════════════════════════════════════════════════════
@@ -52,6 +53,7 @@ class TaskInput(BaseModel):
         default="",
         description="Target programming language: python, html, css, javascript, typescript, etc.",
     )
+    hard_validators: list[str] = Field(default_factory=list, description=VALIDATOR_INSTRUCTION)
 
     @field_validator("id")
     @classmethod
@@ -83,6 +85,7 @@ class TaskInput(BaseModel):
             dependencies=self.dependencies,
             acceptance_threshold=self.acceptance_threshold,
             target_language=self.target_language,
+            hard_validators=offered_validators(self.hard_validators, TaskType(self.type)),
         )
 
 
