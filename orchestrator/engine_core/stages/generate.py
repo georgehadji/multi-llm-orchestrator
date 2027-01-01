@@ -99,8 +99,10 @@ class GenerateStage:
             system_prompt = f"<skill>\n{ctx.skill_prefix}\n</skill>\n\n{system_prompt}"
 
         prompt_text = task.prompt
+        if task.context:
+            prompt_text = f"{task.context}\n\n{prompt_text}"
         if task.revision_context:
-            prompt_text = f"{task.revision_context}\n\n{task.prompt}"
+            prompt_text = f"{task.revision_context}\n\n{prompt_text}"
 
         # ── CodeWhale Phase 6: VS-first generation ──────────────────────────
         # When vs_generate flag is on, model tier allows it, and we're not

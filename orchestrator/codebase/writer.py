@@ -18,11 +18,12 @@ import difflib
 import logging
 import re
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from ..models import Task, TaskResult, TaskType
+from ..safety.secure_execution import PathTraversalError, SecurePath
 
 logger = logging.getLogger("orchestrator.codebase_writer")
 
@@ -45,21 +46,55 @@ class SearchReplaceBlock:
     target_file: str = ""
 
 
+_FENCE_LINE = re.compile(r"^```", re.MULTILINE)
+_FENCED = re.compile(r"^```[^\n]*\n(.*?)\n?^```[ \t]*$", re.DOTALL | re.MULTILINE)
+_EDIT_START = re.compile(r"^<{7}\s*SEARCH", re.MULTILINE)
+_EDIT_DIVIDER = re.compile(r"^={7}[ \t]*$", re.MULTILINE)
+
+# Written only by git or by this module; a task must never touch them.
+_RESERVED_DIRS = {".git", ".backups", ".trash"}
+
+
+def is_fenced_file(text: str) -> bool:
+    """True when an answer is exactly one fenced block and nothing else."""
+    return len(_FENCE_LINE.findall(text)) == 2 and text.startswith("```") and text.endswith("\n```")
+
+
+def strip_code_fence(text: str, target: Path) -> str:
+    """Return the file body when an answer wraps it in one Markdown code fence."""
+    # In a document a code block is content, unless it is the whole answer.
+    is_document = target.suffix.lower() in {".md", ".rst", ".txt"}
+    if len(_FENCE_LINE.findall(text)) != 2 or (is_document and not is_fenced_file(text)):
+        return text
+    block = _FENCED.search(text)
+    return block.group(1) if block else text
+
+
 class FileOperations:
     """Safe file modification operations with rollback support."""
 
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         self._backups: dict[Path, Path] = {}
+        self._created: list[Path] = []
+
+    def resolve(self, path: Path) -> Path:
+        """Absolute path of *path*; raises PathTraversalError outside the root."""
+        full_path = SecurePath(self.root, str(path)).resolved
+        parts = full_path.relative_to(self.root).parts
+        if not parts or any(p.lower() in _RESERVED_DIRS for p in parts):
+            raise PathTraversalError(f"Reserved path: '{path}'")
+        return full_path
 
     def read_file(self, path: Path) -> str:
         """Read an existing file."""
-        full_path = self.root / path
+        full_path = self.resolve(path)
         return full_path.read_text(encoding="utf-8")
 
     def create_file(self, path: Path, content: str) -> None:
         """Create a new file with parent directories."""
-        full_path = self.root / path
+        full_path = self.resolve(path)
+        self._backup(path)
         full_path.parent.mkdir(parents=True, exist_ok=True)
         full_path.write_text(content, encoding="utf-8")
         logger.info("Created: %s", path)
@@ -72,7 +107,7 @@ class FileOperations:
             content: New content (for "replace") or insert text.
             strategy: One of "replace", "insert_before", "insert_after", "patch".
         """
-        full_path = self.root / path
+        full_path = self.resolve(path)
         if not full_path.exists():
             logger.warning("File does not exist, creating: %s", path)
             self.create_file(path, content)
@@ -81,31 +116,22 @@ class FileOperations:
         # Backup
         self._backup(path)
 
-        original = full_path.read_text(encoding="utf-8")
-
-        if strategy == "replace":
-            full_path.write_text(content, encoding="utf-8")
-        elif strategy == "insert_before":
-            # Insert content before the last line matching a pattern
-            # This uses AI-generated insert markers in the content
-            full_path.write_text(content, encoding="utf-8")
-        elif strategy == "insert_after":
-            full_path.write_text(content, encoding="utf-8")
-        else:
-            full_path.write_text(content, encoding="utf-8")
+        # Keep the file's line endings, so that only the edited lines change.
+        newline = "\r\n" if b"\r\n" in full_path.read_bytes() else "\n"
+        full_path.write_text(content, encoding="utf-8", newline=newline)
 
         logger.info("Modified: %s (strategy=%s)", path, strategy)
 
     def delete_file(self, path: Path) -> None:
         """Delete a file (moves to .trash inside root)."""
-        full_path = self.root / path
+        full_path = self.resolve(path)
         if not full_path.exists():
             logger.warning("File does not exist, skipping: %s", path)
             return
 
-        trash_dir = self.root / ".trash"
-        trash_dir.mkdir(exist_ok=True)
-        trash_path = trash_dir / path.name
+        self._backup(path)
+        trash_path = self.root / ".trash" / full_path.relative_to(self.root)
+        trash_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(full_path), str(trash_path))
         logger.info("Deleted: %s (moved to .trash/)", path)
 
@@ -138,25 +164,36 @@ class FileOperations:
             return False
 
     def _backup(self, path: Path) -> None:
-        """Create a backup of a file before modification."""
-        full_path = self.root / path
-        if not full_path.exists():
+        """Record the state of a file before its first change, for rollback()."""
+        full_path = path = self.resolve(path)  # one key per file, however it is spelled
+        if path in self._backups or path in self._created:
             return
-        backup_dir = self.root / ".backups"
-        backup_dir.mkdir(exist_ok=True)
-        backup_path = backup_dir / path.name
+        if not full_path.exists():
+            self._created.append(path)
+            return
+        # Mirror the tree: a/util.py and b/util.py must not share one backup.
+        backup_path = self.root / ".backups" / full_path.relative_to(self.root)
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(str(full_path), str(backup_path))
         self._backups[path] = backup_path
 
     def rollback(self, path: Path | None = None) -> None:
-        """Rollback modified files from backups."""
+        """Restore modified and deleted files, and remove created ones."""
+        path = None if path is None else self.resolve(path)
         if path is None:
+            for created in self._created:
+                created.unlink(missing_ok=True)
+                logger.info("Rolled back new file: %s", created)
+            self._created.clear()
             for p, backup in self._backups.items():
-                shutil.copy2(str(backup), str(self.root / p))
+                shutil.copy2(str(backup), str(p))
                 logger.info("Rolled back: %s", p)
             self._backups.clear()
+        elif path in self._created:
+            path.unlink(missing_ok=True)
+            self._created.remove(path)
         elif path in self._backups:
-            shutil.copy2(str(self._backups[path]), str(self.root / path))
+            shutil.copy2(str(self._backups[path]), str(path))
             logger.info("Rolled back: %s", path)
             del self._backups[path]
 
@@ -267,7 +304,13 @@ class DiffEngine:
 class ModificationGate:
     """Safety checks before applying any modification."""
 
-    def verify(self, task: Task, result: TaskResult, repo_root: Path) -> VerificationResult:
+    def verify(
+        self,
+        task: Task,
+        result: TaskResult,
+        repo_root: Path,
+        new_content: str | None = None,
+    ) -> VerificationResult:
         """Run safety checks on a modification.
 
         Checks:
@@ -280,6 +323,8 @@ class ModificationGate:
             task: The task being applied.
             result: The task execution result.
             repo_root: Root of the codebase.
+            new_content: What is about to be written. Checked instead of the file
+                on disk, which still holds the old text.
 
         Returns:
             VerificationResult with passed/errors/warnings.
@@ -289,18 +334,27 @@ class ModificationGate:
         if task.type == TaskType.MODIFY_FILE and task.target_path:
             target = repo_root / task.target_path
             if target.suffix == ".py":
-                self._check_syntax(target, result_ver)
+                self._check_syntax(target, result_ver, new_content)
                 self._check_imports(target, result_ver)
-                self._check_secrets(result.output, result_ver)
+                content = result.output if new_content is None else new_content
+                old = (
+                    set(target.read_text(encoding="utf-8").splitlines()) if target.exists() else ()
+                )
+                # A secret that is already in the file must not block other edits.
+                added = [line for line in content.splitlines() if line not in old]
+                self._check_secrets("\n".join(added), result_ver)
 
         return result_ver
 
-    def _check_syntax(self, path: Path, result: VerificationResult) -> None:
+    def _check_syntax(
+        self, path: Path, result: VerificationResult, content: str | None = None
+    ) -> None:
         """Check Python syntax of a file."""
         try:
             import ast
 
-            content = path.read_text(encoding="utf-8") if path.exists() else ""
+            if content is None:
+                content = path.read_text(encoding="utf-8") if path.exists() else ""
             if content.strip():
                 ast.parse(content, filename=str(path))
         except SyntaxError as e:
@@ -360,6 +414,22 @@ class CodebaseWriter:
     def all_diffs(self) -> str:
         return "\n".join(self._all_diffs)
 
+    def with_file_context(self, task: Task) -> Task:
+        """Copy of a MODIFY_FILE task that shows the model the file it must change."""
+        if task.type != TaskType.MODIFY_FILE or not task.target_path:
+            return task
+        try:
+            body = self._files.read_file(Path(task.target_path))
+        except (OSError, UnicodeDecodeError, PathTraversalError):
+            return task
+        note = (
+            f"Current content of {task.target_path}:\n{body}\n\n"
+            "Answer with one or more blocks in this format, and nothing else. Copy the "
+            "SEARCH lines exactly from the file above.\n"
+            "<<<<<<< SEARCH\noriginal lines\n=======\nnew lines\n>>>>>>> REPLACE"
+        )
+        return replace(task, context=f"{task.context}\n\n{note}".strip())
+
     async def apply(self, task: Task, result: TaskResult) -> bool:
         """Apply a task result to the codebase, with safety checks.
 
@@ -370,11 +440,26 @@ class CodebaseWriter:
         Returns:
             True if applied successfully, False if blocked by safety gate.
         """
+        try:
+            return await self._apply(task, result)
+        except (OSError, UnicodeError, PathTraversalError) as exc:
+            # The caller rolls back on False; an exception would skip that.
+            logger.error("Could not apply task %s: %s", task.id, exc)
+            return False
+
+    async def _apply(self, task: Task, result: TaskResult) -> bool:
         if not result.output:
             logger.warning("No output for task %s, skipping", task.id)
             return False
 
         content = result.output.strip()
+
+        if task.target_path:
+            try:
+                self._files.resolve(Path(task.target_path))
+            except PathTraversalError as exc:
+                logger.error("Refusing task %s: %s", task.id, exc)
+                return False
 
         # CodeWhale Phase 2: Snapshot before destructive operations
         if (
@@ -406,7 +491,11 @@ class CodebaseWriter:
         if task.type == TaskType.CODE_GEN:
             target = Path(task.target_path) if task.target_path else Path(f"{task.id}.py")
             if not self._dry_run:
-                self._files.create_file(target, content)
+                body = strip_code_fence(content, target)
+                if self._files.resolve(target).exists() and not is_fenced_file(content):
+                    logger.error("Answer for %s holds no edit; not replacing it", target)
+                    return False
+                self._files.create_file(target, body)
             logger.info("[dry-run] Would create: %s" if self._dry_run else "Created: %s", target)
 
         elif task.type == TaskType.MODIFY_FILE:
@@ -417,12 +506,22 @@ class CodebaseWriter:
                 # Optimization 4.3: Try SEARCH/REPLACE block patching first
                 search_replace_blocks = DiffEngine.parse_search_replace_blocks(content)
 
-                if search_replace_blocks and target.exists():
-                    # Apply SEARCH/REPLACE patches to the existing file
-                    original = self._files.read_file(target)
-                    patched = DiffEngine.apply_search_replace_blocks(
-                        original, search_replace_blocks
-                    )
+                exists = self._files.resolve(target).exists()
+                # A cut-off, empty or ambiguous block means the edit is incomplete.
+                starts = len(_EDIT_START.findall(content))
+                dividers = len(_EDIT_DIVIDER.findall(content))
+                if starts and not starts == dividers == len(search_replace_blocks):
+                    logger.error("Unclear SEARCH/REPLACE answer for %s; not modifying it", target)
+                    return False
+                if search_replace_blocks:
+                    # Apply SEARCH/REPLACE patches to the existing file. A block that
+                    # does not match means the edit is incomplete: change nothing.
+                    patched = self._files.read_file(target) if exists else ""
+                    for block in search_replace_blocks:
+                        if block.search not in patched:
+                            logger.error("SEARCH block not found in %s; not modifying it", target)
+                            return False
+                        patched = DiffEngine.apply_search_replace_blocks(patched, [block])
                     actual_content = patched
                     logger.info(
                         "Applied %d SEARCH/REPLACE blocks to %s",
@@ -430,16 +529,20 @@ class CodebaseWriter:
                         target,
                     )
                 else:
-                    # Fallback: use the full output as replacement content
-                    actual_content = content
+                    # Fallback: a complete file. An existing one is replaced only by a
+                    # fenced answer; bare text may be a refusal or a comment.
+                    actual_content = strip_code_fence(content, target)
+                    if exists and not is_fenced_file(content):
+                        logger.error("Answer for %s holds no edit; not modifying it", target)
+                        return False
 
-                ver = self._gate.verify(task, result, self._root)
+                ver = self._gate.verify(task, result, self._root, actual_content)
                 if ver.errors:
                     logger.error("Safety gate BLOCKED modification of %s: %s", target, ver.errors)
                     return False
 
                 # Generate diff before modifying
-                if target.exists():
+                if exists:
                     original = self._files.read_file(target)
                     diff = self._diffs.generate_diff(original, actual_content, str(target))
                     self._all_diffs.append(diff)

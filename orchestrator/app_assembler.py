@@ -15,6 +15,8 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .safety.secure_execution import PathTraversalError, SecurePath
+
 logger = logging.getLogger(__name__)
 
 
@@ -73,6 +75,14 @@ class AppAssembler:
                 logger.warning(
                     "Task %s produced empty output; skipping %s", task_id, task.target_path
                 )
+                continue
+
+            # The path comes from a model: keep it inside output_dir.
+            try:
+                SecurePath(output_dir, task.target_path)
+            except PathTraversalError as exc:
+                report.files_skipped.append(f"{task_id} (unsafe target_path)")
+                logger.error("Task %s refused: %s", task_id, exc)
                 continue
 
             dest = output_dir / task.target_path

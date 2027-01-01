@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .output_writer import _ext_for, _render_content, _strip_fences
+from .safety.secure_execution import PathTraversalError, SecurePath
 
 if TYPE_CHECKING:
     from .models import ProjectState, TaskType
@@ -148,6 +149,14 @@ class ProjectAssembler:
                 # Fallback: flat name identical to output_writer
                 ext = _ext_for(task.type, task_result.output)
                 dest = out / f"{task_id}_{task.type.value}{ext}"
+
+            try:
+                SecurePath(out, dest.relative_to(out).as_posix())
+            except (PathTraversalError, ValueError) as exc:
+                msg = f"Refusing to write {task_id} outside the output directory: {exc}"
+                logger.error(msg)
+                result.errors.append(msg)
+                continue
 
             if dest.exists() and not overwrite:
                 logger.debug("Skipping existing file: %s", dest)

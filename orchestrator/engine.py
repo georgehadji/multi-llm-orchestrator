@@ -935,7 +935,7 @@ class Orchestrator:
             )
 
             # Execute the task
-            result = await self._execute_task(task)
+            result = await self._execute_task(writer.with_file_context(task))
             results[task_id] = result
 
             if result.score < 0.5:
