@@ -258,16 +258,17 @@ class ProjectRunner:
             try:
                 # ── Resume detection ────────────────────────────────────
                 existing = await self._state_mgr.load_project(project_id)
-                if existing and existing.status in RESUMABLE_STATUSES:
-                    logger.info("Resuming project %s from checkpoint", project_id)
-                    given = self._run_ctx.active_policies if self._run_ctx else None
+                if existing and self._run_ctx:
+                    # Also when the project starts over: the rules belong to the project.
+                    given = self._run_ctx.active_policies
                     if given is None or given == PolicySet():
-                        if self._run_ctx:
-                            self._run_ctx.active_policies = existing.policies
+                        self._run_ctx.active_policies = existing.policies
                     else:
                         # Saved now, so the new rules also hold if this run is interrupted.
                         existing = dataclasses.replace(existing, policies=given)
                         await self._state_mgr.save_project(project_id, existing)
+                if existing and existing.status in RESUMABLE_STATUSES:
+                    logger.info("Resuming project %s from checkpoint", project_id)
                     state = await self._resumption_svc.resume(existing)
                     await self._state_mgr.save_project(project_id, state)
                     self._callables.log_summary(state)

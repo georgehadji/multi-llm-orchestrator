@@ -22,6 +22,7 @@ from orchestrator.models import (
     ROUTING_TABLE,
     Model,
     ProjectState,
+    ProjectStatus,
     Task,
     TaskStatus,
     TaskType,
@@ -543,6 +544,22 @@ async def test_empty_policy_set_does_not_lift_the_saved_policies(make, tmp_path)
 
     assert sent
     assert blocked not in {get_provider(m) for m, _ in sent}
+
+
+async def test_project_that_starts_over_keeps_its_policies(make, tmp_path):
+    """A saved project with a status that is not resumable runs again from the beginning."""
+    db = tmp_path / "shared.db"
+    orch, sent = make({"t": _task()}, db)
+    blocked = _top_provider(orch)
+    failed = _state(PolicySet(global_policies=[_block(blocked)]))
+    failed.status = ProjectStatus.SYSTEM_FAILURE
+    await orch.state_mgr.save_project("p", failed)
+
+    state = await orch.run_project("d", "c", project_id="p")
+
+    assert state.results["t"].status == TaskStatus.COMPLETED
+    assert blocked not in {get_provider(m) for m, _ in sent}
+    assert state.policies == failed.policies
 
 
 def _state(policies: PolicySet | None) -> ProjectState:
