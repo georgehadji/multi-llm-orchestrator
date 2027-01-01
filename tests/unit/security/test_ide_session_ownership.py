@@ -41,7 +41,7 @@ def _isolated(tmp_path, monkeypatch):
 
 @pytest.fixture
 def client() -> TestClient:
-    return TestClient(create_app())
+    return TestClient(create_app(), base_url="http://127.0.0.1")
 
 
 def _issue(principal_id: str) -> str:
@@ -176,10 +176,10 @@ class TestWebSocketUsesTheSamePath:
     def test_websocket_rejects_an_unauthenticated_client(self, monkeypatch) -> None:
         """The handshake must not be a second, softer auth implementation."""
         monkeypatch.setenv(ide_auth.AUTH_REQUIRED_ENV, "true")
-        client = TestClient(create_app())
+        client = TestClient(create_app(), base_url="http://127.0.0.1")
 
         with pytest.raises(Exception):  # noqa: B017 - starlette raises on policy close
-            with client.websocket_connect(f"/ws/{uuid.uuid4()}"):
+            with client.websocket_connect(f"ws://127.0.0.1/ws/{uuid.uuid4()}"):
                 pass
 
     @pytest.mark.asyncio
@@ -187,8 +187,10 @@ class TestWebSocketUsesTheSamePath:
         monkeypatch.setenv(ide_auth.AUTH_REQUIRED_ENV, "true")
         session = await get_session_manager().create_session(owner_id="alice")
         mallory = _issue("mallory")
-        client = TestClient(create_app())
+        client = TestClient(create_app(), base_url="http://127.0.0.1")
 
         with pytest.raises(Exception):  # noqa: B017
-            with client.websocket_connect(f"/ws/{session.id}", headers=_headers(mallory)):
+            with client.websocket_connect(
+                f"ws://127.0.0.1/ws/{session.id}", headers=_headers(mallory)
+            ):
                 pass

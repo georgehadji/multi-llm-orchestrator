@@ -8,8 +8,10 @@ import json
 import logging
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 # Simple logging setup
@@ -18,14 +20,20 @@ logging.basicConfig(
 )
 logger = logging.getLogger("ide_backend")
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .api.routes import router as api_router
 from . import auth
 from .auth import AuthError, authenticate, owns
 from .integration.orchestrator_bridge import get_orchestrator_bridge
 from ..security.ws_origin import check_ws_origin
-from .security import allowed_origins, remote_allowed, validate_bind_target
+from .security import (
+    DEFAULT_PORT,
+    allowed_hosts,
+    allowed_origins,
+    remote_allowed,
+    validate_bind_target,
+)
 from .session_manager import get_session_manager
 from .websocket.handlers import setup_websocket_handlers
 from .websocket_manager import get_connection_manager
@@ -41,8 +49,15 @@ MAX_WS_MESSAGE_BYTES = 1024 * 1024
 def create_app(
     orchestrator: Any | None = None,
     frontend_path: Path | None = None,
+    host: str = "127.0.0.1",
+    port: int = DEFAULT_PORT,
 ) -> FastAPI:
-    """Create and configure the FastAPI application."""
+    """Create and configure the FastAPI application.
+
+    `host` and `port` are what the server binds. They decide which origins and
+    Host headers are accepted.
+    """
+    origins = allowed_origins(port)
 
     app = FastAPI(
         title="AI Orchestrator IDE",
@@ -55,11 +70,21 @@ def create_app(
     # visits a same-origin client of this API (SEC-001).
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=allowed_origins(),
+        allow_origins=origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    hosts = allowed_hosts(host, origins)
+    if hosts is not None:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Any, exc: RequestValidationError) -> JSONResponse:
+        # Without the input: the default answer repeats it, and fails on a NaN.
+        detail = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+        return JSONResponse({"detail": detail}, status_code=422)
 
     # Initialize managers
     connection_manager = get_connection_manager()
@@ -84,7 +109,7 @@ def create_app(
         same `auth` module the REST routes use — a socket that authenticates
         differently from the routes is a second policy waiting to drift.
         """
-        if not check_ws_origin(websocket.headers, allowed_origins()):
+        if not check_ws_origin(websocket.headers, origins):
             await websocket.close(code=1008)
             return
         try:
@@ -161,7 +186,7 @@ def create_app(
 
 def run_ide_server(
     host: str = "127.0.0.1",
-    port: int = 8765,
+    port: int = DEFAULT_PORT,
     orchestrator: Any | None = None,
     frontend_path: Path | None = None,
     reload: bool = False,
@@ -181,7 +206,7 @@ def run_ide_server(
 
     import uvicorn
 
-    app = create_app(orchestrator=orchestrator, frontend_path=frontend_path)
+    app = create_app(orchestrator=orchestrator, frontend_path=frontend_path, host=host, port=port)
 
     logger.info(f"Starting IDE server on {host}:{port}")
     uvicorn.run(
