@@ -59,12 +59,14 @@ class PipelineRunner:
         max_parallel_tasks: int = 3,
         event_bus: Any = None,
         dashboard: Any = None,
+        budget: Any = None,
     ):
         self._pipeline = pipeline
         self._planner = planner
         self._max_parallel_tasks = max_parallel_tasks
         self._event_bus = event_bus
         self._dashboard = dashboard
+        self._budget = budget
 
     async def execute_all(
         self,
@@ -81,6 +83,9 @@ class PipelineRunner:
 
         ``persist_fn`` (optional) receives a snapshot of the results after every
         task, so a crashed or killed run leaves resumable state behind.
+
+        Tasks not started when the time budget runs out are left out of the
+        results, which makes the final status a resumable one.
         """
         levels = self._planner.get_execution_levels(tasks)
         semaphore = asyncio.Semaphore(self._max_parallel_tasks)
@@ -119,6 +124,9 @@ class PipelineRunner:
             async def run_one(tid: str) -> Any:
                 task = tasks[tid]
                 async with semaphore:
+                    if self._budget is not None and not self._budget.time_remaining():
+                        logger.warning("Time limit used up: task %s not started", tid)
+                        return None
                     if execute_task_fn:
                         try:
                             res = await execute_task_fn(task)

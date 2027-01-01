@@ -63,6 +63,16 @@ class ResumptionService:
         if remaining:
             logger.info("Resuming: %d tasks remaining", len(remaining))
             for task_id in remaining:
+                if not self._budget.time_remaining():
+                    # Left without a new result, so the run can be resumed again.
+                    logger.warning(
+                        "Time limit of %.0fs used up (%.0fs so far): task %s and later ones "
+                        "not started. Resume with a higher limit (--time) to run them.",
+                        self._budget.max_time_seconds,
+                        self._budget.elapsed_seconds,
+                        task_id,
+                    )
+                    break
                 if task_id in state.tasks:
                     task = state.tasks[task_id]
                     # Import directly from the module to bypass the operations

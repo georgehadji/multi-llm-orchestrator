@@ -922,6 +922,7 @@ class ServiceContainer:
             max_parallel_tasks=max_parallel_tasks,
             event_bus=event_bus,
             dashboard=None,  # wired later
+            budget=budget,
         )
 
         # Semantic cache — real SemanticCache wired by Orchestrator if needed;

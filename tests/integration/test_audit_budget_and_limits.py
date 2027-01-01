@@ -15,6 +15,7 @@ from orchestrator.infrastructure.llm_client import APIResponse
 from orchestrator.infrastructure.state import StateManager
 from orchestrator.models import (
     Model,
+    ProjectStatus,
     Task,
     TaskResult,
     TaskStatus,
@@ -158,3 +159,68 @@ async def test_verifier_without_budget_does_not_fail_a_good_task(make):
     assert not any(_is_verifier(s) for s in sent)
     assert not any("expert AI assistant" in (s or "") for s in sent)
     assert result.status == TaskStatus.COMPLETED
+
+
+# ── DA-27: the time limit stops new tasks ────────────────────────────────────
+
+
+async def test_no_task_starts_after_the_time_limit(make):
+    """Tasks left unstarted stay out of the results, so the run can be resumed."""
+    tasks = {"a": _task("a"), "b": _task("b", dependencies=["a"])}
+    orch = make(tasks=tasks, budget=Budget(max_usd=5, max_time_seconds=300))
+    started: list = []
+
+    async def execute(task, policy=None):
+        started.append(task.id)
+        orch.budget.original_start_time -= 400
+        return _result(task)
+
+    orch._execute_task = execute
+
+    state = await orch.run_project_with_tasks("d", "c", tasks, project_id="p")
+
+    assert started == ["a"]
+    assert list(state.results) == ["a"]
+    assert state.status == ProjectStatus.TIMEOUT
+
+
+async def test_resume_starts_no_task_after_the_time_limit(make):
+    from orchestrator.application.resumption_service import ResumptionService
+    from orchestrator.models import ProjectState
+
+    used_up = Budget(max_usd=5, max_time_seconds=300)
+    used_up.original_start_time -= 400
+    tasks = {"a": _task("a"), "b": _task("b")}
+    saved = ProjectState("d", "c", used_up, tasks, {}, {}, ProjectStatus.TIMEOUT, ["a", "b"])
+    started: list = []
+
+    async def execute(task, policy=None):
+        started.append(task.id)
+        return _result(task)
+
+    def resume(limit: float):
+        live = Budget(max_usd=5, max_time_seconds=limit)
+        return ResumptionService(live, {}, execute, make()._determine_final_status).resume(saved)
+
+    assert (await resume(300)).status == ProjectStatus.TIMEOUT
+    assert started == []
+
+    assert (await resume(3000)).status == ProjectStatus.SUCCESS
+    assert started == ["a", "b"]
+
+
+async def test_idle_time_before_a_run_does_not_use_up_its_time_limit(make):
+    """A server keeps one engine alive far longer than one run may take."""
+    tasks = {"t": _task()}
+    orch = make(tasks=tasks, budget=Budget(max_usd=5, max_time_seconds=300))
+    orch.budget.original_start_time -= 400
+
+    async def execute(task, policy=None):
+        return _result(task)
+
+    orch._execute_task = execute
+
+    state = await orch.run_project_with_tasks("d", "c", tasks)
+
+    assert list(state.results) == ["t"]
+    assert state.status == ProjectStatus.SUCCESS
