@@ -27,7 +27,7 @@ The input is the set of results so far. After each task the runner builds a `Pro
 3. `_state_to_dict` turns the state into JSON. Fields that `_task_to_dict`, `_result_to_dict` and `_budget_to_dict` do not name are lost here.
 4. After the last task, `StateCoordinator.determine_final_status` sets the status and `ProjectRunner.run_project` saves again.
 5. On the next run, `ProjectRunner.run_project` calls `StateManager.load_project` and puts the saved policies back in force, unless the caller gives new ones. If the status is not in `RESUMABLE_STATUSES` (`orchestrator/models.py`), the project starts from the beginning.
-6. Otherwise `orchestrator/application/resumption_service.py`, `ResumptionService.resume` copies the saved spend into the live `Budget`, keeps the new run's limits, and runs the remaining tasks one after another. `DEGRADED` tasks are not run again.
+6. Otherwise `orchestrator/application/resumption_service.py`, `ResumptionService.resume` copies the saved spend into the live `Budget`, keeps the new run's limits, and runs the remaining tasks one after another. `DEGRADED` tasks are not run again. Once the time limit is used up it starts no more tasks.
 7. The resumed state is saved once, after all remaining tasks. A crash during a resume loses the tasks that resume had finished.
 
 ## If you change this
