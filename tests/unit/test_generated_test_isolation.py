@@ -9,6 +9,7 @@ import pytest
 
 from orchestrator.application.decomposer import Decomposer
 from orchestrator.domain.task_factory import OFFERED_VALIDATORS
+from orchestrator.infrastructure.state import _task_from_dict, _task_to_dict
 from orchestrator.models import Model
 from orchestrator.quality import validators
 from orchestrator.structured_outputs import TaskInput
@@ -146,6 +147,50 @@ def test_null_path_and_language_become_empty(parse):
     assert (task.target_path, task.target_language) == ("", "")
 
 
+def test_structured_decomposition_survives_malformed_fields():
+    for value in (None, "python_syntax", 3, [None, {}]):
+        item = TaskInput(**_item(hard_validators=value, target_language=None))
+        assert item.to_task().hard_validators == []
+        assert item.target_language == ""
+
+
+def test_target_language_survives_a_resume():
+    task = _parse_whole(_item(target_language="python"))
+
+    assert _task_from_dict(_task_to_dict(task)).target_language == "python"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        'Here it is:\n```json\n{"a": 1}\n```',
+        '```json\n{"a": "```"}\n```',
+        '```json\n{"a": 1}\n```\nRun it with `x`.',
+        '/** Author: Someone */\n{"a": 1}',
+        '```json\n/** Author: Someone */\n{"a": 1}\n```',
+    ],
+)
+def test_json_that_is_written_correctly_is_accepted(answer):
+    assert validators.validate_json_schema(answer).passed
+
+
+def test_json_validator_does_not_judge_a_python_file():
+    task = _parse_whole(_item(target_path="src/export.py", hard_validators=["json_schema"]))
+
+    assert validators.filter_validators_for_task(task, "x = 1") == []
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import os\nKEY = os.getenv('K', 'd')\nprint(undefined_name)",
+        "x = 1  # not from environ\nx.missing",
+    ],
+)
+def test_reading_settings_does_not_excuse_broken_code(code):
+    assert not validators.validate_pytest(code).passed
+
+
 async def test_both_decomposition_paths_ask_for_the_validators():
     systems = []
 
@@ -172,6 +217,7 @@ DOCUMENT = "\\documentclass{article}\\begin{document}Hi\\end{document}"
         (DOCUMENT, "! LaTeX Error: File `rare.sty' not found.", True),
         (DOCUMENT, "! Undefined control sequence.", False),
         (f"/** Author: Someone */\n{DOCUMENT}", None, True),
+        (f"Built on `\\documentclass{{x}}`.\n```latex\n{DOCUMENT}\n```", None, True),
         (f"```\n{DOCUMENT}\n```", None, True),
         (
             DOCUMENT,
