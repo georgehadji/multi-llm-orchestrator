@@ -172,7 +172,7 @@ class ProjectAssembler:
             dest.parent.mkdir(parents=True, exist_ok=True)
 
             # Render content
-            content = _render_content_for_ext(task.type, task_result.output, dest.suffix)
+            content = _render_content_for_ext(task.type, task_result.output, _ext_of(dest))
 
             try:
                 dest.write_text(content, encoding="utf-8")
@@ -223,6 +223,16 @@ class ProjectAssembler:
 # ── Content rendering ─────────────────────────────────────────────────────────
 
 
+def _ext_of(path: Path) -> str:
+    """Return the extension that says how to render *path*, for a name without one too."""
+    name = path.name.lower()
+    if name.startswith("dockerfile"):
+        return ".dockerfile"
+    if path.suffix or name.startswith(".") or name.endswith("file"):
+        return path.suffix  # also .gitignore, Makefile, Procfile
+    return ".txt"  # README, LICENSE
+
+
 def _render_content_for_ext(task_type: TaskType, raw_output: str, ext: str) -> str:
     """
     Render content for an arbitrary file extension (``""`` for a file without one).
@@ -237,7 +247,7 @@ def _render_content_for_ext(task_type: TaskType, raw_output: str, ext: str) -> s
     """
     ext_lower = ext.lower()
 
-    if ext_lower in (".md", ".markdown"):
+    if ext_lower in (".md", ".markdown", ".mdx", ".adoc"):
         return raw_output
 
     if ext_lower in (".txt", ".rst"):

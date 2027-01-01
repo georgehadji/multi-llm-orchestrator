@@ -71,7 +71,9 @@ class AppVerifier:
     so they can be mocked in tests.
     """
 
-    _JS_APP_TYPES = frozenset({"nextjs", "react-fastapi", "html"})
+    _JS_APP_TYPES = frozenset(
+        {"nextjs", "react-fastapi", "html", "react-ts", "react-js", "vue-ts", "threejs"}
+    )
     # These do their work and exit; only a server must still be running.
     _RUN_ONCE_APP_TYPES = frozenset({"cli", "script", "library", "generic"})
 
@@ -85,6 +87,14 @@ class AppVerifier:
         """
         output_dir = Path(output_dir)
         report = VerifyReport()
+
+        if profile.app_type == "static":
+            # Nothing to install, test or start: a browser opens the page.
+            report.local_install_ok = report.tests_passed = True
+            report.startup_ok = (output_dir / "index.html").exists()
+            if not report.startup_ok:
+                report.errors.append("The site has no index.html")
+            return report
 
         is_js = profile.app_type in self._JS_APP_TYPES
         # On Windows npm is npm.cmd, which subprocess only finds by full path.
@@ -194,6 +204,13 @@ class AppVerifier:
             elif proc.returncode == 0 and profile.app_type in self._RUN_ONCE_APP_TYPES:
                 report.startup_ok = True
                 logger.debug("Startup check passed (ran to completion)")
+            elif (
+                proc.returncode == 2
+                and profile.app_type == "cli"
+                and b"usage:" in proc.stderr.read().lower()
+            ):
+                report.startup_ok = True
+                logger.debug("Startup check passed (asked for an argument)")
             else:
                 report.startup_ok = False
                 report.errors.append(f"App exited immediately with code {proc.returncode}")

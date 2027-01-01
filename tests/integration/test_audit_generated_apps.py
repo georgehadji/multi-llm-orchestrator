@@ -7,6 +7,7 @@ generated package and the one that runs a generated test.
 
 from __future__ import annotations
 
+import ast
 import json
 import subprocess
 import sys
@@ -31,7 +32,7 @@ from orchestrator.models import (
     TaskType,
 )
 from orchestrator.output_organizer import OutputOrganizer
-from orchestrator.output_writer import _extract_code_for_py_task, _render_content
+from orchestrator.output_writer import _ext_for, _extract_code_for_py_task, _render_content
 from orchestrator.project_mgmt.assembler import ProjectAssembler
 from orchestrator.web_assembler import WebProjectAssembler
 
@@ -91,6 +92,30 @@ def test_pyproject_with_extras_stays_valid_toml(tmp_path, listed):
     assert data["tool"]["x"]["dev-dependencies"] == ["keep"]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[project]\nname = "a"\n  dependencies = ["old"]\n',
+        '[tool.hatch.envs.test]\ndependencies = ["keep"]\n\n[project]\nname = "a"\n'
+        'dependencies = ["old"]\n',
+        '[project]\nname = "a"\ndependencies = [\n  "t[x]; extra == \\"d]\\"",\n]\n',
+    ],
+    ids=["indented", "other-section-first", "escaped-quotes"],
+)
+def test_only_the_dependencies_of_the_project_are_replaced(tmp_path, text):
+    tomllib = pytest.importorskip("tomllib")
+    (tmp_path / "pyproject.toml").write_text(text, encoding="utf-8")
+    (tmp_path / "main.py").write_text("import httpx\n", encoding="utf-8")
+
+    DependencyResolver().resolve(tmp_path)
+
+    data = tomllib.loads((tmp_path / "pyproject.toml").read_text(encoding="utf-8"))
+    (dependency,) = data["project"]["dependencies"]
+    assert dependency.startswith("httpx")
+    if "tool" in data:
+        assert data["tool"]["hatch"]["envs"]["test"]["dependencies"] == ["keep"]
+
+
 # ── DA-18: start-up check by app type ────────────────────────────────────────
 
 
@@ -115,10 +140,36 @@ def test_only_a_server_must_still_be_running(tmp_path, monkeypatch, app_type, co
     assert AppVerifier().verify_local(tmp_path, profile).startup_ok is ok
 
 
+@pytest.mark.parametrize(
+    ("message", "ok"), [(b"usage: cli.py [-h] {add}\n", True), (b"Traceback: boom\n", False)]
+)
+def test_cli_that_asks_for_an_argument_starts(tmp_path, monkeypatch, message, ok):
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: MagicMock(returncode=0))
+    proc = MagicMock(returncode=2)
+    proc.poll.return_value = 2
+    proc.stderr.read.return_value = message
+    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: proc)
+    profile = SimpleNamespace(app_type="cli", test_command="pytest", run_command="app")
+
+    assert AppVerifier().verify_local(tmp_path, profile).startup_ok is ok
+
+
+@pytest.mark.parametrize("has_page", [True, False])
+def test_static_site_needs_only_its_page(tmp_path, monkeypatch, has_page):
+    monkeypatch.setattr(subprocess, "run", MagicMock(side_effect=AssertionError("not needed")))
+    monkeypatch.setattr(subprocess, "Popen", MagicMock(side_effect=AssertionError("not needed")))
+    if has_page:
+        (tmp_path / "index.html").write_text("<p>hi</p>", encoding="utf-8")
+    profile = SimpleNamespace(app_type="static", test_command="", run_command="open index.html")
+
+    assert AppVerifier().verify_local(tmp_path, profile).success is has_page
+
+
 # ── DA-19: npm on Windows ────────────────────────────────────────────────────
 
 
-def test_npm_is_started_by_its_full_path(tmp_path, monkeypatch):
+@pytest.mark.parametrize("app_type", ["nextjs", "react-ts", "react-js", "vue-ts", "threejs"])
+def test_npm_is_started_by_its_full_path(tmp_path, monkeypatch, app_type):
     (tmp_path / "package.json").write_text("{}", encoding="utf-8")
     started: list[str] = []
 
@@ -128,7 +179,7 @@ def test_npm_is_started_by_its_full_path(tmp_path, monkeypatch):
 
     monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}.cmd")
     monkeypatch.setattr(subprocess, "run", run)
-    profile = SimpleNamespace(app_type="nextjs", test_command="", run_command="")
+    profile = SimpleNamespace(app_type=app_type, test_command="npm test", run_command="npm run dev")
 
     AppVerifier().verify_local(tmp_path, profile)
     DependencyResolver().resolve(tmp_path)
@@ -159,6 +210,26 @@ async def test_build_without_results_is_not_a_success(tmp_path, monkeypatch, sta
 
     assert result.success is False
     assert any("no file" in error for error in result.errors)
+
+
+@pytest.mark.parametrize("failed_run", [True, False])
+async def test_build_with_a_missing_part_is_not_a_success(tmp_path, monkeypatch, failed_run):
+    state = _state(
+        (_task("a", target_path="README.md"), "# App"),
+        (_task("b", target_path="" if failed_run else "main.py"), ""),
+    )
+    if failed_run:
+        state.status = ProjectStatus.SYSTEM_FAILURE
+    builder = AppBuilder()
+    monkeypatch.setattr(builder, "_run_orchestrator", AsyncMock(return_value=state))
+    monkeypatch.setattr(
+        builder._verifier, "verify_local", lambda *_a: SimpleNamespace(success=True)
+    )
+
+    result = await builder.build("d", "c", tmp_path, app_type_override="script")
+
+    assert result.success is False
+    assert result.errors
 
 
 async def test_build_with_a_written_file_is_a_success(tmp_path, monkeypatch):
@@ -240,6 +311,70 @@ def test_web_project_loads_module_code_as_a_module(tmp_path):
     assert '<script type="module" src="script.js"' in html
 
 
+def test_web_project_does_not_take_a_call_for_a_module(tmp_path):
+    page = "<html><body><script>\nexportTasks();\nimportData(f);\n</script></body></html>"
+
+    app = _site(tmp_path, (_task(language="html"), page))
+
+    assert "module" not in (app / "index.html").read_text(encoding="utf-8")
+
+
+def test_web_project_keeps_the_css_and_js_that_came_with_the_page(tmp_path):
+    page = (
+        '<html><head><link rel="stylesheet" href="style.css"></head>'
+        '<body><p>hi</p><script src="script.js"></script></body></html>'
+    )
+    answer = f"```html\n{page}\n```\n```css\np{{}}\n```\n```js\ngo();\n```"
+
+    app = _site(tmp_path, (_task(), answer))
+
+    assert (app / "style.css").read_text(encoding="utf-8") == "p{}"
+    assert (app / "script.js").read_text(encoding="utf-8") == "go();"
+
+
+def test_web_project_links_inside_a_page_without_head_and_body(tmp_path):
+    page = "<!DOCTYPE html>\n<title>T</title>\n<style>p{}</style><p>hi</p><script>go()</script>"
+
+    html = (_site(tmp_path, (_task(language="html"), page)) / "index.html").read_text("utf-8")
+
+    assert html.startswith("<!DOCTYPE html>\n<title>T</title>")
+    assert html.index("style.css") < html.index("<p>hi</p>") < html.index("script.js")
+
+
+def test_web_project_does_not_link_inside_a_comment(tmp_path):
+    page = (
+        "<html><head><!-- </head> --><style>p{}</style></head>"
+        "<body><script>go()</script><!-- </body> --></body></html>"
+    )
+
+    html = (_site(tmp_path, (_task(language="html"), page)) / "index.html").read_text("utf-8")
+
+    assert html.index("-->") < html.index("style.css") < html.index("<body>")
+    assert html.index("<!-- </body> -->") < html.index("script.js")
+
+
+def test_web_project_keeps_the_media_of_a_style_block(tmp_path):
+    page = '<html><head><style media="print">nav{display:none}</style></head><body></body></html>'
+
+    app = _site(tmp_path, (_task(language="html"), page))
+
+    css = (app / "style.css").read_text(encoding="utf-8")
+    assert css.split() == ["@media", "print", "{", "nav{display:none}", "}"]
+
+
+@pytest.mark.parametrize("src", ["script.js", "./script.js", "/script.js"])
+def test_web_project_defers_the_script_that_the_page_links(tmp_path, src):
+    page = (
+        f'<html><head><script src="{src}"></script></head>'
+        "<body><p id=a></p><script>a.textContent = 1</script></body></html>"
+    )
+
+    html = (_site(tmp_path, (_task(language="html"), page)) / "index.html").read_text("utf-8")
+
+    assert html.count("script.js") == 1
+    assert '<script src="script.js" defer></script>' in html
+
+
 def test_web_project_takes_inline_code_only_from_the_page_it_writes(tmp_path):
     draft = "<html><body><script>const app = 1;</script></body></html>"
     final = "<html><body><main>longer</main><script>const app = 2;</script></body></html>"
@@ -300,6 +435,18 @@ def test_generated_package_can_be_imported(tmp_path, with_pydantic):
     assert done.stdout.split() == ["0.1.0", "0.1.0"]
 
 
+def test_generated_package_survives_any_description(tmp_path):
+    description = 'Tool for C:\\users\\new """paths"""\\'
+    assembler = ProjectAssembler(tmp_path, _state((_task(), "x = 1"), description=description))
+    assembler._generate_directory_structure()
+    assembler._generate_config_layer()
+
+    (source,) = (tmp_path / "src").glob("*/__init__.py")
+    docstring = ast.get_docstring(ast.parse(source.read_text(encoding="utf-8")))
+    assert docstring is not None
+    assert description in docstring
+
+
 # ── DA-40: code extraction ───────────────────────────────────────────────────
 
 
@@ -332,6 +479,40 @@ def test_unfenced_python_with_a_fenced_example_is_kept_whole():
     assert _extract_code_for_py_task(code).strip() == code.strip()
 
 
+_SHELL = "#!/bin/sh\ncat > README.md <<EOF\n```bash\nnpm start\n```\nEOF\nnpm install"
+_README = "My app.\n\n```bash\nnpm start\n```\n\nEnjoy."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Install first:\n```pip install flask```\n\nThen:\n```python\nimport os\n```",
+        "1. ```bash\n   pip install x\n   ```\n2. The module:\n```python\nimport os\n```",
+        "Here is the file: ```python\nimport os\n```",
+        "```bash\npip install x\n```\n\n```\nimport os\n```",
+        "Here:\r\n```python\r\nimport os\r\n```\r\nDone.",
+    ],
+    ids=["one-line-fence", "numbered-list", "fence-after-prose", "untagged-after-shell", "crlf"],
+)
+def test_python_is_found_between_other_fences(text):
+    assert _extract_code_for_py_task(text).strip() == "import os"
+
+
+def test_fenced_python_with_a_fenced_example_is_kept_whole():
+    code = '"""Tool.\n\n```bash\nrun\n```\n"""\n\nx = 1'
+
+    assert _extract_code_for_py_task(f"Here:\n```python\n{code}\n```\nDone.").strip() == code
+
+
+def test_raw_task_file_is_named_after_its_main_code():
+    script = '"""Tool.\n\n```bash\npip install x\n```\n"""\nx = 1\n'
+    steps = "1. ```bash\n   pip install x\n   ```\n2. The module:\n```python\nx = 1\n```"
+
+    assert _ext_for(TaskType.CODE_GEN, script) == ".py"
+    assert _ext_for(TaskType.CODE_GEN, steps) == ".py"
+    assert _ext_for(TaskType.CODE_GEN, "```bash\nls\n```") == ".sh"
+
+
 @pytest.mark.parametrize(
     ("path", "output", "written"),
     [
@@ -343,6 +524,26 @@ def test_unfenced_python_with_a_fenced_example_is_kept_whole():
         ("a.tsx", "```bash\nnpm i\n```\n```typescript\nlet a = 1;\n```", "let a = 1;"),
         ("tsconfig.json", "```json\n{\n  // strict\n}\n```", "{\n  // strict\n}"),
         ("README.md", "# App\n\n```bash\nnpm i\n```", "# App\n\n```bash\nnpm i\n```"),
+        ("package.json", "```bash\nnpm i\n```\n```json\n{}\n```", "{}"),
+        ("a.rs", "```bash\ncargo add serde\n```\n```rust\nfn a() {}\n```", "fn a() {}"),
+        ("a.go", "```bash\ngo get x\n```\n```go\npackage a\n```", "package a"),
+        ("A.java", "```xml\n<dependency/>\n```\n```java\nclass A {}\n```", "class A {}"),
+        ("a.mjs", "```bash\nnpm i\n```\n```js\nrun()\n```", "run()"),
+        ("A.vue", "```bash\nnpm i\n```\n```vue\n<template/>\n```", "<template/>"),
+        ("Dockerfile", "```bash\ndocker build .\n```\n```dockerfile\nFROM a\n```", "FROM a"),
+        ("run.sh", "```python\nx = 1\n```\n```shell\nls\n```", "ls"),
+        ("run.sh", _SHELL, _SHELL),
+        ("run.sh", f"```bash\n{_SHELL}\n```", _SHELL),
+        ("a.js", "const md = `\n```bash\nrun\n```\n`;", "const md = `\n```bash\nrun\n```\n`;"),
+        (
+            "a.yaml",
+            "title: x\ndescription: |\n  ```\n  a: 1\n  ```\nb: 2",
+            "title: x\ndescription: |\n  ```\n  a: 1\n  ```\nb: 2",
+        ),
+        ("a.js", "a.js:\n```js\nrun()\n```", "run()"),
+        ("a.js", "Here:\n```js\nrun()", "run()"),
+        ("README", _README, _README),
+        ("docs/guide.mdx", _README, _README),
         ("Makefile", "serve:\n\topen http://localhost", "serve:\n\topen http://localhost"),
     ],
 )

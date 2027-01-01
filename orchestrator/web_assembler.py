@@ -75,7 +75,18 @@ _INLINE_SCRIPT = re.compile(
 
 
 # A static import or export, which a browser accepts only in a module
-_MODULE_CODE = re.compile(r"""^\s*(?:import\s*[\w{*"']|export\s*[\w{*])""", re.MULTILINE)
+_MODULE_CODE = re.compile(
+    r"""^\s*(?:import(?:\s+[\w{*]|\s*[{*"'])|export(?:\s+\w|\s*[{*]))""", re.MULTILINE
+)
+
+
+_INLINE_STYLE = re.compile(r"<style([^>]*)>(.*?)</style>", re.DOTALL | re.IGNORECASE)
+
+# The page's own references to the two files that are written beside it
+_LINKS_CSS = re.compile(r"""href\s*=\s*["']?\.?/?style\.css\b""", re.IGNORECASE)
+_LINKS_JS = re.compile(
+    r"""<script\b[^>]*\bsrc\s*=\s*["']?\.?/?script\.js\b[^>]*>\s*</script>""", re.IGNORECASE
+)
 
 
 class WebProjectAssembler:
@@ -94,6 +105,7 @@ class WebProjectAssembler:
         css_parts: list[str] = []
         js_parts: list[str] = []
         best_html: str = ""
+        best_output: str = ""
 
         for task_id in state.execution_order or state.results:
             result = state.results.get(task_id)
@@ -106,11 +118,19 @@ class WebProjectAssembler:
 
             if ext == ".html":
                 # Track the best (largest) HTML file for index.html
-                best_html = max(best_html, _extract_code(output, ext), key=len)
+                html = _extract_code(output, ext)
+                if len(html) > len(best_html):
+                    best_html, best_output = html, output
             elif ext == ".css":
                 css_parts.append(_extract_code(output, ext))
             elif ext in (".js", ".ts"):
                 js_parts.append(_extract_code(output, ext))
+
+        # The same answer may hold the two files that the page links.
+        if _LINKS_CSS.search(best_html):
+            css_parts += _extract_blocks(best_output, "css")
+        if _LINKS_JS.search(best_html):
+            js_parts += _extract_blocks(best_output, "js", "javascript")
 
         # Also extract inline <style> and <script> from that page. Code of the pages
         # that are not written would clash with it, as in two "const app".
@@ -196,10 +216,23 @@ def _extract_code(output: str, ext: str) -> str:
     return _extract_code_for_py_task(output, f"file{ext}").strip()
 
 
+def _extract_blocks(output: str, *langs: str) -> list[str]:
+    from .output_writer import _code_blocks
+
+    return [code.strip() for lang, code in _code_blocks(output) if lang in langs]
+
+
 def _extract_inline_css(html: str) -> str:
     """Extract content from <style> blocks in HTML."""
-    matches = re.findall(r"<style[^>]*>(.*?)</style>", html, re.DOTALL | re.IGNORECASE)
-    return "\n\n".join(m.strip() for m in matches if m.strip())
+    parts = []
+    for attributes, css in _INLINE_STYLE.findall(html):
+        media = re.search(r"""\bmedia\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", attributes)
+        css = css.strip()
+        if css and media:
+            css = f"@media {media[1] or media[2] or media[3] or 'all'} {{\n{css}\n}}"
+        if css:
+            parts.append(css)
+    return "\n\n".join(parts)
 
 
 def _extract_inline_js(html: str) -> str:
@@ -210,27 +243,34 @@ def _extract_inline_js(html: str) -> str:
 def _strip_inline_css_js(html: str) -> str:
     """Remove inline <style> and non-CDN <script> blocks from HTML."""
     # Remove <style> blocks
-    html = re.sub(r"<style[^>]*>.*?</style>", "", html, flags=re.DOTALL | re.IGNORECASE)
+    html = _INLINE_STYLE.sub("", html)
     # Remove non-CDN <script> blocks
     return _INLINE_SCRIPT.sub("", html)
 
 
 def _link_assets(html: str, *, css: bool, js: bool, module: bool) -> str:
     """Reference style.css and script.js, which hold what was cut out of the page."""
-    if css and not re.search(r"""href\s*=\s*["']?(?:\./)?style\.css\b""", html, re.IGNORECASE):
+    if css and not _LINKS_CSS.search(html):
         html = _insert_before(
             r"</head>|<body\b", '<link rel="stylesheet" href="style.css">\n', html
         )
-    if js and not re.search(r"""src\s*=\s*["']?(?:\./)?script\.js\b""", html, re.IGNORECASE):
+    if js:
         kind = 'type="module" ' if module else ""
-        tag = f'<script {kind}src="script.js" defer></script>\n'
-        html = _insert_before(r"</body>|</html>|\Z", tag, html)
+        tag = f'<script {kind}src="script.js" defer></script>'
+        # The file now also holds inline code, which expects the page to be there.
+        html, linked = _LINKS_JS.subn(tag, html, count=1)
+        if not linked:
+            html = _insert_before(r"</body>|</html>|\Z", tag + "\n", html)
     return html
 
 
 def _insert_before(pattern: str, tag: str, html: str) -> str:
-    match = re.search(pattern, html, re.IGNORECASE)
-    at = match.start() if match else 0
+    """Insert *tag* before *pattern*, or after the start of a page that has no such tag."""
+    found = re.finditer(rf"<!--.*?-->|({pattern})", html, re.IGNORECASE | re.DOTALL)
+    at = next((m.start() for m in found if m[1] is not None), None)
+    if at is None:
+        start = r"(?:\s*(?:<!doctype[^>]*>|<html[^>]*>|<meta[^>]*>|<title[^>]*>.*?</title>))*"
+        at = re.match(start, html, re.IGNORECASE | re.DOTALL).end()
     return html[:at] + tag + html[at:]
 
 

@@ -25,6 +25,7 @@ from orchestrator.app_assembler import AppAssembler, AssemblyReport
 from orchestrator.app_verifier import AppVerifier, VerifyReport
 from orchestrator.architecture_advisor import ArchitectureAdvisor
 from orchestrator.engine_core.dep_resolver import DependencyResolver, ResolveReport
+from orchestrator.models import ProjectStatus
 from orchestrator.scaffold import ScaffoldEngine
 
 if TYPE_CHECKING:
@@ -136,6 +137,12 @@ class AppBuilder:
                     f"{project_state.status.value}: {len(tasks) - len(results)} of "
                     f"{len(tasks)} tasks were not run"
                 )
+
+            missing = [s for s in assembly.files_skipped if not s.endswith("(no target_path)")]
+            if missing:
+                result.errors.append(f"Files of the app were not written: {', '.join(missing)}")
+            if project_state.status is ProjectStatus.SYSTEM_FAILURE and results:
+                result.errors.append(f"The run ended with status {project_state.status.value}")
 
             if len(assembly.files_skipped) == len(results):
                 # The scaffold alone passes verification, so this must be said here.

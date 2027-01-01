@@ -233,12 +233,19 @@ class DependencyResolver:
         # Replace existing dependencies = [...] block
         import re  # noqa: PLC0415 — local import to avoid top-level dependency
 
+        # Other sections may have a list of the same name.
+        project = re.search(r"^[ \t]*\[project\]", content, re.MULTILINE)
+        start = project.end() if project else 0
         # Strings and comments are matched whole: the "]" in "uvicorn[standard]" ends nothing.
-        pattern = r"""^dependencies\s*=\s*\[(?:[^\]"'#]|"[^"\n]*"|'[^'\n]*'|#[^\n]*\n)*\]"""
-        if re.search(pattern, content, re.MULTILINE):
-            new_content = re.sub(
-                pattern, lambda _: new_deps_block, content, count=1, flags=re.MULTILINE
-            )
+        pattern = re.compile(
+            r"""^[ \t]*dependencies\s*=\s*"""
+            r"""\[(?:[^\]"'#]|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*\n)*\]""",
+            re.MULTILINE,
+        )
+        next_section = re.compile(r"^[ \t]*\[[\w.-]", re.MULTILINE).search(content, start)
+        end = next_section.start() if project and next_section else len(content)
+        if match := pattern.search(content, start, end):
+            new_content = content[: match.start()] + new_deps_block + content[match.end() :]
             if new_content != content:
                 pyproject_path.write_text(new_content, encoding="utf-8")
                 logger.debug("Updated pyproject.toml dependencies")

@@ -240,11 +240,50 @@ _LANG_EXT: dict[str, str] = {
     "tsx": ".tsx",
 }
 
-# A model may tag any of these files as plain JavaScript or TypeScript.
-_SCRIPT_EXTS = {".js", ".jsx", ".ts", ".tsx"}
+# The same for files that only a task's target path can ask for
+_TARGET_LANG_EXT: dict[str, str] = {
+    **_LANG_EXT,
+    "json": ".json",
+    "jsonc": ".json",
+    "shell": ".sh",
+    "zsh": ".sh",
+    "rust": ".rs",
+    "rs": ".rs",
+    "go": ".go",
+    "golang": ".go",
+    "java": ".java",
+    "kotlin": ".kt",
+    "ruby": ".rb",
+    "c": ".c",
+    "cpp": ".cpp",
+    "c++": ".cpp",
+    "csharp": ".cs",
+    "cs": ".cs",
+    "c#": ".cs",
+    "swift": ".swift",
+    "php": ".php",
+    "vue": ".vue",
+    "svelte": ".svelte",
+}
 
-# A fenced block that starts on its own line: (language tag, code)
-_CODE_BLOCK = re.compile(r"^[ \t]*```([\w+#.-]*)[^\n]*\n(.*?)```", re.DOTALL | re.MULTILINE)
+# A model may tag any of these files as plain JavaScript or TypeScript.
+_SCRIPT_EXTS = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
+
+# The line that opens a fenced block: on its own, in a list item, or after prose
+# if it has a language tag. "```pip install x```" on one line opens nothing.
+_OPENING_FENCE = re.compile(
+    r"(?:[^`\n]*[ \t](?=`{3,}[\w+#.-]+\s*$)|[ \t]*(?:(?:[-*>]|\d+[.)])[ \t]+)?)"
+    r"(`{3,})([\w+#.-]*)[^`\n]*$"
+)
+_TAGGED_FENCE = re.compile(r"[ \t]*(`{3,})([\w+#.-]+)[^`\n]*$")
+_CLOSING_FENCE = re.compile(r"(`{3,})\s*$")
+
+# Text that starts as code and not as prose, a heading or a file name over a fence.
+# shortcut: a guess from the first two lines, replace it if answers get a fixed format
+_STARTS_AS_CODE = re.compile(
+    r"\s*(?:#!|(?:const|let|var|function|class|import|export)\s"
+    r"|(?![\w./-]+\.\w+:?\s*\n)[a-z@.$_{</][^\n]*\n\s*[^\s`])"
+)
 
 
 def write_output_dir(
@@ -402,26 +441,30 @@ def _ext_for(task_type: TaskType, output: str, target_language: str = "") -> str
     ext = _EXT.get(task_type, ".md")
 
     if ext == ".py":
+        if "```" in output and _is_python(output):
+            return ".py"  # a fence in a docstring
+        _target_to_ext = {
+            "html": ".html",
+            "css": ".css",
+            "scss": ".scss",
+            "javascript": ".js",
+            "js": ".js",
+            "typescript": ".ts",
+            "ts": ".ts",
+            "jsx": ".jsx",
+            "tsx": ".tsx",
+            "python": ".py",
+        }
+        target_ext = _target_to_ext.get(target_language, ".py")
         # Peek at the first fenced block language tag
-        m = re.search(r"```(\w+)", output)
-        lang_ext = _LANG_EXT.get(m.group(1).lower(), ".py") if m else ".py"
-        if lang_ext != ".py":
-            return lang_ext
+        exts = [_LANG_EXT.get(lang, ".py") for lang, _ in _code_blocks(output) if lang]
+        if exts and exts[0] == ".sh" and target_ext in exts:
+            return target_ext  # the shell block only says what to install
+        if exts and exts[0] != ".py":
+            return exts[0]
         # Fallback: use target_language from Task model if available
         if target_language:
-            _target_to_ext = {
-                "html": ".html",
-                "css": ".css",
-                "scss": ".scss",
-                "javascript": ".js",
-                "js": ".js",
-                "typescript": ".ts",
-                "ts": ".ts",
-                "jsx": ".jsx",
-                "tsx": ".tsx",
-                "python": ".py",
-            }
-            return _target_to_ext.get(target_language, ".py")
+            return target_ext
         # Default: keep .py for actual Python code
         return ".py"
 
@@ -487,8 +530,9 @@ def _extract_code_for_py_task(text: str, filename: str = "") -> str:
 
     The extension of *filename* says which language is wanted; without one it is
     Python. Strategy:
-    1. Text that is already valid Python → unchanged, even with fences in a docstring
-    2. The first fenced block in the wanted language, else the first fenced block
+    1. Text that is code already → unchanged, even with fences in a docstring
+    2. The first fenced block in the wanted language, else the first one that is
+       not a shell command, else the first one
     3. Python only: from the first top-level Python statement at column 0
     4. Otherwise the text, without a fence that was never closed
 
@@ -498,12 +542,18 @@ def _extract_code_for_py_task(text: str, filename: str = "") -> str:
     ext = Path(filename).suffix.lower() or ".py"
     is_python = ext == ".py"
 
-    if is_python and "```" in text and _is_python(text):
-        return post_process_code(text, filename)
+    if "```" in text:
+        if is_python and _is_python(text):
+            return post_process_code(text, filename)
+        if not is_python and _STARTS_AS_CODE.match(text):
+            return text
 
-    blocks = [(lang.lower(), code) for lang, code in _CODE_BLOCK.findall(text)]
+    blocks = _code_blocks(text)
     if blocks:
-        lang, code = next((b for b in blocks if _same_language(b[0], ext)), blocks[0])
+        lang, code = next(
+            (b for b in blocks if _same_language(b[0], ext)),
+            next((b for b in blocks if not _same_language(b[0], ".sh")), blocks[0]),
+        )
         if not is_python or (lang and not _same_language(lang, ext)):
             return code
     elif not is_python:
@@ -518,9 +568,54 @@ def _extract_code_for_py_task(text: str, filename: str = "") -> str:
     return post_process_code(code, filename)
 
 
+def _code_blocks(text: str, nested: bool = True) -> list[tuple[str, str]]:
+    """
+    Return (language tag, code) of each fenced block in *text*.
+
+    A tagged fence inside a block opens an example that belongs to the block. If
+    the fences then do not add up, one was not closed: the text is read again with
+    each tagged fence starting a block of its own. The last block may be cut off.
+    """
+    blocks: list[tuple[str, str]] = []
+    body: list[str] | None = None
+    fence = lang = ""
+    depth = 0
+    has_inner = False
+
+    for line in text.splitlines(keepends=True):
+        if body is not None:
+            inner = _TAGGED_FENCE.match(line)
+            closing = _CLOSING_FENCE.search(line)
+            if inner and len(inner[1]) >= len(fence):
+                if nested:
+                    depth += 1
+                    has_inner = True
+                else:
+                    blocks.append((lang, "".join(body)))
+                    body = None
+            elif closing and len(closing[1]) >= len(fence) and "```" not in line[: closing.start()]:
+                if not depth:
+                    rest = line[: closing.start()]
+                    blocks.append((lang, "".join(body) + (rest if rest.strip() else "")))
+                    body = None
+                    continue
+                depth -= 1
+        if body is not None:
+            body.append(line)
+        elif opening := _OPENING_FENCE.match(line):
+            fence, lang, body = opening[1], opening[2].lower(), []
+
+    if body is not None:
+        if has_inner:
+            return _code_blocks(text, nested=False)
+        if "".join(body).strip():
+            blocks.append((lang, "".join(body)))
+    return blocks
+
+
 def _same_language(lang: str, ext: str) -> bool:
     """True if a block tagged *lang* holds the language of a file with extension *ext*."""
-    lang_ext = _LANG_EXT.get(lang)
+    lang_ext = _TARGET_LANG_EXT.get(lang)
     if ext == ".yml":
         ext = ".yaml"
     return lang_ext == ext or (lang_ext in _SCRIPT_EXTS and ext in _SCRIPT_EXTS)
@@ -784,6 +879,7 @@ npm run dev
 
 ### Option 1: Direct Open
 Double-click `index.html` in the app folder to open in browser.
+If the page uses `import` or `export`, browsers need Option 2.
 
 ### Option 2: Local Server (Recommended)
 ```powershell

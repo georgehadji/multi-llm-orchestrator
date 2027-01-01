@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .assembler import _render_content_for_ext
+from .assembler import _ext_of, _render_content_for_ext
 from .safety.secure_execution import PathTraversalError, SecurePath
 
 logger = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ class AppAssembler:
             dest = output_dir / task.target_path
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(
-                _render_content_for_ext(task.type, result.output, dest.suffix), encoding="utf-8"
+                _render_content_for_ext(task.type, result.output, _ext_of(dest)), encoding="utf-8"
             )
             report.files_written.append(task.target_path)
             logger.debug("Assembled: %s", task.target_path)

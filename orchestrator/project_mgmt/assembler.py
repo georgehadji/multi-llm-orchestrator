@@ -392,10 +392,11 @@ class ProjectAssembler:
         base_dir = self.output_dir / "src" / self.project_name
 
         # __init__.py with version
+        description = self.state.project_description.replace("\\", "\\\\").replace('"', '\\"')
         init_content = f'''"""
 {self.project_name.replace('_', ' ').title()}
 {'=' * len(self.project_name)}
-{self.state.project_description}
+{description}
 """
 
 __version__ = "0.1.0"
