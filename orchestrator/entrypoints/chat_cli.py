@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from pathlib import Path
 from typing import Any
 
 # ANSI colours (gracefully degraded on Windows without colorama)
@@ -182,7 +183,7 @@ async def _launch_build(spec: Any, budget: float, output_dir: str) -> None:
             state = await orch.run_project(
                 project_description=args["project"],
                 success_criteria=args["criteria"],
-                output_dir=output_dir or None,
+                output_dir=Path(output_dir) if output_dir else None,
             )
         print(f"\n{_C_GREEN}✓ Build complete — status: {state.status.value}{_C_RESET}")
         if output_dir or hasattr(state, "output_dir"):
