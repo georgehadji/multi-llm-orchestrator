@@ -21,11 +21,14 @@ import json
 import logging
 import os
 import re
+import site
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+
+from ..domain.verification import GENERATED_CODE_ENV
 
 logger = logging.getLogger("orchestrator.validators")
 
@@ -207,10 +210,17 @@ def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> Vali
                     encoding="utf-8",
                 )
 
-            # Set PYTHONIOENCODING so pytest's own output is UTF-8 on Windows
-            env = os.environ.copy()
+            # A model wrote this code and nobody has read it, so it must not see the
+            # user's API keys or home folder in its environment. This is not a full
+            # barrier: code that looks for them can still read the user's files.
+            env = {k: v for k, v in os.environ.items() if k.upper() in GENERATED_CODE_ENV}
+            env.update(dict.fromkeys(("HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"), tmpdir))
+            # Without the real home, Python would not find packages installed with --user.
+            env["PYTHONUSERBASE"] = site.getuserbase()
+            env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+            # Make pytest's own output UTF-8 on Windows
             env["PYTHONIOENCODING"] = "utf-8"
-            env["PYTHONUTF8"] = "1"  # Python 3.7+ UTF-8 mode
+            env["PYTHONUTF8"] = "1"
 
             try:
                 result = subprocess.run(

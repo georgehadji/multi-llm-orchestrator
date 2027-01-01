@@ -24,6 +24,8 @@ import textwrap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
+from ..domain.verification import GENERATED_CODE_ENV
+
 if TYPE_CHECKING:
     from orchestrator.application.verification_gate import VerificationCheck
 
@@ -304,12 +306,6 @@ def _make_type_check() -> VerificationCheck:
     )
 
 
-# What Python needs to start. Every other variable may hold a secret or lead to
-# the real home folder, so generated code sees it empty.
-_BUILD_ENV = {"PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "LANG"}
-_BUILD_ENV |= {"LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "VIRTUAL_ENV", "NUMBER_OF_PROCESSORS"}
-
-
 def _make_build_check() -> VerificationCheck:
     """Check artifact can be imported, which executes its import-level code.
 
@@ -330,7 +326,7 @@ def _make_build_check() -> VerificationCheck:
                 returncode, _, stderr = await SubprocessSandbox().exec(
                     [sys.executable, "-c", "import _verify_target"],
                     cwd=Path(td),
-                    env={name: "" for name in os.environ if name.upper() not in _BUILD_ENV},
+                    env={name: "" for name in os.environ if name.upper() not in GENERATED_CODE_ENV},
                     timeout_s=10.0,
                 )
         except Exception as exc:
