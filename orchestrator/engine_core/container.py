@@ -228,6 +228,7 @@ class ServiceContainer:
     executor: Optional[ExecutorService] = None
     evaluator: Optional[EvaluatorService] = None
     generator: Optional[GeneratorService] = None
+    policy_guard: Optional[Any] = None  # PolicyGuard — who may be called in this run
     verification_gate: Optional[Any] = None  # VerificationGate (WBS-1)
     verification_policy: Optional[Any] = None  # VerificationPolicy (WBS-1)
     refinement_service: Optional[Any] = None  # RefinementService (Phase 6)
@@ -553,13 +554,14 @@ class ServiceContainer:
             state_manager = StateManager()
 
         # Profiles and telemetry — needed by UnifiedClient below
-        profiles: dict[Model, Any] = {}  # type: ignore[no-redef]
-        try:
-            from ..application.model_profile_builder import build_default_profiles
+        if profiles is None:
+            profiles = {}
+            try:
+                from ..application.model_profile_builder import build_default_profiles
 
-            profiles = build_default_profiles()
-        except ImportError:
-            pass
+                profiles = build_default_profiles()
+            except ImportError:
+                pass
 
         telemetry = TelemetryCollector(profiles)
 
@@ -573,6 +575,11 @@ class ServiceContainer:
         models_dict = dict.fromkeys(Model, None)
 
         api_health: dict[Model, bool] = {}
+
+        from ..application.policy_guard import PolicyGuard
+
+        policy_guard = PolicyGuard(engine=policy_engine, profiles=profiles)
+        client.enforce_policy = policy_guard.enforce
 
         # New Domain Services (Phase 2 refactor)
         try:
@@ -613,6 +620,7 @@ class ServiceContainer:
             api_health=api_health,
             routing_service=routing_service,
             cost_service=cost_service,
+            allows_fn=policy_guard.allows,
         )
 
         tiered_router = TieredModelRouter(
@@ -623,7 +631,9 @@ class ServiceContainer:
         )
 
         def get_available_models(task_type: object = None) -> list[Model]:
-            return selector.available_models(task_type)  # type: ignore[arg-type]
+            models = selector.available_models(task_type)  # type: ignore[arg-type]
+            last_resort = None if models else selector.select(task_type)  # type: ignore[arg-type]
+            return models or ([last_resort] if last_resort else [])
 
         # WBS-1: Verification gate with default checks and policy
         verification_gate = None
@@ -834,6 +844,7 @@ class ServiceContainer:
                 CritiqueStage(
                     client=client,
                     budget=budget,
+                    get_reviewer_fn=selector.reviewer,
                     lsp_validator=lsp_validator,
                     vs_sampler=vs_sampler,
                 ),
@@ -1065,6 +1076,7 @@ class ServiceContainer:
             decomposer=decomposer,
             architect=architect,
             executor=executor,
+            policy_guard=policy_guard,
             evaluator=evaluator,
             refinement_service=refinement_service,
             generator=generator,

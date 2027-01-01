@@ -1026,7 +1026,10 @@ class TestOrchestratorCodebaseModification:
                 # Assert flow was executed
                 mock_read.assert_called_once()
                 mock_decomp.assert_called_once()
-                orch._execute_task.assert_called_once_with(mock_tasks["task_001"])
+                orch._execute_task.assert_called_once()
+                executed = orch._execute_task.call_args.args[0]
+                assert executed.id == "task_001"
+                assert "print('hello')" in executed.context  # the model sees the file
                 mock_apply.assert_called_once_with(mock_tasks["task_001"], mock_result)
 
                 # Verify returned state

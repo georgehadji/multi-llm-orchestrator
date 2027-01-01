@@ -44,6 +44,7 @@ class CritiqueStage:
         return {
             "client": deps["client"],
             "budget": deps.get("budget"),
+            "get_reviewer_fn": getattr(deps.get("selector"), "reviewer", None),
             "lsp_validator": deps.get("lsp_validator"),
             "vs_sampler": deps.get("vs_sampler"),
         }

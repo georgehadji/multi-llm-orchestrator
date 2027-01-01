@@ -55,7 +55,7 @@ from pathlib import Path
 from typing import Any
 
 from ..budget import Budget
-from ..models import Model, TaskType
+from ..models import Model, TaskType, get_provider
 from ..policy import JobSpec, Policy, PolicySet
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -209,6 +209,15 @@ def _parse_policy(raw: dict[str, Any], source_path: Path) -> Policy:
     # allowed_providers / blocked_providers: list[str]
     allowed_providers: list[str] | None = raw.get("allowed_providers")
     blocked_providers: list[str] | None = raw.get("blocked_providers")
+
+    # A misspelled provider would block nothing without anyone noticing.
+    known = {get_provider(m) for m in Model}
+    for provider in (allowed_providers or []) + (blocked_providers or []):
+        if provider not in known:
+            raise ValueError(
+                f"'{source_path}': unknown provider '{provider}' in policy '{name}'. "
+                f"Valid values: {sorted(known)}"
+            )
 
     # allowed_regions: list[str]
     allowed_regions: list[str] | None = raw.get("allowed_regions")

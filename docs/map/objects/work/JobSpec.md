@@ -32,7 +32,7 @@ A search for imports of `JobSpec` in `orchestrator/` finds only the other class:
 
 ## The live JobSpec, in case that is the one you want
 
-`Orchestrator.run_job` takes it. Its `budget`, `job_id` and `team` take effect (see [charge-run-budget](../../processes/charge-run-budget.md)). Its `policy_set`, `quality_mode` and `max_parallel_tasks` are only copied to the run context by `orchestrator/engine.py`, `Orchestrator.run_job`, and no reader of those three context fields was found. `quality_targets` and `preferred_regions` have no reader outside the file loader. Setting any of the five changes nothing in a run.
+`Orchestrator.run_job` takes it. Its `budget`, `job_id` and `team` take effect (see [charge-run-budget](../../processes/charge-run-budget.md)). `orchestrator/application/run_context.py`, `RunContext.job_scope` copies `policy_set`, `quality_mode` and `max_parallel_tasks` to the run context. `policy_set` takes effect: `orchestrator/application/policy_guard.py`, `PolicyGuard` applies it when a model is selected and again in `orchestrator/infrastructure/llm_client.py`, `UnifiedClient.call`, and it ends with the job. No reader of the other two context fields was found. `quality_targets` and `preferred_regions` have no reader outside the file loader. Setting any of those four changes nothing in a run.
 
 ## If you change this
 

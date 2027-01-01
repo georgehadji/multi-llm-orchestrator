@@ -7,9 +7,11 @@ P3-2 of REFACTORING_PLAN_V7.md — extracted from engine._record_success/_record
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from ..models import Model
+from ..policy_engine import PolicyViolationError
 
 logger = logging.getLogger(__name__)
 
@@ -21,12 +23,14 @@ class ModelHealthTracker:
     Callers read back the current state via the read-only properties below.
 
     M6 change: dicts are no longer shared by reference with the engine.
-    Engine reads back through ``tracker.api_health`` / ``tracker.consecutive_failures``.
+    Engine reads back through ``tracker.api_health`` / ``tracker.consecutive_failures``;
+    model selection asks ``tracker.is_healthy``.
 
     Per-model states: closed (healthy, count < threshold) -> open (count >= threshold,
     or a 401/404 permanent error) -> closed again on the next success. Open
-    models are skipped by selection, so a success rarely arrives; persisted
-    trips older than ``TRIP_TTL_SECONDS`` are therefore ignored on load.
+    models are skipped by selection, so a success rarely arrives. A trip older
+    than ``TRIP_TTL_SECONDS`` is therefore ignored: on load, and by ``is_healthy``,
+    which lets the model be tried again. Another failure restarts the clock.
     """
 
     # An outage older than this says nothing about the model today.
@@ -45,6 +49,7 @@ class ModelHealthTracker:
         self._telemetry = telemetry
         self._consecutive_failures: dict[Model, int] = dict(initial_consecutive_failures or {})
         self._api_health: dict[Model, bool] = dict(initial_api_health or {})
+        self._tripped_at: dict[Model, float] = {}
         self._dashboard = dashboard
         self._adaptive_router = adaptive_router
         self._state_mgr = state_mgr
@@ -63,6 +68,13 @@ class ModelHealthTracker:
     def api_health(self) -> dict[Model, bool]:
         """Snapshot of current model health flags."""
         return dict(self._api_health)
+
+    def is_healthy(self, model: Model) -> bool:
+        """True unless the breaker for *model* opened within ``TRIP_TTL_SECONDS``."""
+        if self._api_health.get(model, True):
+            return True
+        tripped_at = self._tripped_at.setdefault(model, time.monotonic())
+        return time.monotonic() - tripped_at > self.TRIP_TTL_SECONDS
 
     async def load_state(self) -> None:
         """Restore circuit breaker failure counts from persistent store.
@@ -157,7 +169,10 @@ class ModelHealthTracker:
         - 401 / 404 errors mark the model unhealthy immediately (permanent failures).
         - Transient errors increment the consecutive-failure counter; when the
           counter reaches the threshold the model is also marked unhealthy.
+        - A policy refusal says nothing about the model, so it is not counted.
         """
+        if isinstance(error, PolicyViolationError):
+            return
         if self._dashboard is not None:
             try:
                 self._dashboard.on_model_failure(model)
@@ -168,6 +183,7 @@ class ModelHealthTracker:
         is_permanent = self._is_permanent_error(error_str)
 
         if is_permanent:
+            self._tripped_at[model] = time.monotonic()
             if self._api_health.get(model, True):
                 self._api_health[model] = False
                 logger.warning(
@@ -198,6 +214,7 @@ class ModelHealthTracker:
         self._telemetry.record_call(model, latency_ms=0.0, cost_usd=0.0, success=False)
 
         if self._consecutive_failures[model] >= self._threshold:
+            self._tripped_at[model] = time.monotonic()
             if self._api_health.get(model, True):
                 self._api_health[model] = False
                 logger.warning(

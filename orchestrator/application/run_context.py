@@ -17,8 +17,9 @@ Usage:
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Iterator
 
 from ..models import TaskResult
 
@@ -110,12 +111,26 @@ class RunContext:
         elif budget is not self.budget:
             self.budget.reset_limits(budget)
 
+    @contextlib.contextmanager
+    def job_scope(self, spec: Any) -> Iterator[None]:
+        """Apply a JobSpec's settings, and drop its rules when the job ends."""
+        self.apply_budget(spec.budget)
+        self.active_policies = spec.policy_set
+        self.quality_mode = getattr(spec, "quality_mode", "standard")
+        if spec.max_parallel_tasks > 0:
+            self.max_parallel_tasks = spec.max_parallel_tasks
+        try:
+            yield
+        finally:
+            self.active_policies = None
+
     def reset(
         self,
         *,
         project_id: str = "",
         budget: Any = None,
         analyze_on_complete: bool = False,
+        policies: Any = None,
     ) -> None:
         """Reset all mutable state for a new run.
 
@@ -127,6 +142,8 @@ class RunContext:
         self.results.clear()
         self.channels.clear()
         self.analyze_on_complete = analyze_on_complete
+        # Policies belong to one run: a job's rules must not follow a later run.
+        self.active_policies = policies
 
         self.apply_budget(budget)
 
