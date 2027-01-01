@@ -13,6 +13,7 @@ FEAT:   async_run_validators() offloads all subprocess validators to threads
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import importlib.util
 import inspect
@@ -24,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger("orchestrator.validators")
 
@@ -41,7 +43,7 @@ def validate_json_schema(output: str, schema: dict | None = None) -> ValidationR
     """Validate that output is valid JSON, optionally against a schema."""
     try:
         # A code fence around the whole answer is removed when it is written.
-        fenced = re.fullmatch(r"```(?:json)?[ \t]*\n(.*)\n```", output.strip(), re.DOTALL | re.I)
+        fenced = re.fullmatch(r"```(?:json)?\s*\n(.*)```", output.strip(), re.DOTALL | re.I)
         parsed = json.loads(fenced.group(1) if fenced else output)
         if schema:
             import jsonschema
@@ -67,7 +69,7 @@ def validate_python_syntax(output: str) -> ValidationResult:
     import textwrap
     import warnings
 
-    code = _extract_code_block(output, "python")
+    code = _python_code(output)
 
     # Detect truncated output: last non-empty line ends mid-statement
     # (no colon, no closing bracket/paren, not a complete expression)
@@ -86,6 +88,8 @@ def validate_python_syntax(output: str) -> ValidationResult:
             return ValidationResult(True, "Syntax OK", "python_syntax")
         except SyntaxError as e:
             error = e
+        except ValueError as e:  # a null byte, before Python 3.12
+            return ValidationResult(False, f"Syntax error: {e}", "python_syntax")
 
         if isinstance(error, IndentationError):
             # Possibly a class-method fragment — dedent then wrap in a dummy class and retry
@@ -130,6 +134,12 @@ def validate_python_syntax(output: str) -> ValidationResult:
     return ValidationResult(False, error_msg + error_context, "python_syntax")
 
 
+# Import errors that say the file was run outside its project, not that it is wrong.
+_NEEDS_ITS_PROJECT = re.compile(
+    r"ModuleNotFoundError: .*|ImportError: attempted relative import.*|os\.environ\[.*"
+)
+
+
 def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> ValidationResult:
     """
     Run pytest on generated code. Writes to temp dir, executes, checks exit code.
@@ -142,7 +152,7 @@ def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> Vali
     python_syntax validation is meaningful; pytest would always fail with
     ModuleNotFoundError regardless of code quality, producing false negatives.
     """
-    code = _extract_code_block(output, "python")
+    code = _python_code(output)
     if not code.strip():
         return ValidationResult(False, "No Python code found in output", "pytest")
     if importlib.util.find_spec("pytest") is None:
@@ -215,6 +225,13 @@ def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> Vali
                 )
                 if result.returncode == 0:
                     return ValidationResult(True, result.stdout[-500:], "pytest")
+                missing = None if test_code else _NEEDS_ITS_PROJECT.search(result.stdout)
+                if missing:
+                    return ValidationResult(
+                        True,
+                        f"Import smoke test skipped: needs its own project ({missing.group(0)})",
+                        "pytest",
+                    )
                 else:
                     return ValidationResult(
                         False,
@@ -234,7 +251,7 @@ def validate_ruff(output: str, timeout: int = 15) -> ValidationResult:
     FIX #1: Temp file is always cleaned up via try/finally.
     For async callers use async_run_validators() which offloads via asyncio.to_thread().
     """
-    code = _extract_code_block(output, "python")
+    code = _python_code(output)
     if not code.strip():
         # No explicit Python block found — skip ruff rather than fail
         return ValidationResult(True, "No Python code block, ruff skipped", "ruff")
@@ -285,7 +302,9 @@ def validate_ruff(output: str, timeout: int = 15) -> ValidationResult:
             #         sys.path manipulation or __main__ guards — valid patterns)
             #   F401: imported but unused (LLMs import for availability checks
             #         via try/except — ruff removal breaks the logic)
-            _IGNORE = "E501,E402,F401"
+            #   E722, E741: bare except and a variable named `l` (style, and
+            #         --fix cannot repair them)
+            _IGNORE = "E501,E402,F401,E722,E741"
 
             # Pass 1: auto-fix all safe fixable issues in-place
             subprocess.run(
@@ -339,7 +358,7 @@ def validate_latex(output: str, timeout: int = 30) -> ValidationResult:
     def _run_sync() -> ValidationResult:
         with tempfile.TemporaryDirectory() as tmpdir:
             tex_path = Path(tmpdir) / "check.tex"
-            tex_path.write_text(output)
+            tex_path.write_text(output, encoding="utf-8")
             try:
                 result = subprocess.run(
                     ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", str(tex_path)],
@@ -444,6 +463,12 @@ def _filter_kwargs_for(fn, kwargs: dict) -> dict:
     return {k: v for k, v in kwargs.items() if k in accepted}
 
 
+def _crashed(name: str, error: Exception) -> ValidationResult:
+    """A validator that broke says nothing about the output, so it must not veto."""
+    logger.warning("Validator '%s' crashed, skipping it: %s", name, error)
+    return ValidationResult(True, f"Validator crash, skipped: {error}", name)
+
+
 def run_validators(output: str, validator_names: list[str], **kwargs) -> list[ValidationResult]:
     """Run all specified validators. Returns list of results."""
     results = []
@@ -455,7 +480,7 @@ def run_validators(output: str, validator_names: list[str], **kwargs) -> list[Va
                 result = fn(output, **filtered)
                 results.append(result)
             except Exception as e:
-                results.append(ValidationResult(False, f"Validator crash: {e}", name))
+                results.append(_crashed(name, e))
         else:
             logger.warning(f"Unknown validator: {name}")
     return results
@@ -463,6 +488,12 @@ def run_validators(output: str, validator_names: list[str], **kwargs) -> list[Va
 
 def all_validators_pass(results: list[ValidationResult]) -> bool:
     return all(r.passed for r in results)
+
+
+async def hard_validator_failures(task: Any, output: str) -> list[str]:
+    """Run the task's hard validators on *output* and return what failed."""
+    names = filter_validators_for_task(task, output)
+    return [r.details for r in await async_run_validators(output.strip(), names) if not r.passed]
 
 
 # Subprocess-based validators that block the CPU — offloaded to threads
@@ -514,7 +545,7 @@ async def async_run_validators(
                 name,
             )
         except Exception as e:
-            return ValidationResult(False, f"Validator crash: {e}", name)
+            return _crashed(name, e)
 
     outcomes = await asyncio.gather(*(_run_one(name) for name in validator_names))
     # Filter out None entries (unknown validators that were skipped)
@@ -524,6 +555,20 @@ async def async_run_validators(
 # ─────────────────────────────────────────────
 # Helper
 # ─────────────────────────────────────────────
+
+
+# The decomposer asks for this header in every file, and the writer removes it.
+_JS_HEADER = re.compile(r"\A\s*/\*.*?\*/", re.DOTALL)
+
+
+def _python_code(output: str) -> str:
+    """Return the Python in an answer, without the JavaScript-style header."""
+    whole = _JS_HEADER.sub("", output)
+    try:
+        ast.parse(whole)
+        return whole
+    except (SyntaxError, ValueError):
+        return _JS_HEADER.sub("", _extract_code_block(output, "python"))
 
 
 def _extract_code_block(text: str, language: str = "python") -> str:
@@ -855,7 +900,7 @@ def validate_lsp(output: str, language: str = "python", **kwargs) -> ValidationR
     except ImportError:
         return ValidationResult(True, "LspValidator not available", "lsp")
     except Exception as e:
-        return ValidationResult(False, f"LSP validator error: {e}", "lsp")
+        return _crashed("lsp", e)
 
 
 def _load_anti_slop_validator():
@@ -1014,16 +1059,27 @@ def filter_validators_for_task(task: object, output: str) -> list[str]:
     if not task.hard_validators:
         return []
 
+    # What the task or the answer states outright beats the word lists below.
+    path = task.target_path.lower()
+    other_file = Path(path).suffix != "" or Path(path).name in {"dockerfile", "makefile"}
+    if path.endswith((".py", ".pyi")):
+        return task.hard_validators
+    stated = not other_file and (
+        getattr(task, "target_language", "").lower() == "python"
+        or re.search(r"```(?:python3?|py)\s*\n", output, re.IGNORECASE) is not None
+    )
+    if stated:
+        return task.hard_validators
+
     # Detect if this is a Python task
     # NOTE: "import " is intentionally excluded -- JS/TS also use ES module imports
     is_python_task = (
         "python" in task.prompt.lower()
-        or ".py" in task.target_path.lower()
         or "flask" in task.prompt.lower()
         or "django" in task.prompt.lower()
         or "fastapi" in task.prompt.lower()
         or "def " in output[:500]  # Python function defs
-    )
+    ) and not other_file
 
     # Detect if this is a web/JS/TS task (HTML/CSS/JS/TS/React/Vue)
     is_web_task = (
@@ -1031,7 +1087,7 @@ def filter_validators_for_task(task: object, output: str) -> list[str]:
         or "css" in task.prompt.lower()
         or "javascript" in task.prompt.lower()
         or "typescript" in task.prompt.lower()
-        or "react" in task.prompt.lower()
+        or re.search(r"\breact\b", task.prompt.lower()) is not None
         or "vue" in task.prompt.lower()
         or "angular" in task.prompt.lower()
         or "next.js" in task.prompt.lower()

@@ -17,6 +17,7 @@ from ..api_clients import UnifiedClient
 from ..budget import Budget
 from ..models import Model, Task
 from ..prompt_builder import RevisionPrompt
+from ..quality.validators import hard_validator_failures
 from ..resilience import ResiliencePolicy
 
 logger = logging.getLogger("orchestrator.engine_core.validator")
@@ -248,8 +249,14 @@ class TaskValidator:
             failed_score = 0.0 if pf_result.action == PreflightAction.BLOCK else score
             return output, failed_score, pf_result
 
-        if not (revised_output and revised_output.strip()):
-            logger.warning("[preflight] revision came back empty - using original")
+        # The revision prompt does not contain the original, so the reply can be empty
+        # or not an answer at all. It must not replace output that was valid.
+        unusable = not (revised_output and revised_output.strip()) or (
+            await hard_validator_failures(task, revised_output)
+            and not await hard_validator_failures(task, output)
+        )
+        if unusable:
+            logger.warning("[preflight] revision is empty or not valid - using original")
             failed_score = 0.0 if pf_result.action == PreflightAction.BLOCK else score
             return output, failed_score, pf_result
 

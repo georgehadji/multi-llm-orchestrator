@@ -62,6 +62,7 @@ class PipelineContext:
         evaluation_failed: If True, evaluator raised an exception (score=0.0 forced).
         evaluation_error: Error message when evaluation_failed is True.
         deterministic_check_passed: False when a hard validator rejected the output.
+        before_veto: Score and critique from before that rejection, or None.
     """
 
     task: Task
@@ -92,6 +93,7 @@ class PipelineContext:
     # Error message if evaluation failed.
     evaluation_error: str = ""
     deterministic_check_passed: bool = True
+    before_veto: tuple[float, str] | None = None
 
     def reset_for_retry(self) -> None:
         """Reset mutable state for a retry attempt while preserving task context."""
@@ -103,13 +105,16 @@ class PipelineContext:
         self.output = text
         self.score = 0.0
         self.critique = ""
+        self.reviewer_model = None
+        self.before_veto = None
         self.deterministic_check_passed = True
         self.preflight_result = None
 
     @property
-    def rank(self) -> tuple[bool, float]:
-        """Order of attempts: any output beats none, then the score decides."""
-        return bool(self.output and self.output.strip()), self.score
+    def rank(self) -> tuple[bool, bool, float]:
+        """Order of attempts: any output beats none, valid beats rejected, then score."""
+        has_output = bool(self.output and self.output.strip())
+        return has_output, self.deterministic_check_passed, self.score
 
     def snapshot(self) -> dict[str, Any]:
         """Return the current attempt's result, for ``restore``."""

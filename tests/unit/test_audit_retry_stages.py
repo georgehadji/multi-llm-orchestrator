@@ -53,7 +53,7 @@ async def test_empty_preflight_revision_keeps_the_original(revised, action, scor
 async def test_preflight_revision_is_checked_by_the_hard_validators():
     ctx = PipelineContext(
         task=_task(hard_validators=["json_schema"]),
-        output='{"ok": true}',
+        output="not json",
         score=0.9,
         model=Model.GPT_4O_MINI,
     )
@@ -94,8 +94,9 @@ async def test_python_validators_do_not_veto_another_language():
 
 
 @pytest.mark.parametrize("fence", ["```json", "```", "```JSON"])
-def test_fenced_json_is_valid_json(fence):
-    assert validators.validate_json_schema(f'{fence}\n{{"a": "```"}}\n```').passed
+@pytest.mark.parametrize("end", ["\n", "\r\n", ""])
+def test_fenced_json_is_valid_json(fence, end):
+    assert validators.validate_json_schema(f'{fence}{end or chr(10)}{{"a": "```"}}{end}```').passed
 
 
 @pytest.mark.parametrize("text", ["```json\n{bad}\n```", 'Here:\n```json\n{"a": 1}\n```', ""])
@@ -115,6 +116,9 @@ LONG = "import os\n" + "\n".join(f"x{i} = {i}" for i in range(60))
         + "        y += 1\n" * 60
         + "        return y",
         "```py\nx = 1\n```",
+        "```python\n/** Author: Someone */\nx = 1\n```",
+        "/** Author: Someone */\nx = 1",
+        '"""Example:\n\nfrom helpers import add\nadd(1, 2)\n"""\n\nx = 1\n',
         "```Python\nx = 1\n```",
         "```python3\nimport os\n```",
     ],
@@ -141,6 +145,133 @@ def test_pytest_validator_is_skipped_without_pytest(monkeypatch):
     monkeypatch.setattr(validators.subprocess, "run", MagicMock(side_effect=AssertionError))
 
     assert validators.validate_pytest("x = 1").passed
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from .models import User",
+        "import os\nKEY = os.environ['AUDIT_TEST_UNSET_KEY']",
+        "import xml.not_a_real_module",
+    ],
+)
+def test_code_that_needs_its_project_passes_the_import_check(code):
+    assert validators.validate_pytest(code).passed
+
+
+def test_code_that_fails_on_import_does_not_pass():
+    assert not validators.validate_pytest("x = 1 / 0").passed
+
+
+def test_ruff_does_not_veto_style():
+    code = (
+        "def f(text):\n    try:\n        return [l for l in text]\n    except:\n        return 0\n"
+    )
+
+    assert validators.validate_ruff(code).passed
+    assert not validators.validate_ruff("def f():\n    return undefined_name\n").passed
+
+
+async def test_a_validator_that_crashes_does_not_veto(monkeypatch):
+    monkeypatch.setitem(validators.VALIDATORS, "length", MagicMock(side_effect=OSError("no disk")))
+
+    sync = validators.run_validators("text", ["length"])
+    offloaded = await validators.async_run_validators("text", ["length"])
+
+    assert [r.passed for r in sync + offloaded] == [True, True]
+
+
+@pytest.mark.parametrize(
+    "task, output, kept",
+    [
+        ({"prompt": "a FastAPI app that returns HTML"}, "```python\ndef f(:\n```", True),
+        ({"prompt": "a Python reactive stream"}, "def f(:", True),
+        ({"prompt": "return HTML", "target_language": "python"}, "x", True),
+        ({"prompt": "return HTML", "target_path": "app.py"}, "x", True),
+        ({"prompt": "a Python service", "target_path": "backend/"}, "x = 1", True),
+        ({"prompt": "package the Python app", "target_path": "Dockerfile"}, "FROM x", False),
+        ({"prompt": "configure the Python app", "target_path": "ci.yml"}, "on: push", False),
+    ],
+)
+def test_python_validators_run_on_python_only(task, output, kept):
+    names = validators.filter_validators_for_task(
+        _task(hard_validators=["python_syntax"], **task), output
+    )
+
+    assert names == (["python_syntax"] if kept else [])
+
+
+async def _preflight(original, revised, *actions):
+    """Validate *original* (score 0.9), then run the preflight stage on it."""
+    ctx = PipelineContext(
+        task=_task(hard_validators=["json_schema"]),
+        output=original,
+        score=0.9,
+        critique="fine",
+        model=Model.GPT_4O_MINI,
+    )
+    ctx = await ValidateStage().process(ctx)
+    return await PreflightStage(validator=_validator(revised, *actions)).process(ctx)
+
+
+async def test_valid_output_is_not_replaced_by_a_revision_that_is_not():
+    ctx = await _preflight("{}", "What would you like me to revise?", PreflightAction.ENRICH)
+
+    assert (ctx.output, ctx.score, ctx.deterministic_check_passed) == ("{}", 0.9, True)
+
+
+async def test_valid_revision_drops_the_veto_of_the_original():
+    ctx = await _preflight("not json", "{}", PreflightAction.ENRICH, PreflightAction.PASS)
+
+    assert (ctx.output, ctx.score, ctx.critique) == ("{}", 0.9, "fine")
+    assert ctx.deterministic_check_passed
+
+
+async def test_rejected_output_stays_rejected_without_a_revision():
+    ctx = await _preflight("not json", "", PreflightAction.ENRICH)
+
+    assert (ctx.output, ctx.score, ctx.deterministic_check_passed) == ("not json", 0.15, False)
+
+
+def _attempt(ctx, output, score, passed=True, model=Model.GPT_4O):
+    ctx.output, ctx.score, ctx.model = output, score, model
+    ctx.deterministic_check_passed = passed
+    ctx.abort_reason = "retry_for_quality"
+    return ctx
+
+
+async def _execute(*attempts):
+    steps = iter(attempts)
+
+    async def run(ctx):
+        step = next(steps)
+        ctx = step(ctx)
+        if step is attempts[-1]:
+            ctx.abort_reason = ""
+        return ctx
+
+    executor = PipelineExecutor(
+        pipeline=SimpleNamespace(run=run), selector=MagicMock(), background_tasks=set()
+    )
+    return await executor.execute(_task())
+
+
+async def test_rejected_output_does_not_beat_a_valid_one():
+    result = await _execute(
+        lambda ctx: _attempt(ctx, "not json", 0.15, passed=False),
+        lambda ctx: _attempt(ctx, "{}", 0.0),
+    )
+
+    assert result.output == "{}"
+
+
+async def test_retry_that_could_not_run_does_not_change_the_reported_model():
+    result = await _execute(
+        lambda ctx: _attempt(ctx, "answer", 0.5),
+        lambda ctx: _attempt(ctx, "answer", 0.5, model=Model.GPT_4O_MINI),
+    )
+
+    assert result.model_used == Model.GPT_4O
 
 
 def test_advice_from_automatic_checks_is_in_the_critique():
