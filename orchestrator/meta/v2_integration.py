@@ -205,7 +205,8 @@ class MetaOptimizationV2:
             variant = await self.ab_testing.route_execution(trajectory.project_id)
 
             # Record outcome for each task
-            for task_record in trajectory.task_records:
+            last = len(trajectory.task_records)
+            for number, task_record in enumerate(trajectory.task_records, 1):
                 await self.ab_testing.record_outcome(
                     experiment_id=experiment.experiment_id,
                     variant=variant,
@@ -214,6 +215,7 @@ class MetaOptimizationV2:
                     score=task_record.score,
                     cost_usd=task_record.cost_usd,
                     latency_ms=task_record.latency_ms,
+                    save=number == last,
                 )
 
     async def _record_rollout_outcomes(self, trajectory: ProjectTrajectory):
@@ -225,7 +227,8 @@ class MetaOptimizationV2:
 
         for rollout in active_rollouts:
             # Record outcome for each task
-            for task_record in trajectory.task_records:
+            last = len(trajectory.task_records)
+            for number, task_record in enumerate(trajectory.task_records, 1):
                 await self.rollout.record_execution(
                     rollout_id=rollout.rollout_id,
                     success=task_record.success,
@@ -233,7 +236,15 @@ class MetaOptimizationV2:
                     cost_usd=task_record.cost_usd,
                     latency_ms=task_record.latency_ms,
                     project_id=trajectory.project_id,
+                    save=number == last,
                 )
+
+    def _is_known(self, proposal: StrategyProposal) -> bool:
+        """Whether the change was tried before. The archive leads to the same ones each time."""
+        return bool(
+            (self.ab_testing and self.ab_testing.has_tested(proposal))
+            or (self.rollout and self.rollout.has_rolled_out(proposal))
+        )
 
     async def maybe_optimize(self) -> list[ProposalOutcome]:
         """
@@ -252,6 +263,7 @@ class MetaOptimizationV2:
 
             # Generate proposals
             proposals = await self.optimizer.analyze_and_propose()
+            proposals = [p for p in proposals if not self._is_known(p)]
 
             outcomes = []
             for proposal in proposals[: self.config.max_proposals_per_cycle]:

@@ -546,7 +546,7 @@ class PatternMiner:
                         "p90_cost": p90_cost,
                         "recommended_factor": p90_cost / max(avg_cost, 0.001),
                     },
-                    description=f"Budget factor for {task_type}: {p90_cost/avg_cost:.2f}x average",
+                    description=f"Budget factor for {task_type}: {p90_cost / max(avg_cost, 0.001):.2f}x average",
                 )
                 patterns.append(pattern)
 
