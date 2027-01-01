@@ -13,7 +13,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from ..api_clients import UnifiedClient
+from ..domain.ports import LLMClient
 
 logger = logging.getLogger("orchestrator.engine_core.architect")
 
@@ -25,10 +25,10 @@ class Architect:
     that engine.py previously held inline.
 
     Args:
-        client: UnifiedClient for LLM calls.
+        client: LLMClient for LLM calls.
     """
 
-    def __init__(self, client: UnifiedClient) -> None:
+    def __init__(self, client: LLMClient) -> None:
         self._client = client
 
     async def generate_rules(
