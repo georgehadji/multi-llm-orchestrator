@@ -154,6 +154,30 @@ async def test_blocking_validator_does_not_stop_the_event_loop(run, monkeypatch)
     assert max(window) < 0.45
 
 
+# DA-14
+
+
+async def test_verifier_error_does_not_fail_a_good_task(run):
+    # The claim extractor answers with JSON of the wrong shape.
+    result = await run(
+        _task(type=TaskType.CODE_GEN, prompt="write add"),
+        _answers(lambda *_: CODE, verifier="[1, 2]"),
+    )
+
+    assert result.status == TaskStatus.COMPLETED
+
+
+async def test_unsupported_claims_still_block_delivery(run):
+    verifier = '{"claims": ["x", "y"], "score": 0.1, "conflicts": [], "tactics": []}'
+    result = await run(
+        _task(type=TaskType.CODE_GEN, prompt="write add"),
+        _answers(lambda *_: CODE, verifier=verifier),
+    )
+
+    assert result.status == TaskStatus.FAILED
+    assert result.metadata["stop_reason"] == "verification_failed"
+
+
 # DA-30
 
 

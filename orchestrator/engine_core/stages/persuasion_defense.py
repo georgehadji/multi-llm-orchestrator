@@ -52,7 +52,7 @@ class PersuasionDefenseStage:
 
         try:
             # Create a verification sub-task
-            from ...models import Task
+            from ...models import Task, TaskStatus
 
             verify_task = Task(
                 id=f"{ctx.task.id}_verify",
@@ -74,6 +74,15 @@ class PersuasionDefenseStage:
                 "conflicts": result.metadata.get("conflicts", 0),
             }
             ctx.metadata = ctx_meta
+
+            # A run that could not verify returns 0.0 for "not evaluated". That
+            # says nothing about the output, so it must not block delivery.
+            if (
+                result.metadata.get("execution_mode") == "fallback_standard"
+                or result.status == TaskStatus.FAILED
+            ):
+                logger.warning("PersuasionDefense could not verify task %s", ctx.task.id)
+                return ctx
 
             # Block delivery if verification score is critically low
             if result.score < 0.5:
