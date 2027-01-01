@@ -251,6 +251,42 @@ async def test_idle_time_before_a_run_does_not_use_up_its_time_limit(make):
     assert state.status == ProjectStatus.SUCCESS
 
 
+async def test_idle_time_before_a_job_with_the_engines_own_budget_is_not_counted(make):
+    from orchestrator.policy import JobSpec
+
+    shared = Budget(max_usd=5, max_time_seconds=300)
+    tasks = {"t": _task()}
+    orch = make(tasks=tasks, budget=shared)
+    shared.original_start_time -= 400
+    left: list = []
+
+    async def run_job(_spec):
+        left.append(shared.time_remaining())
+
+    orch._project_runner.run_job = run_job
+
+    await orch.run_job(JobSpec("d", "c", shared))
+
+    assert left == [True]
+
+
+async def test_resume_stopped_by_the_clock_says_timeout_even_if_every_task_has_a_result(make):
+    """Old failed results stay in place, so counting results is not enough."""
+    from orchestrator.application.resumption_service import ResumptionService
+
+    saved = _cut_short(Budget(max_usd=5, max_time_seconds=300))
+    saved.budget.original_start_time -= 400
+    for task in saved.tasks.values():
+        saved.results[task.id] = TaskResult(
+            task.id, "", 0.0, Model.GPT_4O_MINI, status=TaskStatus.FAILED
+        )
+    service = ResumptionService(
+        Budget(max_usd=5, max_time_seconds=300), {}, None, make()._determine_final_status
+    )
+
+    assert (await service.resume(saved)).status == ProjectStatus.TIMEOUT
+
+
 # ── DA-45: a job's parallel limit is a limit ─────────────────────────────────
 
 
@@ -284,3 +320,98 @@ async def test_max_parallel_tasks_is_a_limit(make):
     live["max"] = 0
     await orch.run_project("another project", "c")
     assert live["max"] == 2
+
+
+async def test_job_without_a_parallel_limit_keeps_the_engines_own(make):
+    from orchestrator.policy import JobSpec
+
+    orch = make(max_parallel_tasks=1)
+    seen: list = []
+
+    async def run_job(_spec):
+        seen.append(orch._run_ctx.max_parallel_tasks)
+
+    orch._project_runner.run_job = run_job
+
+    await orch.run_job(JobSpec("d", "c", Budget(max_usd=5)))
+
+    assert seen == [1]
+
+
+# ── Callers that took "the run returned" for "every task ran" ────────────────
+
+
+def _cut_short(budget: Budget | None = None):
+    from orchestrator.models import ProjectState
+
+    tasks = {"a": _task("a"), "b": _task("b")}
+    return ProjectState(
+        "d",
+        "c",
+        budget or Budget(max_usd=5),
+        tasks,
+        {"a": _result(tasks["a"])},
+        {},
+        ProjectStatus.TIMEOUT,
+        ["a", "b"],
+    )
+
+
+@pytest.fixture
+def cut_short_engine(monkeypatch):
+    """Every engine built by a caller returns a run that did 1 of its 2 tasks."""
+
+    class Engine:
+        def __init__(self, **_k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_a):
+            return None
+
+        async def run_project(self, **_k):
+            return _cut_short()
+
+    monkeypatch.setattr("orchestrator.engine.Orchestrator", Engine)
+
+
+@pytest.mark.parametrize("module", ["orchestrator.app_builder", "orchestrator.appbuilder.builder"])
+async def test_build_with_unstarted_tasks_is_not_a_success(
+    module, tmp_path, monkeypatch, cut_short_engine
+):
+    import importlib
+
+    builder = importlib.import_module(module).AppBuilder()
+    passed = SimpleNamespace(success=True)
+    monkeypatch.setattr(builder._verifier, "verify_local", lambda *_a, **_k: passed)
+    monkeypatch.setattr(builder._resolver, "resolve", lambda *_a, **_k: None)
+
+    result = await builder.build("a tool", "works", tmp_path / "app", app_type_override="script")
+
+    assert not result.success
+    assert any("1 of 2 tasks" in e and "TIMEOUT" in e for e in result.errors)
+
+
+async def test_gateway_counts_unstarted_tasks(cut_short_engine):
+    from orchestrator.gateway.run import OrchestratorGateway
+
+    reply = await OrchestratorGateway._execute_project_spec(
+        OrchestratorGateway.__new__(OrchestratorGateway), "test", "u", "a tool"
+    )
+
+    assert "Tasks: 1/2 passed" in reply
+
+
+async def test_kanban_card_with_unstarted_tasks_is_not_completed(cut_short_engine):
+    from unittest.mock import AsyncMock
+
+    from orchestrator.kanban.dispatcher import KanbanDispatcher
+
+    board = AsyncMock()
+
+    await KanbanDispatcher(board)._execute_task("card", '{"description": "a tool"}')
+
+    board.complete.assert_not_awaited()
+    board.fail.assert_awaited_once()

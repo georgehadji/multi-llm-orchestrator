@@ -129,6 +129,12 @@ class AppBuilder:
             results = getattr(project_state, "results", {})
             assembly = self._assembler.assemble(results, tasks, scaffold, output_dir)
             result.assembly = assembly
+            if len(results) < len(tasks):
+                # A run stopped by its limits returns normally, with tasks left out.
+                result.errors.append(
+                    f"{project_state.status.value}: {len(tasks) - len(results)} of "
+                    f"{len(tasks)} tasks were not run"
+                )
 
             # -- Step 5: Resolve dependencies --
             logger.info("AppBuilder: resolving dependencies...")

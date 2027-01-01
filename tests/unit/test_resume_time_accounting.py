@@ -41,13 +41,15 @@ def test_resume_counts_only_active_time():
     assert restored.time_remaining()
 
 
-def test_old_saves_without_elapsed_keep_wall_clock_behaviour():
+def test_old_saves_without_elapsed_start_with_a_fresh_clock():
+    """Their active time is unknown. Counting the project's age would leave the
+    run no time, and a run without time left starts no task."""
     d = _saved_yesterday(active_seconds=600)
     d.pop("elapsed_seconds", None)
 
     restored = _budget_from_dict(d)
 
-    assert restored.elapsed_seconds > _DAY
+    assert restored.time_remaining()
 
 
 def _state(budget: Budget, done: int, total: int) -> ProjectState:
