@@ -10,6 +10,7 @@ from typing import Any
 
 from ..pipeline import PipelineContext
 from ...domain.ports import LLMClient
+from ...domain.task_factory import call_output_tokens
 from ...budget import Budget
 from ...crosscutting.config import flags
 from ...model_selector import ModelSelector
@@ -227,7 +228,7 @@ class GenerateStage:
             model=model,
             prompt=prompt_text,
             system=system_prompt,
-            max_tokens=task.max_output_tokens,
+            max_tokens=call_output_tokens(task, model),
             temperature=0.3,
             timeout=160,
             retries=STAGE_RETRY_GENERATE,
@@ -267,4 +268,4 @@ class GenerateStage:
     def _estimate_call_cost(model, task, prompt_text: str, system_prompt: str) -> float:
         """Worst-case cost of one call: prompt at ~4 chars/token, full output budget."""
         input_tokens = (len(prompt_text) + len(system_prompt)) // 4
-        return estimate_cost(model, input_tokens, task.max_output_tokens)
+        return estimate_cost(model, input_tokens, call_output_tokens(task, model))

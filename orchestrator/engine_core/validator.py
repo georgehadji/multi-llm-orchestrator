@@ -15,6 +15,7 @@ from typing import Any
 
 from ..api_clients import UnifiedClient
 from ..budget import Budget
+from ..domain.task_factory import call_output_tokens
 from ..models import Model, Task
 from ..prompt_builder import RevisionPrompt
 from ..quality.validators import hard_validator_failures
@@ -237,7 +238,7 @@ class TaskValidator:
                 primary,
                 rev_prompt,
                 system=rev_system,
-                max_tokens=task.max_output_tokens,
+                max_tokens=call_output_tokens(task, primary),
                 temperature=0.3,
                 timeout=dynamic_timeout,
                 policy=policy,

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from ..api_clients import UnifiedClient
 from ..domain.security import is_safe_id
-from ..domain.task_factory import VALIDATOR_INSTRUCTION, offered_validators
+from ..domain.task_factory import VALIDATOR_INSTRUCTION, max_output_tokens, offered_validators
 from ..crosscutting.config import flags
 from ..exceptions import OrchestratorError, TaskError
 from ..models import Model, Task, TaskType, VSConfig
@@ -573,6 +573,7 @@ Each task JSON element MUST also include:
                     tech_context=obj.get("tech_context", ""),
                     target_language=obj.get("target_language") or "",
                     hard_validators=offered_validators(obj.get("hard_validators"), task_type),
+                    max_output_tokens=max_output_tokens(task_type),
                 )
 
         return tasks if tasks else None
@@ -700,6 +701,7 @@ Each task JSON element MUST also include:
                 tech_context=item.get("tech_context", ""),
                 target_language=item.get("target_language") or "",
                 hard_validators=offered_validators(item.get("hard_validators"), task_type_enum),
+                max_output_tokens=max_output_tokens(task_type_enum),
             )
 
         if not tasks:

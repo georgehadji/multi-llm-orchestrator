@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..models import Task, TaskType
+from ..models import MODEL_MAX_TOKENS, Model, Task, TaskType
 
 # What the decomposition prompts offer. A failure rejects the output and costs a
 # retry, so these two only fail when the written file would be broken. `pytest` and
@@ -61,12 +61,21 @@ _MAX_OUTPUT_TOKENS: dict[TaskType, int] = {
     TaskType.REASONING: 4096,
     TaskType.WRITING: 4096,
     TaskType.DATA_EXTRACT: 2048,
-    TaskType.SUMMARIZE: 1024,
     TaskType.EVALUATE: 2048,
 }
 
 _DEFAULT_ACCEPTANCE_THRESHOLD = 0.85
 _DEFAULT_MAX_OUTPUT_TOKENS = 1500
+
+
+def max_output_tokens(task_type: TaskType) -> int:
+    """Return the output limit for a task of this type, never less than the default."""
+    return max(_MAX_OUTPUT_TOKENS.get(task_type, 0), _DEFAULT_MAX_OUTPUT_TOKENS)
+
+
+def call_output_tokens(task: Task, model: Model) -> int:
+    """Return the output limit to ask *model* for: the task's, within the model's own."""
+    return min(task.max_output_tokens, MODEL_MAX_TOKENS.get(model, task.max_output_tokens))
 
 
 def _max_iterations(task_type: TaskType) -> int:
@@ -115,7 +124,7 @@ class TaskFactory:
             dependencies=dependencies if dependencies is not None else [],
             acceptance_threshold=_DEFAULT_THRESHOLDS.get(task_type, _DEFAULT_ACCEPTANCE_THRESHOLD),
             max_iterations=_max_iterations(task_type),
-            max_output_tokens=_MAX_OUTPUT_TOKENS.get(task_type, _DEFAULT_MAX_OUTPUT_TOKENS),
+            max_output_tokens=max_output_tokens(task_type),
             hard_validators=hard_validators if hard_validators is not None else [],
             target_path=target_path,
             module_name=module_name,

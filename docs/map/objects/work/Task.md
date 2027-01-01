@@ -22,7 +22,7 @@ A plain mutable dataclass with no behaviour, because `orchestrator/models.py` mu
 - App Builder fields: `target_path`, `module_name`, `tech_context`, `target_language`.
 - Routing and mode fields: `preferred_model`, `revision_context`, `mode` (`""` means STANDARD), `design_variant`.
 
-A comment in the class says type-specific defaults are set by `TaskFactory.create`. Nothing calls it. Live tasks are built from the LLM's decomposition reply, which supplies the threshold (default 0.85); `max_output_tokens` stays at 1500 for every type. The code wins.
+A comment in the class says type-specific defaults are set by `TaskFactory.create`. Nothing calls it. Live tasks are built from the LLM's decomposition reply, which supplies the threshold (default 0.85); `max_output_tokens` follows the task type (`orchestrator/domain/task_factory.py`, `max_output_tokens`). Tasks from the API server stay at 1500. The code wins.
 
 Citations: `orchestrator/models.py`, `Task`
 

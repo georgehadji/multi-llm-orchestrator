@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Literal
 
 # Import orchestrator models for type compatibility
-from .domain.task_factory import VALIDATOR_INSTRUCTION, offered_validators
+from .domain.task_factory import VALIDATOR_INSTRUCTION, max_output_tokens, offered_validators
 from .models import TaskType, Task
 
 # ═══════════════════════════════════════════════════════════════════
@@ -86,6 +86,7 @@ class TaskInput(BaseModel):
             acceptance_threshold=self.acceptance_threshold,
             target_language=self.target_language,
             hard_validators=offered_validators(self.hard_validators, TaskType(self.type)),
+            max_output_tokens=max_output_tokens(TaskType(self.type)),
         )
 
 
