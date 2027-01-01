@@ -42,7 +42,9 @@ class EvaluateStage:
             # the previous `/ 10.0` double-normalized it, collapsing real scores
             # (0.85 -> 0.085, the 0.5 default -> 0.05) and degrading every task.
             ctx.score = critique_report.score
-            ctx.critique = critique_report.to_prompt_context(max_items=10)
+            # Keep the reviewer's critique: it is paid for, and a retry revises from it.
+            report = critique_report.to_prompt_context(max_items=10)
+            ctx.critique = "\n\n".join(filter(None, [ctx.critique, report]))
         except Exception as exc:
             logger.error(
                 "Evaluation failed for task %s: %s",

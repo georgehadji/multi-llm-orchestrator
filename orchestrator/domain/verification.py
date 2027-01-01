@@ -13,6 +13,10 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, FrozenSet
 
+FAIL_SCORE_FLOOR = 0.15
+"""Score cap for an output that failed a deterministic check that can veto.
+Must be below any reasonable acceptance_threshold (typically 0.7+)."""
+
 
 class CheckOutcome(str, Enum):
     """Structured outcome for a single verification check.

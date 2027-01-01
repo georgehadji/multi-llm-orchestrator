@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, cast
 
 from ..domain.testing_models import CheckScope, Workspace
+from ..domain import verification
 from ..domain.verification import CheckOutcome, ExecutionReceipt, VerificationPolicy
 
 logger = logging.getLogger("orchestrator.application.verification_gate")
@@ -122,9 +123,7 @@ class VerificationGate:
             return capped_report(result.score)
     """
 
-    FAIL_SCORE_FLOOR: float = 0.15
-    """Score cap for any artifact that fails a deterministic check.
-    Must be below any reasonable acceptance_threshold (typically 0.7+)."""
+    FAIL_SCORE_FLOOR: float = verification.FAIL_SCORE_FLOOR
 
     def __init__(
         self,

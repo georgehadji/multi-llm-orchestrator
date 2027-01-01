@@ -24,6 +24,17 @@ logger = logging.getLogger("orchestrator.engine_core.pipeline")
 # metadata["stop_reason"].
 RETRY_REASONS: frozenset[str] = frozenset({"retry_for_quality", "ara_retry", "vs_retry_escape"})
 
+# What belongs to one attempt. The executor keeps these for the best attempt.
+_ATTEMPT_FIELDS = (
+    "output",
+    "score",
+    "critique",
+    "model",
+    "reviewer_model",
+    "deterministic_check_passed",
+    "preflight_result",
+)
+
 
 @dataclass
 class PipelineContext:
@@ -50,6 +61,8 @@ class PipelineContext:
         preflight_result: Result from preflight check stage.
         evaluation_failed: If True, evaluator raised an exception (score=0.0 forced).
         evaluation_error: Error message when evaluation_failed is True.
+        deterministic_check_passed: False when a hard validator rejected the output.
+        before_veto: Score and critique from before that rejection, or None.
     """
 
     task: Task
@@ -79,11 +92,38 @@ class PipelineContext:
     evaluation_failed: bool = False
     # Error message if evaluation failed.
     evaluation_error: str = ""
+    deterministic_check_passed: bool = True
+    before_veto: tuple[float, str] | None = None
 
     def reset_for_retry(self) -> None:
         """Reset mutable state for a retry attempt while preserving task context."""
         self.should_abort = False
         self.abort_reason = ""
+
+    def set_new_output(self, text: str) -> None:
+        """Store newly generated text and drop what was said about the old one."""
+        self.output = text
+        self.score = 0.0
+        self.critique = ""
+        self.reviewer_model = None
+        self.before_veto = None
+        self.deterministic_check_passed = True
+        self.preflight_result = None
+
+    @property
+    def rank(self) -> tuple[bool, bool, float]:
+        """Order of attempts: any output beats none, valid beats rejected, then score."""
+        has_output = bool(self.output and self.output.strip())
+        return has_output, self.deterministic_check_passed, self.score
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return the current attempt's result, for ``restore``."""
+        return {name: getattr(self, name) for name in _ATTEMPT_FIELDS}
+
+    def restore(self, attempt: dict[str, Any]) -> None:
+        """Put back an earlier attempt's result."""
+        for name, value in attempt.items():
+            setattr(self, name, value)
 
     def to_task_result(self, status: TaskStatus = TaskStatus.COMPLETED) -> TaskResult:
         """Convert accumulated pipeline state into a TaskResult.
@@ -105,6 +145,7 @@ class PipelineContext:
             cost_usd=self.cost_usd,
             status=status,
             critique=self.critique,
+            deterministic_check_passed=self.deterministic_check_passed,
             attempt_history=list(self.attempt_history),
             preflight_result=self.preflight_result,
             preflight_passed=(

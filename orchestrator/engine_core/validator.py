@@ -17,6 +17,7 @@ from ..api_clients import UnifiedClient
 from ..budget import Budget
 from ..models import Model, Task
 from ..prompt_builder import RevisionPrompt
+from ..quality.validators import hard_validator_failures
 from ..resilience import ResiliencePolicy
 
 logger = logging.getLogger("orchestrator.engine_core.validator")
@@ -245,6 +246,17 @@ class TaskValidator:
             revised_output = gen_response.text
         except Exception as exc:
             logger.warning("[preflight] revision LLM call failed (%s) - using original", exc)
+            failed_score = 0.0 if pf_result.action == PreflightAction.BLOCK else score
+            return output, failed_score, pf_result
+
+        # The revision prompt does not contain the original, so the reply can be empty
+        # or not an answer at all. It must not replace output that was valid.
+        unusable = not (revised_output and revised_output.strip()) or (
+            await hard_validator_failures(task, revised_output)
+            and not await hard_validator_failures(task, output)
+        )
+        if unusable:
+            logger.warning("[preflight] revision is empty or not valid - using original")
             failed_score = 0.0 if pf_result.action == PreflightAction.BLOCK else score
             return output, failed_score, pf_result
 

@@ -139,6 +139,11 @@ class CritiqueReport:
         if omitted > 0:
             lines.append(f"\n... and {omitted} more item(s)")
 
+        if self.deterministic is not None and self.deterministic.failure_summary:
+            lines.append("\nFailed automatic checks:")
+            for name, reason in self.deterministic.failure_summary.items():
+                lines.append(f"- {name}: {str(reason)[:500]}")
+
         return "\n".join(lines)
 
     def to_dict(self) -> dict:
