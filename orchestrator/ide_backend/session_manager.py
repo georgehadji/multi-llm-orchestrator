@@ -86,6 +86,7 @@ class ChatMessage:
     files: list[str] = field(default_factory=list)
     cost: float | None = None
     quality: float | None = None
+    id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -268,6 +269,19 @@ class SessionManager:
             session.messages.append(message)
             await self._save_session(session)
             return True
+
+    async def replace_message(self, session_id: str, message_id: str, message: ChatMessage) -> bool:
+        """Put `message` in the place of the one with `message_id`."""
+        async with self._lock:
+            session = self._sessions.get(session_id)
+            if not session:
+                return False
+            for index, old in enumerate(session.messages):
+                if old.id == message_id:
+                    session.messages[index] = message
+                    await self._save_session(session)
+                    return True
+            return False
 
     async def add_file(self, session_id: str, file_node: FileNode) -> bool:
         """Add file to session file tree."""
