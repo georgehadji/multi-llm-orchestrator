@@ -98,6 +98,14 @@ class PipelineContext:
         self.should_abort = False
         self.abort_reason = ""
 
+    def set_new_output(self, text: str) -> None:
+        """Store newly generated text and drop what was said about the old one."""
+        self.output = text
+        self.score = 0.0
+        self.critique = ""
+        self.deterministic_check_passed = True
+        self.preflight_result = None
+
     @property
     def rank(self) -> tuple[bool, float]:
         """Order of attempts: any output beats none, then the score decides."""

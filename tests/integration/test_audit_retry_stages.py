@@ -178,6 +178,27 @@ async def test_unsupported_claims_still_block_delivery(run):
     assert result.metadata["stop_reason"] == "verification_failed"
 
 
+# DA-25
+
+
+async def test_cross_model_review_reaches_the_retry(run):
+    prompts = []
+    reviews = iter(["REVIEW-1", "REVIEW-2", "REVIEW-3"])
+
+    def answer(role, prompt, model):
+        if role == "author":
+            prompts.append(prompt)
+            return f"answer {len(prompts)}"
+        return next(reviews) if role == "reviewer" else '{"score": 0.6, "issues": []}'
+
+    await run(_task(acceptance_threshold=0.85), answer)
+
+    assert len(prompts) == 3
+    assert "REVIEW-1" in prompts[1]
+    # A review describes one answer, so the next retry gets only the new one.
+    assert "REVIEW-2" in prompts[2] and "REVIEW-1" not in prompts[2]
+
+
 # DA-30
 
 

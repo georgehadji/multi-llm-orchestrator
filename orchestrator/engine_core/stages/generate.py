@@ -141,7 +141,7 @@ class GenerateStage:
                         else:
                             # Default: highest-probability candidate
                             best_text = candidates[0].text
-                        ctx.output = best_text
+                        ctx.set_new_output(best_text)
                         # Cost is tracked inside VerbalizedSampler.sample() via budget.charge;
                         # VSCandidate has no cost_usd so we do not double-count here.
                         # Use existing token tracking fallback for VS calls
@@ -214,7 +214,7 @@ class GenerateStage:
                 await self._budget.release_reservation(reserved)
 
         await self._record_success(ctx.model, response)
-        ctx.output = response.text
+        ctx.set_new_output(response.text)
         ctx.cost_usd += response.cost_usd
         # APIResponse carries the counts itself; it has no `.usage`.
         ctx.tokens_used["input"] += getattr(response, "input_tokens", 0) or 0

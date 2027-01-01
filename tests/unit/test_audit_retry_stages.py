@@ -7,12 +7,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from orchestrator.domain.verification import DeterministicResult
 from orchestrator.engine_core.pipeline import PipelineContext
 from orchestrator.engine_core.pipeline_executor import PipelineExecutor
 from orchestrator.engine_core.stages.preflight import PreflightStage
 from orchestrator.engine_core.stages.validate import ValidateStage
 from orchestrator.engine_core.validator import TaskValidator
 from orchestrator.models import Model, Task, TaskStatus, TaskType
+from orchestrator.operations.feedback import CritiqueReport
 from orchestrator.preflight import PreflightAction, PreflightResult
 from orchestrator.quality import validators
 
@@ -139,3 +141,15 @@ def test_pytest_validator_is_skipped_without_pytest(monkeypatch):
     monkeypatch.setattr(validators.subprocess, "run", MagicMock(side_effect=AssertionError))
 
     assert validators.validate_pytest("x = 1").passed
+
+
+def test_advice_from_automatic_checks_is_in_the_critique():
+    report = CritiqueReport(
+        task_id="t",
+        deterministic=DeterministicResult(failure_summary={"lint": "F821 undefined name"}),
+    )
+
+    text = report.to_prompt_context()
+
+    assert "lint: F821 undefined name" in text
+    assert "checks" not in CritiqueReport(task_id="t").to_prompt_context()
