@@ -11,11 +11,16 @@ from this module directly.
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import importlib.util
+import json
 import logging
 import os
+import re
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
@@ -47,112 +52,125 @@ def strip_code_block(artifact: str) -> str:
     return artifact
 
 
-def is_python_code(artifact: str) -> bool:
-    """Detect if the artifact is Python code. Returns False for TS/JS, JSON, and CLI/shell scripts."""
-    text = strip_code_block(artifact).strip()
-    if not text:
-        return False
+# Lines that mean Python and nothing else.
+_ONLY_PYTHON = re.compile(
+    r"^(?:(?:async[ \t]+)?def[ \t]+\w+[ \t]*\(.*:[ \t]*$|"
+    r"from[ \t]+[\w.]+[ \t]+import[ \t]+[\w(*])",
+    re.M,
+)
+# Markup, a console session, or JavaScript, TypeScript and Swift declarations.
+_NOT_PYTHON = re.compile(r"\A\s*(?:<|>>>)|^(?:export|const|let|var)[ \t]+\w", re.M)
+# A line that ends in "name {" or ") {", or a lone "end": Kotlin, Swift, Ruby, CSS and so on.
+_OTHER_LANGUAGE = re.compile(r"[\w)][ \t]*\{[ \t]*$|^[ \t]*end[ \t]*$", re.M)
+# Lines that other languages share with Python, but prose and markup do not.
+# The last one is an assignment cut off at the end of the answer.
+_LIKELY_PYTHON = re.compile(
+    r"^(?:(?:async[ \t]+)?def[ \t]+\w+[ \t]*\(|"
+    r"class[ \t]+\w+[ \t]*[:(]|"
+    r"import[ \t]+[\w.]+(?:[ \t]+as[ \t]+\w+)?(?:[ \t]*,[ \t]*[\w.]+(?:[ \t]+as[ \t]+\w+)?)*"
+    r"[ \t]*(?:#.*)?$|"
+    r"print\(|"
+    r"for[ \t]+\w+(?:[ \t]*,[ \t]*\w+)*[ \t]+in[ \t]+[\w.]+[(\[:]|"
+    r"[A-Za-z_][\w.\[\]'\"]*[ \t]+=\s*\Z)",
+    re.M,
+)
+# The first line of a script that the model did not finish.
+_SCRIPT_START = re.compile(r"\A\s*(?:[A-Za-z_][\w.]*[ \t]+=[ \t]|with[ \t]+[\w.]+\()")
+_CUT_OFF = ("was never closed", "unterminated")
 
-    # Remove markdown code-blocks if present
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if len(lines) > 1:
-            lang = lines[0].replace("```", "").strip().lower()
-            if lang in ("python", "py"):
-                return True
-            if lang in (
-                "typescript",
-                "ts",
-                "javascript",
-                "js",
-                "html",
-                "css",
-                "json",
-                "bash",
-                "sh",
-                "yaml",
-                "yml",
-                "markdown",
-                "md",
-            ):
-                return False
+_FENCE = re.compile(r"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}|~{3,})[ \t]*([^`\n]*)$", re.M)
+_PLAIN_TAGS = {"", "text", "txt", "plain", "plaintext", "code"}
+_MAX_FENCE_TRIES = 10
 
-    # Check for typescript/javascript/bash/json/html patterns
-    non_python_patterns = [
-        "import React",
-        "import {",
-        "export default",
-        "export const",
-        "export interface",
-        "interface ",
-        "const ",
-        "let ",
-        "type ",
-        "npm ",
-        "yarn ",
-        "pnpm ",
-        "npx ",
-        "node ",
-        "package.json",
-        "tsconfig.json",
-        "vite.config",
-        "<div",
-        "</",
-        "import type",
-        "as const",
-    ]
-    if any(p in text for p in non_python_patterns):
-        return False
 
-    # If it parses as JSON, it's not Python code (except maybe a trivial number or string)
-    import json
+def _language(info: str) -> str:
+    """Return the language of a fence: "python", "" when it names none, or its own tag."""
+    tag = re.split(r"[\s:{,]", info.strip().lower(), maxsplit=1)[0]
+    if re.fullmatch(r"py(?:thon)?[\d.]*|.*\.py", tag):
+        return "python"
+    return "" if tag in _PLAIN_TAGS else tag
 
-    if text.startswith("{") or text.startswith("["):
+
+def _python_source(artifact: str) -> str | None:
+    """Return the source if the artifact is one Python module, valid or broken, else None."""
+    source = strip_code_block(artifact)
+    if not source.strip():
+        return None
+    fence = _FENCE.match(artifact.strip())
+    language = _language(fence.group(2)) if fence else ""
+    if language not in ("", "python"):
+        return None
+
+    if source.lstrip()[0] in "{[":
         try:
-            json.loads(text)
-            return False
-        except Exception:
+            json.loads(source)
+            return None
+        except ValueError:
             pass
-
-    # Try compile. If it compiles successfully as Python, then it is indeed Python.
+    problem = ""
     try:
-        compile(text, "<verify>", "exec")
+        compile(source, "<verify>", "exec")
+        return source
+    except (SyntaxError, ValueError) as exc:
+        problem = str(exc)
+
+    # It does not compile: broken Python, or not Python at all?
+    if _FENCE.search(source) or _NOT_PYTHON.search(source):
+        return None
+    if language or _ONLY_PYTHON.search(source):
+        return source
+    if _OTHER_LANGUAGE.search(source):
+        return None
+    if _LIKELY_PYTHON.search(source):
+        return source
+    cut_off = any(text in problem for text in _CUT_OFF) and _SCRIPT_START.search(source)
+    return source if cut_off else None
+
+
+def _parses(source: str) -> bool:
+    try:
+        ast.parse(source)
         return True
-    except SyntaxError:
-        # If compile failed, check for TS/JS patterns or CLI/shell scripts
-        import re
+    except (SyntaxError, ValueError):
+        return False
 
-        if re.search(r"===|=>|\bfunction\b", text):
-            return False
-        # If it starts with common bash commands:
-        if text.startswith(("npm ", "cd ", "git ", "pip install ", "python -m ", "python3 ")):
-            return False
 
-    # A line ending in a bare "=" is a truncated assignment: the model was cut
-    # off mid-statement. No prose ends a line that way, so this is safe to treat
-    # as Python even though it does not compile. Without it, `x = ` was
-    # classified "not Python" and the syntax check PASSED a truncated artifact —
-    # exactly the silent failure the check exists to catch. Deliberately narrow:
-    # matching a general `name = value` pattern would misclassify prose such as
-    # "Total = 5 items" and reject valid non-code output.
-    if re.search(r"^\s*[A-Za-z_][\w.\[\]'\"]*\s*=\s*$", text, re.M):
-        return True
+def _document_blocks(document: str) -> list[tuple[str, str]]:
+    """Return (language, text) for each code block that is Python or names no language."""
+    lines = document.splitlines()
+    fences = [(i, m.group(1), m.group(2)) for i, x in enumerate(lines) if (m := _FENCE.match(x))]
+    blocks: list[tuple[str, str]] = []
+    resume_at = 0
+    for n, (start, mark, info) in enumerate(fences):
+        if start < resume_at:
+            continue
+        ends: list[int] = []
+        for line, other, other_info in fences[n + 1 :]:
+            if other_info.strip():
+                break  # the next block starts here
+            if other.startswith(mark):
+                ends.append(line)
+                if len(ends) == _MAX_FENCE_TRIES:
+                    break
+        language = _language(info)
+        candidates = [(end, _block(lines, start, end)) for end in ends or [len(lines)]]
+        end, text = candidates[0]
+        if language == "python":
+            # A docstring may hold a fence of its own: take the first end that parses.
+            end, text = next((c for c in candidates if _parses(c[1])), candidates[0])
+        resume_at = end + 1
+        if language in ("", "python"):
+            blocks.append((language, text))
+    return blocks
 
-    # Check for standard Python markers:
-    python_markers = ["def ", "class ", "import ", "from ", "print(", "#"]
-    if any(m in text for m in python_markers):
-        return True
 
-    # Ambiguous assignment/expression fragments (e.g. "x = ") — treat as
-    # Python so the syntax check can report the real SyntaxError instead
-    # of silently passing broken code (pre-existing bug: is_python_code
-    # returned False for "x = ", letting invalid Python through the gate).
-    import re as _re
+def _block(lines: list[str], start: int, end: int) -> str:
+    return textwrap.dedent("\n".join(lines[start + 1 : end]))
 
-    if _re.search(r"\b\w+\s*=", text):
-        return True
 
-    return False
+def is_python_code(artifact: str) -> bool:
+    """Tell whether the artifact is one Python module, valid or broken."""
+    return _python_source(artifact) is not None
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -210,11 +228,15 @@ def _make_syntax_check() -> VerificationCheck:
     """Check that Python code compiles (AST parse)."""
 
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
-        if not is_python_code(artifact):
-            return True, ""
+        source = _python_source(artifact)
         try:
-            compile(artifact, "<verify>", "exec")
+            if source is not None:
+                compile(source, "<verify>", "exec")
+            else:
+                for language, text in _document_blocks(artifact):
+                    # A console or notebook sample is not meant to parse.
+                    if language and not re.search(r"^[ \t]*(?:>>>|[%!])", text, re.M):
+                        ast.parse(text)
             return True, ""
         except SyntaxError as exc:
             return False, f"SyntaxError: {exc.msg} (line {exc.lineno})"
@@ -226,12 +248,12 @@ def _make_lint_check() -> VerificationCheck:
     """Check artifact with ruff (if available)."""
 
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
-        if not is_python_code(artifact):
+        source = _python_source(artifact)
+        if source is None:
             return True, ""
         returncode, stdout, stderr = await _run_command(
             [sys.executable, "-m", "ruff", "check", "--stdin-filename", "verify.py", "-"],
-            input_text=artifact,
+            input_text=source,
         )
         if returncode == 0:
             return True, ""
@@ -257,13 +279,13 @@ def _make_type_check() -> VerificationCheck:
         logger.warning("Invalid ORCH_MYPY_TIMEOUT value, falling back to 30s")
 
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
-        if not is_python_code(artifact):
+        source = _python_source(artifact)
+        if source is None:
             return True, ""
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".py", delete=False, encoding="utf-8"
         ) as f:
-            f.write(artifact)
+            f.write(source)
             tmp_path = f.name
 
         try:
@@ -282,94 +304,120 @@ def _make_type_check() -> VerificationCheck:
     )
 
 
-def _make_build_check() -> VerificationCheck:
-    """Check artifact can be imported (executes import-level code in isolated subprocess).
+# What Python needs to start. Every other variable may hold a secret or lead to
+# the real home folder, so generated code sees it empty.
+_BUILD_ENV = {"PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "LANG"}
+_BUILD_ENV |= {"LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "VIRTUAL_ENV", "NUMBER_OF_PROCESSORS"}
 
-    Uses asyncio.create_subprocess_exec in a temp directory instead of
-    in-process exec() to avoid security risks (D-2 fix).
+
+def _make_build_check() -> VerificationCheck:
+    """Check artifact can be imported, which executes its import-level code.
+
+    The import runs in the subprocess sandbox, without the user's API keys or
+    home folder in its environment: the code was written by a model and nobody has
+    read it yet. This tier is not a full barrier. Code that looks for them can
+    still read the user's files and, on Linux, the parent's /proc entry.
     """
+    from .sandboxes import SubprocessSandbox
 
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
-        if not is_python_code(artifact):
+        source = _python_source(artifact)
+        if source is None:
             return True, ""
         try:
-            import tempfile as _tf
-
-            # Write artifact to a temp file and try to import it in a subprocess
-            with _tf.TemporaryDirectory() as td:
-                test_file = Path(td) / "_verify_target.py"
-                test_file.write_text(artifact, encoding="utf-8")
-
-                proc = await asyncio.create_subprocess_exec(
-                    sys.executable,
-                    "-c",
-                    "import sys, os; "
-                    "sys.path.insert(0, os.environ['_ORCH_VERIFY_DIR']); "
-                    "import _verify_target",
-                    env={**os.environ, "_ORCH_VERIFY_DIR": td},
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+                (Path(td) / "_verify_target.py").write_text(source, encoding="utf-8")
+                returncode, _, stderr = await SubprocessSandbox().exec(
+                    [sys.executable, "-c", "import _verify_target"],
+                    cwd=Path(td),
+                    env={name: "" for name in os.environ if name.upper() not in _BUILD_ENV},
+                    timeout_s=10.0,
                 )
-                try:
-                    _, stderr = await asyncio.wait_for(proc.communicate(), timeout=10.0)
-                except asyncio.TimeoutError:
-                    proc.kill()
-                    await proc.wait()
-                    return False, "Import check timed out"
-
-                if proc.returncode != 0:
-                    stderr_text = stderr.decode("utf-8", errors="replace")
-                    if "SyntaxError" in stderr_text:
-                        return False, stderr_text.splitlines()[-1].strip()
-                    return False, (
-                        stderr_text.splitlines()[-1].strip() if stderr_text else "Import failed"
-                    )
-
-                return True, ""
-        except SyntaxError as exc:
-            return False, f"SyntaxError: {exc.msg} (line {exc.lineno})"
-        except ImportError as exc:
-            return False, f"ImportError: {exc}"
         except Exception as exc:
             return False, f"{type(exc).__name__}: {exc}"
+        if returncode == 0:
+            return True, ""
+        return False, stderr.strip().splitlines()[-1] if stderr.strip() else "Import failed"
 
     return make_check_adapter(name="build", run=_check, command="subprocess_import(<verify>)")
 
 
-def _make_security_check() -> VerificationCheck:
-    """Basic security scan: detect common dangerous patterns.
+_DANGEROUS_BUILTINS: dict[str, str] = {
+    "eval": "eval() can execute arbitrary code",
+    "exec": "exec() can execute arbitrary code",
+    "__import__": "dynamic import",
+}
+_DANGEROUS_FUNCTIONS: dict[str, str] = {
+    "subprocess.call": "subprocess without shell=False not enforced",
+    "pickle.loads": "unsafe deserialization",
+    "yaml.load": "unsafe YAML load (use safe_load)",
+}
+# For a block that does not parse, such as a notebook cell.
+_DANGEROUS_TEXT = re.compile(
+    r"(?<![\w.])(eval|exec|__import__)\(|(subprocess\.call|pickle\.loads|yaml\.load)\("
+)
 
-    This is a lightweight static scan.  A full security check would use
-    bandit or similar tool.  This catches the most obvious issues.
+
+def _dotted_name(node: ast.AST) -> str:
+    """Return "a.b.c" for a plain dotted name, else an empty string."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    return ".".join([node.id, *reversed(parts)]) if isinstance(node, ast.Name) else ""
+
+
+def _risky_names(source: str) -> list[tuple[int, str, str]]:
+    """Return (line, name, reason) for each use of a risky function in Python source."""
+    if not _parses(source):
+        return [
+            (number, name, {**_DANGEROUS_BUILTINS, **_DANGEROUS_FUNCTIONS}[name])
+            for number, line in enumerate(source.splitlines(), 1)
+            if not line.lstrip().startswith("#")
+            for match in _DANGEROUS_TEXT.finditer(line)
+            if (name := match.group(1) or match.group(2))
+        ]
+    found: list[tuple[int, str, str]] = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, (ast.Name, ast.Attribute)) or not isinstance(node.ctx, ast.Load):
+            continue
+        # A function that is only passed on, as in map(eval, lines), counts as well.
+        name = _dotted_name(node)
+        builtin = name.removeprefix("__builtins__.").removeprefix("builtins.")
+        if builtin in _DANGEROUS_BUILTINS:
+            found.append((node.lineno, name, _DANGEROUS_BUILTINS[builtin]))
+        for function, reason in _DANGEROUS_FUNCTIONS.items():
+            if name.endswith(function):
+                found.append((node.lineno, name, reason))
+    return found
+
+
+def _make_security_check() -> VerificationCheck:
+    """Basic security scan: find uses of a few risky Python functions.
+
+    Names are read from the syntax tree, so text, comments and longer names such
+    as ``retrieval(`` are not findings. Only Python is scanned. A full check would
+    use bandit or a similar tool.
     """
 
-    DANGEROUS_PATTERNS: list[tuple[str, str]] = [
-        ("subprocess.call", "subprocess without shell=False not enforced"),
-        ("eval(", "eval() can execute arbitrary code"),
-        ("exec(", "exec() can execute arbitrary code"),
-        ("__import__(", "dynamic import"),
-        ("pickle.loads", "unsafe deserialization"),
-        ("yaml.load(", "unsafe YAML load (use safe_load)"),
-    ]
-
     async def _check(artifact: str) -> tuple[bool, str]:
-        artifact = strip_code_block(artifact)
-        findings: list[str] = []
-        for pattern, description in DANGEROUS_PATTERNS:
-            for i, line in enumerate(artifact.splitlines(), 1):
-                if pattern in line:
-                    # Skip comments
-                    stripped = line.strip()
-                    if stripped.startswith("#"):
-                        continue
-                    findings.append(f"L{i}: {description} ({pattern})")
-
+        source = _python_source(artifact)
+        if source is not None:
+            sources = [source]
+        else:  # in a block that names no language, text that does not parse is not code
+            sources = [
+                text for language, text in _document_blocks(artifact) if language or _parses(text)
+            ]
+        findings = [
+            f"L{line}: {reason} ({name})"
+            for text in sources
+            for line, name, reason in _risky_names(text)
+        ]
         if findings:
             return False, "; ".join(findings[:5])
         return True, ""
 
-    return make_check_adapter(name="security", run=_check, command="static-pattern-scan")
+    return make_check_adapter(name="security", run=_check, command="static-name-scan")
 
 
 # ── VerificationCheckAdapter (factory for application-layer checks) ───────
@@ -469,18 +517,12 @@ def default_checks() -> list[VerificationCheck]:
         _make_test_execution_check(),
     ]
 
-    # Try adding lint check
-    try:
-        lint = _make_lint_check()
-        checks.append(lint)
-    except Exception:
-        logger.debug("Lint check not available")
-
-    # Try adding type check
-    try:
-        type_check = _make_type_check()
-        checks.append(type_check)
-    except Exception:
-        logger.debug("Type check not available")
+    # ruff and mypy are development dependencies. Without the tool the check is
+    # left out: a policy that requires it still fails, any other ignores it.
+    for tool, make_check in (("ruff", _make_lint_check), ("mypy", _make_type_check)):
+        if importlib.util.find_spec(tool) is None:
+            logger.info("%s is not installed: its verification check is skipped", tool)
+        else:
+            checks.append(make_check())
 
     return checks

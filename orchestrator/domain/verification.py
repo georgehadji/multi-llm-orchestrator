@@ -134,7 +134,7 @@ class DeterministicResult:
     (CritiqueReport.to_dict / from_dict).
 
     Attributes:
-        passed:         All checks passed.
+        passed:         Every check that can veto passed; others may be False in checks.
         checks:         name → passed (bool).
         reasons:        name → failure reason.
         artifact_hash:  SHA-256 hex digest of the artifact checked.

@@ -68,11 +68,13 @@ class GateResult:
     receipts: list[ExecutionReceipt] = field(default_factory=list)
     artifact_hash: str | None = None
     policy: VerificationPolicy | None = None
+    non_blocking: set[str] = field(default_factory=set)
+    """Checks that are reported but cannot fail the gate."""
 
     @property
     def passed(self) -> bool:
-        """All checks passed (backward-compatible property)."""
-        return all(self.checks.values()) if self.checks else True
+        """Every check that can veto passed."""
+        return all(ok for name, ok in self.checks.items() if name not in self.non_blocking)
 
     @property
     def failure_summary(self) -> dict[str, str]:
@@ -171,7 +173,10 @@ class VerificationGate:
 
         # Build a set of check names we have registered
         registered_names = {c.name for c in self._checks}
-        non_blocking = non_blocking or set()
+        non_blocking = set(non_blocking or ())
+        if effective_policy:
+            # The policy names the checks that veto; a recommended one is advice.
+            non_blocking |= set(effective_policy.checks) - effective_policy.required_checks
 
         # First, run all registered checks
         for check in self._checks:
@@ -270,19 +275,16 @@ class VerificationGate:
                         )
                     )
 
-        blocking_passed = (
-            all(v for k, v in passed_map.items() if k not in non_blocking) if passed_map else True
-        )
-        score = 1.0 if blocking_passed else self.FAIL_SCORE_FLOOR
-
-        return GateResult(
+        result = GateResult(
             checks=passed_map,
             reasons=reasons,
-            score=score,
             receipts=receipts,
             artifact_hash=artifact_hash,
             policy=effective_policy,
+            non_blocking=non_blocking,
         )
+        result.score = 1.0 if result.passed else self.FAIL_SCORE_FLOOR
+        return result
 
     @classmethod
     def default(cls) -> "VerificationGate":

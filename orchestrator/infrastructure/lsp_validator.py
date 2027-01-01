@@ -15,7 +15,7 @@ Design decisions:
     - Tempfile + file-based validation (not LSP protocol over stdin)
     - 30-second timeout per validation
     - Graceful degradation if server not installed (logs once, returns [])
-    - Offloads to asyncio.to_thread() for non-blocking operation
+    - Runs in an asyncio subprocess, which is killed when the time is up
     - Follows quality/validators.py subprocess pattern
 """
 
@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..domain.ports import LSPDiagnostic, LSPValidatorPort
+from .sandboxes.subprocess_sandbox import _kill_process_tree
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +206,7 @@ class LspValidator(LSPValidatorPort):
                 pass
 
     async def validate_file(self, filepath: str) -> list[LSPDiagnostic]:
-        """Validate a file already on disk. Non-blocking via asyncio.to_thread()."""
+        """Validate a file already on disk. The time limit covers the whole run."""
         path = Path(filepath)
         ext = path.suffix
         lang_map = {".py": "python", ".ts": "typescript", ".js": "typescript", ".tsx": "typescript"}
@@ -232,17 +233,18 @@ class LspValidator(LSPValidatorPort):
         args = args_fn(filepath)
 
         try:
-            # Offload to thread pool for non-blocking I/O (same pattern as
-            # async_run_validators in quality/validators.py)
-            proc = await asyncio.wait_for(
-                asyncio.create_subprocess_exec(
-                    *args,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                ),
-                timeout=self._timeout,
+            proc = await asyncio.create_subprocess_exec(
+                *args,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                start_new_session=True,  # so the kill below reaches its children
             )
-            stdout, stderr = await proc.communicate()
+            try:
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=self._timeout)
+            except BaseException:  # a timeout or a cancelled task
+                # pyright and tsc are wrappers: the work runs in a child process.
+                await _kill_process_tree(proc)
+                raise
             if proc.returncode not in (0, 1):
                 # pyright/tsc return 1 when diagnostics are found, 0 on clean
                 logger.debug(
