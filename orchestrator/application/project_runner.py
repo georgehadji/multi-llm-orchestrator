@@ -21,6 +21,7 @@ Design
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import logging
 import re
@@ -29,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from ..models import RESUMABLE_STATUSES, ProjectState, ProjectStatus, TaskStatus, TaskType
+from ..policy import PolicySet
 from ..resilience import RetryTemplate
 from .project_runner_deps import ProjectRunnerCallables, ProjectRunState
 from .unattended_guard import RunContext, UnattendedGuard
@@ -150,6 +152,7 @@ class ProjectRunner:
         budget_hierarchy: Any = None,
         hitl: Any = None,
         max_retries: int | None = None,
+        run_ctx: Any = None,
     ) -> None:
         self._callables = callables
         self._run_state = run_state
@@ -166,6 +169,7 @@ class ProjectRunner:
         self._budget_hierarchy = budget_hierarchy
         self._hitl = hitl
         self._max_retries = max_retries
+        self._run_ctx = run_ctx  # owns the policies in force
 
     # ------------------------------------------------------------------
     # Public entry points
@@ -254,6 +258,15 @@ class ProjectRunner:
             try:
                 # ── Resume detection ────────────────────────────────────
                 existing = await self._state_mgr.load_project(project_id)
+                if existing and self._run_ctx:
+                    # Also when the project starts over: the rules belong to the project.
+                    given = self._run_ctx.active_policies
+                    if given is None or given == PolicySet():
+                        self._run_ctx.active_policies = existing.policies
+                    else:
+                        # Saved now, so the new rules also hold if this run is interrupted.
+                        existing = dataclasses.replace(existing, policies=given)
+                        await self._state_mgr.save_project(project_id, existing)
                 if existing and existing.status in RESUMABLE_STATUSES:
                     logger.info("Resuming project %s from checkpoint", project_id)
                     state = await self._resumption_svc.resume(existing)

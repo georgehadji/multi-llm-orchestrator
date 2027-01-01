@@ -577,6 +577,7 @@ class Orchestrator:
             budget_hierarchy=self._c.budget_hierarchy,
             hitl=self._c.hitl,
             max_retries=MAX_TASK_ATTEMPTS,
+            run_ctx=self._run_ctx,
         )
         # SkillOpt: self-improving per-TaskType skill documents (P3-4 addendum)
         from .crosscutting.config import flags as _flags
@@ -1389,6 +1390,7 @@ class Orchestrator:
             api_health={m.value: h for m, h in self.api_health.items()},
             status=status,
             execution_order=execution_order,
+            policies=self._run_ctx.active_policies,
         )
 
     def _log_summary(self, state: ProjectState):

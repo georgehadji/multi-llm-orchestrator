@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import logging
 import os
@@ -28,6 +29,7 @@ from typing import Optional
 import aiosqlite
 
 from ..budget import Budget
+from ..domain.exceptions import PolicyError
 from ..models import (
     RESUMABLE_STATUSES,
     AttemptRecord,
@@ -39,6 +41,7 @@ from ..models import (
     TaskStatus,
     TaskType,
 )
+from ..policy import EnforcementMode, Policy, PolicySet, RateLimit
 
 logger = logging.getLogger("orchestrator.state")
 
@@ -215,6 +218,51 @@ def _result_from_dict(d: dict) -> TaskResult:
     )
 
 
+def _policy_to_dict(p: Policy) -> dict:
+    d = dataclasses.asdict(p)
+    if p.blocked_models is not None:
+        d["blocked_models"] = [m.value for m in p.blocked_models]  # Model is not a str enum
+    return d
+
+
+def _policies_to_dict(policies: PolicySet | None) -> dict | None:
+    if policies is None:
+        return None
+    return {
+        "global_policies": [_policy_to_dict(p) for p in policies.global_policies],
+        "node_policies": {
+            tid: [_policy_to_dict(p) for p in ps] for tid, ps in policies.node_policies.items()
+        },
+    }
+
+
+def _policy_from_dict(d: dict) -> Policy:
+    policy = Policy(**d)
+    if policy.blocked_models is not None:
+        policy.blocked_models = [Model(m) for m in policy.blocked_models]
+    if policy.enforcement_mode is not None:
+        policy.enforcement_mode = EnforcementMode(policy.enforcement_mode)
+    if policy.rate_limit is not None:
+        policy.rate_limit = RateLimit(**d["rate_limit"])
+    return policy
+
+
+def _policies_from_dict(d: dict | None) -> PolicySet | None:
+    """Rebuild the saved rules, or raise: a project must not resume without them."""
+    if d is None:
+        return None
+    try:
+        return PolicySet(
+            global_policies=[_policy_from_dict(p) for p in d["global_policies"]],
+            node_policies={
+                tid: [_policy_from_dict(p) for p in policies]
+                for tid, policies in d["node_policies"].items()
+            },
+        )
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise PolicyError(f"Cannot read the saved policies of this project: {exc}") from exc
+
+
 def _state_to_dict(state: ProjectState) -> dict:
     return {
         "project_description": state.project_description,
@@ -225,6 +273,7 @@ def _state_to_dict(state: ProjectState) -> dict:
         "api_health": state.api_health,
         "status": state.status.value,
         "execution_order": state.execution_order,
+        "policies": _policies_to_dict(state.policies),
     }
 
 
@@ -238,6 +287,7 @@ def _state_from_dict(d: dict) -> ProjectState:
         api_health=d.get("api_health", {}),
         status=ProjectStatus(d.get("status", "PARTIAL_SUCCESS")),
         execution_order=d.get("execution_order", []),
+        policies=_policies_from_dict(d.get("policies")),
     )
 
 
@@ -504,7 +554,8 @@ class StateManager:
         Safely deserialize a persisted ProjectState blob.
 
         Returns None (and logs a warning) instead of raising on corrupt data,
-        so callers can skip a damaged resume rather than crashing.
+        so callers can skip a damaged resume rather than crashing. Unreadable
+        policies do raise PolicyError: None would restart the project without them.
         """
         try:
             data = json.loads(blob)
