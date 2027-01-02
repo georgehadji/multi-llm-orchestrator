@@ -10,7 +10,7 @@ import pytest
 from orchestrator.application.requirement_check import MAX_REQUIREMENTS, requirements_of
 from orchestrator.budget import Budget
 from orchestrator.crosscutting.config import flags
-from orchestrator.domain.decision_model import DECISION_MODEL
+from orchestrator.domain.decision_model import REQUIREMENT_CHECKERS
 from orchestrator.engine import Orchestrator
 from orchestrator.infrastructure import decisions
 from orchestrator.infrastructure.cache import DiskCache
@@ -66,8 +66,8 @@ def asked(monkeypatch):
     """Answer every question: the first requirement is met, the others are not."""
     calls = []
 
-    async def ask(_key, state, questions):
-        calls.append((state, questions))
+    async def ask(_key, model, state, questions):
+        calls.append((state, questions, model))
         return {
             "answers": {name: {"noul": 0.9 if name == "r1" else 0.1} for name in questions},
             "usage": {"cost": 0.0001},
@@ -86,9 +86,13 @@ async def test_answers_are_recorded_and_change_nothing(orch, asked, tmp_path):
     with_check = await orch()._execute_task(_task())
     (check,) = with_check.metadata["requirement_checks"]
 
-    assert [r["met"] for r in check["requirements"]] == [0.9, 0.1]
+    models = [model.value for model in REQUIREMENT_CHECKERS]
+    assert [call[2] for call in asked] == models
+    assert [r["met"] for r in check["requirements"]] == [
+        dict.fromkeys(models, m) for m in (0.9, 0.1)
+    ]
     assert check["requirements"][0]["text"] == "Write `add` in app/sums.py."
-    assert (check["attempt"], check["not_asked"], check["cost_usd"]) == (1, 0, 0.0001)
+    assert (check["attempt"], check["not_asked"], check["cost_usd"]) == (1, 0, 0.0002)
     assert check["score"] == with_check.score
     assert check["output"] == with_check.output
     assert asked[0][0]["code"] == with_check.output
@@ -97,7 +101,7 @@ async def test_answers_are_recorded_and_change_nothing(orch, asked, tmp_path):
     flags_off._pipeline_executor._requirement_check = None
     without = await flags_off._execute_task(_task())
     assert (with_check.status, with_check.score) == (without.status, without.score)
-    assert with_check.cost_usd == pytest.approx(without.cost_usd + 0.0001)
+    assert with_check.cost_usd == pytest.approx(without.cost_usd + 0.0002)
 
     saved = json.loads(json.dumps(_result_to_dict(with_check)))
     assert _result_from_dict(saved).metadata["requirement_checks"] == [check]
@@ -132,8 +136,9 @@ async def test_a_failing_decision_model_leaves_the_task_alone(orch):
 @pytest.mark.parametrize(
     "policy, calls",
     [
-        (Policy(name="no training", allow_training_on_output=False), 1),
-        (Policy(name="one vendor", allowed_providers=["openai"]), 0),
+        (Policy(name="no training", allow_training_on_output=False), 2),
+        (Policy(name="one vendor", allowed_providers=["google"]), 1),
+        (Policy(name="another", allowed_providers=["openai"]), 0),
     ],
 )
 async def test_policies_hold_for_the_decision_model(orch, asked, policy, calls):
@@ -157,7 +162,7 @@ async def test_only_written_code_is_checked(orch, asked):
     await check.record(same)
     await check.record(same)  # a retry that could not run
 
-    assert len(asked) == 1
+    assert len(asked) == len(REQUIREMENT_CHECKERS)
 
 
 async def test_it_is_on_by_default_and_can_be_switched_off(orch, monkeypatch):
@@ -179,12 +184,12 @@ async def test_the_request_always_asks_for_an_endpoint_that_keeps_nothing(monkey
         "AsyncClient",
         lambda **kw: client(transport=httpx.MockTransport(answer), **kw),
     )
-    reply = await real_ask("key", {"code": "x"}, {"r1": {"type": "noul"}})
+    reply = await real_ask("key", "a/model", {"code": "x"}, {"r1": {"type": "noul"}})
 
     body = json.loads(sent[0].content)
     assert reply["answers"]["r1"]["noul"] == 1
     assert str(sent[0].url) == "https://openrouter.ai/api/v1/decisions"
-    assert body["model"] == DECISION_MODEL.value
+    assert body["model"] == "a/model"
     assert body["provider"] == {"data_collection": "deny", "zdr": True}
 
 
@@ -213,3 +218,21 @@ async def test_requirements_beyond_the_limit_are_counted(orch, asked):
 
     (check,) = ctx.requirement_checks
     assert (len(check["requirements"]), check["not_asked"]) == (MAX_REQUIREMENTS, 2)
+
+
+async def test_one_model_failing_keeps_the_answers_of_the_other(orch, monkeypatch):
+    first, second = (model.value for model in REQUIREMENT_CHECKERS)
+
+    async def ask(_key, model, _state, questions):
+        if model == first:
+            raise RuntimeError("busy")
+        return {"answers": {name: {"noul": 0.8} for name in questions}, "usage": {"cost": 0.0001}}
+
+    monkeypatch.setattr(decisions, "ask", ask)
+    ctx = _context()
+    made = orch()
+    await made._pipeline_executor._requirement_check.record(ctx)
+
+    (check,) = ctx.requirement_checks
+    assert [r["met"] for r in check["requirements"]] == [{second: 0.8}] * 2
+    assert made.budget._reserved_usd == pytest.approx(0)

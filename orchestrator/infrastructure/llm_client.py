@@ -9,6 +9,7 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
 
 from ..domain.billing import billed_cost
+from ..domain.decision_model import DecisionModel
 from ..domain.model_registry import resolve_retired
 from ..domain.no_train_models import no_training_request
 from ..domain.reasoning_room import (
@@ -307,16 +308,17 @@ class UnifiedClient:
     def has_openrouter_key(self) -> bool:
         return bool(self._openrouter_api_key)
 
-    async def decide(self, state: dict[str, Any], questions: dict[str, Any]) -> dict[str, Any]:
-        """Ask the decision model typed questions about *state*. OpenRouter only."""
-        from ..domain.decision_model import DECISION_MODEL
+    async def decide(
+        self, model: DecisionModel, state: dict[str, Any], questions: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Ask a decision model typed questions about *state*. OpenRouter only."""
         from . import decisions
 
         if not self._openrouter_api_key:
-            raise AuthenticationError("The decision model needs OPENROUTER_API_KEY.")
+            raise AuthenticationError("A decision model needs OPENROUTER_API_KEY.")
         if self.enforce_policy is not None:
-            self.enforce_policy(DECISION_MODEL)
-        return await decisions.ask(self._openrouter_api_key, state, questions)
+            self.enforce_policy(model)
+        return await decisions.ask(self._openrouter_api_key, model.value, state, questions)
 
     def _uses_openai_direct(self, model_id: str) -> bool:
         """OpenAI is called directly only when there is no OpenRouter key."""

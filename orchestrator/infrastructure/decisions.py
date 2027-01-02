@@ -7,19 +7,20 @@ from typing import Any
 import httpx
 
 from ..constants import OPENROUTER_API_BASE
-from ..domain.decision_model import DECISION_MODEL
 
 DECISIONS_URL = f"{OPENROUTER_API_BASE}/decisions"
 TIMEOUT_SECONDS = 30.0
 
 
-async def ask(api_key: str, state: dict[str, Any], questions: dict[str, Any]) -> dict[str, Any]:
+async def ask(
+    api_key: str, model_id: str, state: dict[str, Any], questions: dict[str, Any]
+) -> dict[str, Any]:
     """Return the API's reply: ``answers`` by question name, and ``usage``.
 
     Always asks for an endpoint that keeps nothing and does not train, whatever the policy.
     """
     body = {
-        "model": DECISION_MODEL.value,
+        "model": model_id,
         "state": state,
         "questions": questions,
         "provider": {"data_collection": "deny", "zdr": True},

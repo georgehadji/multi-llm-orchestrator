@@ -1,5 +1,5 @@
 """
-RequirementCheck: asks a small model, for each requirement of a file, whether it is met.
+RequirementCheck: asks small models, for each requirement of a file, whether it is met.
 
 It only records. No score, status or retry depends on it. The answers are kept next to the
 score of the same attempt, to find out how often they are right.
@@ -7,13 +7,14 @@ score of the same attempt, to find out how often they are right.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
 from typing import Any
 
 from ..domain.billing import billed_cost
-from ..domain.decision_model import DECISION_MODEL
+from ..domain.decision_model import REQUIREMENT_CHECKERS, DecisionModel
 from ..models import TaskType
 
 logger = logging.getLogger("orchestrator.application.requirement_check")
@@ -54,6 +55,21 @@ def requirements_of(prompt: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def questions_about(requirements: list[str]) -> dict[str, Any]:
+    """One yes-or-no question per requirement, named r1, r2 and so on."""
+    return {
+        f"r{number}": {
+            "type": "noul",
+            "instructions": f"Does `code` meet this requirement from `task`? {text}",
+            "criteria": {
+                "true": "`code` does everything this requirement says",
+                "false": "Something this requirement says is missing or wrong in `code`",
+            },
+        }
+        for number, text in enumerate(requirements, 1)
+    }
+
+
 class RequirementCheck:
     """Asks about one attempt's output and returns what to record."""
 
@@ -86,24 +102,33 @@ class RequirementCheck:
         if not asked:
             return None
         state = {"file": ctx.task.target_path, "task": ctx.task.prompt, "code": ctx.output}
-        questions = {
-            f"r{number}": {
-                "type": "noul",
-                "instructions": f"Does `code` meet this requirement from `task`? {text}",
-                "criteria": {
-                    "true": "`code` does everything this requirement says",
-                    "false": "Something this requirement says is missing or wrong in `code`",
-                },
+        questions = questions_about(asked)
+        answers: dict[str, dict[str, float]] = {}
+        cost = 0.0
+        replies = await asyncio.gather(
+            *(self._pay_and_send(model, state, questions) for model in REQUIREMENT_CHECKERS),
+            return_exceptions=True,
+        )
+        for model, reply in zip(REQUIREMENT_CHECKERS, replies):
+            if isinstance(reply, Exception):
+                logger.warning("No answer from %s on %s: %s", model.value, ctx.task.id, reply)
+                continue
+            if isinstance(reply, BaseException):
+                raise reply
+            cost += billed_cost(reply.get("usage")) or 0.0
+            answers[model.value] = {
+                name: float(answer["noul"]) for name, answer in reply["answers"].items()
             }
-            for number, text in enumerate(asked, 1)
-        }
-        reply = await self._pay_and_send(state, questions)
-        answers = reply["answers"]
+        if not answers:
+            return None
         check = {
             "attempt": ctx.attempt + 1,
-            "model": DECISION_MODEL.value,
             "requirements": [
-                {"text": text, "met": float(answers[f"r{number}"]["noul"])}
+                {
+                    "text": text,
+                    # How likely each model finds it that the requirement is met.
+                    "met": {model: met.get(f"r{number}") for model, met in answers.items()},
+                }
                 for number, text in enumerate(asked, 1)
             ],
             "not_asked": len(every) - len(asked),
@@ -112,29 +137,38 @@ class RequirementCheck:
             "checks_passed": ctx.deterministic_check_passed,
             "critique": ctx.critique,
             "output": ctx.output,
-            "cost_usd": billed_cost(reply.get("usage")) or 0.0,
+            "cost_usd": cost,
         }
-        doubtful = [r["text"] for r in check["requirements"] if r["met"] < DOUBTFUL_BELOW]
-        logger.info(
-            "Requirement check (recorded only) of %s, attempt %d: %d of %d met, score %s%s",
-            ctx.task.target_path or ctx.task.id,
-            check["attempt"],
-            len(asked) - len(doubtful),
-            len(asked),
-            check["score"],
-            f"; doubtful: {doubtful}" if doubtful else "",
-        )
+        for model_id, met in answers.items():
+            doubtful = [
+                text
+                for number, text in enumerate(asked, 1)
+                if met.get(f"r{number}", 1.0) < DOUBTFUL_BELOW
+            ]
+            logger.info(
+                "Requirement check (recorded only) of %s, attempt %d, by %s: "
+                "%d of %d doubtful, score %s%s",
+                ctx.task.target_path or ctx.task.id,
+                check["attempt"],
+                model_id,
+                len(doubtful),
+                len(asked),
+                check["score"],
+                f"; doubtful: {doubtful}" if doubtful else "",
+            )
         return check
 
-    async def _pay_and_send(self, state: dict[str, Any], questions: dict[str, Any]) -> Any:
+    async def _pay_and_send(
+        self, model: DecisionModel, state: dict[str, Any], questions: dict[str, Any]
+    ) -> Any:
         """Send the questions within the budget, and charge what they cost."""
         # Three characters per token is on the high side, so the hold covers the bill.
         tokens = len(json.dumps([state, questions])) / 3
-        held = tokens * DECISION_MODEL.usd_per_1m_input / 1e6
+        held = tokens * model.usd_per_1m_input / 1e6
         if not await self._budget.reserve(held):
             raise RuntimeError("no budget left for it")
         try:
-            reply = await self._client.decide(state, questions)
+            reply = await self._client.decide(model, state, questions)
         except BaseException:  # a cancelled call must give its hold back too
             await self._budget.release_reservation(held)
             raise

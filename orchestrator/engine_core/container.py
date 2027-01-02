@@ -594,13 +594,13 @@ class ServiceContainer:
         from ..application.policy_guard import PolicyGuard
 
         from ..application.model_profile_builder import decision_model_profile
-        from ..domain.decision_model import DECISION_MODEL
+        from ..domain.decision_model import REQUIREMENT_CHECKERS
 
-        # Beside the profiles and not among them: the selector must not pick this model.
+        # Beside the profiles and not among them: the selector must not pick these models.
         policy_guard = PolicyGuard(
             engine=policy_engine,
             profiles=profiles,
-            unrouted={DECISION_MODEL: decision_model_profile()},
+            unrouted={m: decision_model_profile(m) for m in REQUIREMENT_CHECKERS},
         )
         client.enforce_policy = policy_guard.enforce
         client.policy_allows = policy_guard.allows
