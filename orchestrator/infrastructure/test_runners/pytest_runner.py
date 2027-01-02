@@ -52,11 +52,15 @@ class PytestRunner(TestRunnerBase):
             "no:cacheprovider",  # E-5: no .pytest_cache side effects in the workspace
             "-p",
             "pytest_jsonreport.plugin",  # F-7: machine-readable output (explicit load)
+            "-p",
+            # Runs async tests. By this name it is harmless where pytest-asyncio is missing:
+            # pytest then imports the standard library's asyncio.
+            "asyncio",
         ]
         # E-5: keep run order deterministic (no random plugin side effects).
         cmd.extend(["-p", "no:randomly"])
         # Workspaces may declare extra plugins (comma-separated), e.g.
-        # ORCH_PYTEST_PLUGINS=asyncio,mock for generated async suites.
+        # ORCH_PYTEST_PLUGINS=anyio,pytest_mock.
         extra_plugins = (workspace.env or {}).get("ORCH_PYTEST_PLUGINS", "")
         for plugin in (p.strip() for p in extra_plugins.split(",") if p.strip()):
             cmd.extend(["-p", plugin])

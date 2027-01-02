@@ -383,3 +383,27 @@ class TestMultiFileWorkspace:
         assert root.exists()
         await materializer.cleanup(ws)
         assert not root.exists(), "workspace not cleaned up"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("env", [{}, {"ORCH_PYTEST_PLUGINS": "asyncio"}])
+@pytest.mark.parametrize("check, passed", [("1 == 1", True), ("1 == 2", False)])
+async def test_async_tests_are_run(tmp_path: Path, env: dict, check: str, passed: bool) -> None:
+    """Plugins are not loaded by themselves, so the runner must name the async one."""
+    (tmp_path / "test_async.py").write_text(
+        "import asyncio\n"
+        "import pytest\n\n"
+        "@pytest.mark.asyncio\n"
+        "async def test_it():\n"
+        "    await asyncio.sleep(0)\n"
+        f"    assert {check}\n",
+        encoding="utf-8",
+    )
+
+    report = await PytestRunner().run(
+        Workspace(root=tmp_path, framework="pytest", env=env), timeout_s=60
+    )
+
+    assert report.passed is passed
+    (outcome,) = report.outcomes
+    assert passed or f"assert {check}" in outcome.message
