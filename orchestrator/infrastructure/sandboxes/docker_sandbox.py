@@ -22,6 +22,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import subprocess
+import time
 import uuid
 from pathlib import Path
 
@@ -39,7 +41,8 @@ DEFAULT_SANDBOX_IMAGE = "python:3.12-slim"
 # Container resource caps (mirror the plan's F-3 table).
 _MEMORY_LIMIT = "512m"
 _PIDS_LIMIT = "256"
-_REMOVE_TIMEOUT_S = 30.0
+_REMOVE_TIMEOUT_S = 10.0
+_REMOVE_RETRY_S = 0.2
 
 
 def _docker_available() -> bool:
@@ -47,8 +50,6 @@ def _docker_available() -> bool:
     if _docker_available._checked:  # type: ignore[attr-defined]
         return _docker_available._result  # type: ignore[attr-defined]
     try:
-        import subprocess
-
         result = subprocess.run(  # nosec B603 - fixed arg list, no shell
             ["docker", "info", "--format", "{{.ServerVersion}}"],
             capture_output=True,
@@ -126,6 +127,7 @@ class DockerSandbox:
         cmd.append(self.image)
         cmd.extend(argv)
 
+        proc = None
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
@@ -133,47 +135,61 @@ class DockerSandbox:
                 stderr=asyncio.subprocess.PIPE,
                 stdin=asyncio.subprocess.DEVNULL,
             )
-        except FileNotFoundError:
-            return 127, "", "docker executable not found"
-        except OSError as exc:
-            return 126, "", f"Failed to launch docker: {exc}"
-
-        try:
             stdout_bytes, stderr_bytes = await asyncio.wait_for(
                 proc.communicate(), timeout=timeout_s
             )
         except asyncio.TimeoutError:
-            await _remove_container(proc, name)
+            await _stop(proc, name)
             return -1, "", f"Timeout after {timeout_s}s"
         except asyncio.CancelledError:
-            await asyncio.shield(_remove_container(proc, name))
+            await _stop(proc, name)
             raise
+        except FileNotFoundError:
+            return 127, "", "docker executable not found"
+        except OSError as exc:
+            return 126, "", f"Failed to launch docker: {exc}"
 
         stdout = stdout_bytes.decode("utf-8", errors="replace") if stdout_bytes else ""
         stderr = stderr_bytes.decode("utf-8", errors="replace") if stderr_bytes else ""
         return proc.returncode or 0, stdout, stderr
 
 
-async def _remove_container(client: asyncio.subprocess.Process, name: str) -> None:
+async def _stop(client: asyncio.subprocess.Process | None, name: str) -> None:
     """Stop a run. Killing the docker client alone leaves its container running."""
-    try:
-        client.kill()
-    except ProcessLookupError:
-        pass
-    await client.wait()
-    try:
-        rm = await asyncio.create_subprocess_exec(
-            "docker",
-            "rm",
-            "--force",
-            name,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        _, stderr = await asyncio.wait_for(rm.communicate(), timeout=_REMOVE_TIMEOUT_S)
-    except (OSError, asyncio.TimeoutError) as exc:
-        logger.error("Could not remove sandbox container %s: %r", name, exc)
-        return
-    if rm.returncode:
-        reason = stderr.decode("utf-8", errors="replace").strip()
-        logger.error("Could not remove sandbox container %s: %s", name, reason)
+    if client is not None:
+        try:
+            client.kill()
+        except ProcessLookupError:
+            pass
+    # In a thread: another cancellation or the end of the event loop would stop a task.
+    loop = asyncio.get_running_loop()
+    await asyncio.shield(loop.run_in_executor(None, _remove_container, name))
+    if client is not None:
+        await client.wait()
+
+
+def _remove_container(name: str) -> None:
+    """Remove a container, which the daemon may still be creating.
+
+    ``docker rm --force`` succeeds for a name that does not exist, so only the name
+    in its output shows a removal. A container that appears after the last try stays.
+    """
+    deadline = time.monotonic() + _REMOVE_TIMEOUT_S
+    error = ""
+    while time.monotonic() < deadline:
+        try:
+            rm = subprocess.run(
+                ["docker", "rm", "--force", name],
+                capture_output=True,
+                text=True,
+                timeout=_REMOVE_TIMEOUT_S,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            error = repr(exc)
+        else:
+            if name in rm.stdout:
+                return
+            error = "" if "No such container" in rm.stderr else rm.stderr.strip()
+        time.sleep(_REMOVE_RETRY_S)
+    if error:
+        logger.error("Could not remove sandbox container %s: %s", name, error)
