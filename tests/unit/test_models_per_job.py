@@ -122,7 +122,7 @@ async def test_scorer_and_claim_check_think_less_than_the_same_model_writing_cod
     task = Task(id="t", type=TaskType.EVALUATE, prompt="text")
 
     await EvaluatorService(create.client, Budget(), lambda _t: [judge]).evaluate(task, "x = 1")
-    assert [c.kwargs.get("extra_body") for c in create.await_args_list] == [low] * 2
+    assert [c.kwargs.get("extra_body") for c in create.await_args_list] == [low]
 
     create.reset_mock()
     pipeline = PersuasionDefensePipeline(client=create.client)
@@ -132,6 +132,17 @@ async def test_scorer_and_claim_check_think_less_than_the_same_model_writing_cod
 
     await create.client.call(judge, "write code", bypass_cache=True)
     assert "extra_body" not in create.await_args.kwargs
+
+
+async def test_a_second_score_is_a_new_answer_not_the_saved_one(monkeypatch):
+    from orchestrator.application.evaluator import EvaluatorService
+    from orchestrator.models import Budget, Task
+
+    client = MagicMock()
+    client.call = AsyncMock(return_value=SimpleNamespace(text='{"score": 0.85}', cost_usd=0.0))
+    task = Task(id="t", type=TaskType.CODE_GEN, prompt="text", acceptance_threshold=0.85)
+    await EvaluatorService(client, Budget(), lambda _t: [Model.GEMINI_HELIUM]).evaluate(task, "x")
+    assert [c.kwargs["bypass_cache"] for c in client.call.await_args_list] == [False, True]
 
 
 def test_every_set_effort_is_one_the_model_supports(catalogue):

@@ -295,6 +295,8 @@ class EvaluatorService:
                     timeout=60,
                     policy=policy,
                     task_type=TaskType.EVALUATE,
+                    # A saved answer would only agree with itself.
+                    bypass_cache=run > 0,
                 )
                 response = answer
                 score = self.read_score(answer.text)

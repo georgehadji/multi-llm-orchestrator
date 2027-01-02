@@ -1,12 +1,12 @@
 """Compare models as scorer and reviewer on code whose faults are known.
 
 Each case is one task with a sound answer and the same answer with one planted fault.
-Every model gets the app's own scoring prompt (twice per answer, as in a real run) and
+Every model gets the app's own scoring prompt (again for a close call, as in a real run) and
 its own review prompt (once), through the app's own client, on hosts that do not train.
 
 Usage: python scripts/compare_scorers.py MODEL_ID[@EFFORT] ... --out results.json
 EFFORT sets how hard the model thinks; without it the app's own setting is used.
-Needs OPENROUTER_API_KEY. Makes 36 paid calls per model.
+Needs OPENROUTER_API_KEY. Makes 24 to 36 paid calls per model.
 """
 
 from __future__ import annotations
@@ -225,7 +225,9 @@ class _Recorder:
         record: dict[str, Any] = {"model": getattr(model, "value", model)}
         self.calls.append(record)
         try:
-            answer = await self._client.call(model, prompt, bypass_cache=True, **self._extra, **kwargs)
+            answer = await self._client.call(
+                model, prompt, **{**self._extra, **kwargs, "bypass_cache": True}
+            )
         except Exception as exc:
             record.update(error=f"{type(exc).__name__}: {exc}"[:300])
             raise
@@ -319,7 +321,7 @@ def summary(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "sound_scored_higher": f"{sum(gap > 0 for gap in gaps)}/{len(CASES)}",
                 "mean_gap": round(statistics.mean(gaps), 3) if gaps else None,
                 "fault_named_by_scorer": f"{sum(sum(r['named_by_scorer']) for r in faulty)}"
-                f"/{2 * len(faulty)}",
+                f"/{sum(len(r['named_by_scorer']) for r in faulty)}",
                 "fault_named_by_reviewer": f"{sum(r['named_by_reviewer'] for r in faulty)}"
                 f"/{len(faulty)}",
                 "failed_calls": sum("error" in call for call in calls),
