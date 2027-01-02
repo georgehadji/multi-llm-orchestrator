@@ -57,7 +57,7 @@ async def test_c1_instructor_fast_path_charges_budget():
             project="Build a small CLI tool that reverses a string.",
             criteria="Works on stdin",
             model=Model.GPT_4O_MINI,
-            client=None,
+            client=MagicMock(),
             decomposer=fallback_decomposer,
             api_health={},
             record_failure_fn=AsyncMock(),

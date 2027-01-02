@@ -772,6 +772,12 @@ job:
       min_quality_score: 0.90
 ```
 
+**What `allow_training_on_output: false` does:** only models listed in
+`orchestrator/domain/no_train_models.py` are used, every OpenRouter request asks for
+providers that do not collect data, and DeepSeek's own API is not called even when
+`DEEPSEEK_API_KEY` is set. It needs `OPENROUTER_API_KEY` or `OPENAI_API_KEY`. The image and
+video clients of the `website` command do not read policies.
+
 ### Example 12: OTEL Tracing
 
 ```python

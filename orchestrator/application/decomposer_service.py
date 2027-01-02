@@ -72,7 +72,8 @@ async def decompose_project(
     try:
         from ..structured_outputs import TaskDecomposer
 
-        if len(enhanced_project) <= _INSTRUCTOR_MAX_CHARS:
+        # The structured call goes to OpenRouter only.
+        if len(enhanced_project) <= _INSTRUCTOR_MAX_CHARS and client.has_openrouter_key:
             decomposer_inst = TaskDecomposer(api_client=client)  # type: ignore[no-untyped-call]
             if decomposer_inst._assess_complexity(enhanced_project) > 0.7 and allows_fn(
                 Model.CLAUDE_SONNET_5
@@ -87,6 +88,7 @@ async def decompose_project(
                     success_criteria=criteria,
                     model=decomp_model,
                     max_retries=1,
+                    extra_body=client.openrouter_body(),
                 )
             finally:
                 # The Instructor fast path issues its own raw API call (TaskDecomposer

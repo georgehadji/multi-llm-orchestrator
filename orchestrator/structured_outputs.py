@@ -325,6 +325,7 @@ class TaskDecomposer(StructuredClient):
         success_criteria: str,
         model: str = "deepseek/deepseek-v4-flash",
         max_retries: int = 3,
+        extra_body: dict[str, Any] | None = None,
     ) -> TaskDecomposition:
         """
         Decompose project into structured tasks.
@@ -369,6 +370,8 @@ class TaskDecomposer(StructuredClient):
                 ],
                 max_tokens=required_tokens,
                 max_retries=max_retries,
+                # This call bypasses UnifiedClient, so the policies' fields are added here.
+                **({"extra_body": extra_body} if extra_body else {}),
             )
             return result
         except AssertionError as e:

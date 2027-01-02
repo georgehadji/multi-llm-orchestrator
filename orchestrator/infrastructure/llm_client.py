@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -220,6 +221,8 @@ class UnifiedClient:
 
         # Raises when the active policies refuse a model; bound by the container.
         self.enforce_policy: Any = None
+        # Says whether the active policies forbid training; bound by the container.
+        self.forbids_training: Callable[[], bool] = lambda: False
 
         # One breaker per model: a failing model must not block the others.
         from ..circuit_breaker import CircuitBreakerRegistry
@@ -272,8 +275,24 @@ class UnifiedClient:
             return get_provider(model) == "openrouter" or "/" in model.value
         model_id, model = resolve_retired(model.value, model)
         if get_provider(model) == "deepseek":
-            return bool(self._deepseek_api_key)
+            return self._may_use_deepseek_direct()
         return self._uses_openai_direct(model_id)
+
+    def _may_use_deepseek_direct(self) -> bool:
+        """DeepSeek's own API does not rule out training on what it receives."""
+        return bool(self._deepseek_api_key) and not self.forbids_training()
+
+    def openrouter_body(self) -> dict[str, Any]:
+        """Extra request fields the active policies need on every OpenRouter call.
+
+        ``deny`` leaves out every endpoint that may train on the data; with none
+        left, OpenRouter refuses the request.
+        """
+        return {"provider": {"data_collection": "deny"}} if self.forbids_training() else {}
+
+    @property
+    def has_openrouter_key(self) -> bool:
+        return bool(self._openrouter_api_key)
 
     def _uses_openai_direct(self, model_id: str) -> bool:
         """OpenAI is called directly only when there is no OpenRouter key."""
@@ -346,7 +365,7 @@ class UnifiedClient:
 
         start_time = asyncio.get_event_loop().time()
         provider = get_provider(model_enum)
-        use_deepseek_direct = provider == "deepseek" and bool(self._deepseek_api_key)
+        use_deepseek_direct = provider == "deepseek" and self._may_use_deepseek_direct()
         request_model_id = _to_deepseek_model_id(model_id) if use_deepseek_direct else model_id
         use_openai_direct = self._uses_openai_direct(model_id)
         if use_openai_direct:
@@ -366,6 +385,10 @@ class UnifiedClient:
         kwargs.pop("policy", None)
         if use_openai_direct:
             kwargs["openai_direct"] = True
+        elif not use_deepseek_direct and (required := self.openrouter_body()):
+            body = dict(kwargs.get("extra_body") or {})
+            body["provider"] = {**(body.get("provider") or {}), **required["provider"]}
+            kwargs["extra_body"] = body
 
         try:
             async with (await self.circuit_breakers.get(model_id)).context():
@@ -521,11 +544,11 @@ class UnifiedClient:
         provider = get_provider(model)
 
         if provider == "deepseek":
-            if self._deepseek_api_key:
+            if self._may_use_deepseek_direct():
                 logger.info("Using DeepSeek API client for model %s", model.value)
                 return await self._get_deepseek_client()
             logger.warning(
-                "DeepSeek model specified, but no DEEPSEEK_API_KEY found. "
+                "DeepSeek's own API has no key or is ruled out by a no-training policy. "
                 "Falling back to OpenRouter."
             )
 

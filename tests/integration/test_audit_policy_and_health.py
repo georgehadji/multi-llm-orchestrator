@@ -122,12 +122,12 @@ async def test_preferred_model_does_not_override_the_policy(make):
 
 async def test_job_whose_policy_refuses_every_model_fails_with_the_reason(make):
     orch, sent = make({"t": _task()})
-    no_training = PolicySet(global_policies=[Policy(name="p", allow_training_on_output=False)])
+    nobody = PolicySet(global_policies=[_block(*{get_provider(m) for m in Model})])
 
-    with pytest.raises(PolicyViolationError, match="no_train"):
-        await orch.run_job(_spec(no_training))
-    with pytest.raises(PolicyViolationError, match="no_train"):
-        await orch.run_project("d", "c", policy_set=no_training)
+    with pytest.raises(PolicyViolationError, match="blocked"):
+        await orch.run_job(_spec(nobody))
+    with pytest.raises(PolicyViolationError, match="blocked"):
+        await orch.run_project("d", "c", policy_set=nobody)
     assert sent == []
 
 
