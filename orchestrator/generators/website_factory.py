@@ -28,6 +28,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from .site_facts import DEFAULT_SECTIONS
+
 logger = logging.getLogger(__name__)
 
 # Fields a manifest entry may set. Anything else is rejected loudly rather than
@@ -49,9 +51,9 @@ _SPEC_FIELDS = {
     "atelier_theme",
     "source_url",
     "git_remote",
+    "site_url",
+    "allow_training_on_output",
 }
-
-_DEFAULT_SECTIONS = ["hero", "features", "pricing", "testimonials", "faq", "cta", "footer"]
 
 
 @dataclass
@@ -65,7 +67,7 @@ class SiteSpec:
     page_type: str = "landing"
     framework: str = "html"  # html | react | next.js | svelte | sveltekit
     preset: str = "modern"
-    sections: list[str] = field(default_factory=lambda: list(_DEFAULT_SECTIONS))
+    sections: list[str] = field(default_factory=lambda: list(DEFAULT_SECTIONS))
     min_quality: float = 0.0
     require_all_checks: bool = False
     image_quality: str = "balanced"
@@ -73,6 +75,8 @@ class SiteSpec:
     atelier_theme: str = ""
     source_url: str = ""
     git_remote: str = ""
+    site_url: str = ""
+    allow_training_on_output: bool = False
 
 
 @dataclass
@@ -221,6 +225,9 @@ class WebsiteFactory:
             outcome.quality_gate_passed = getattr(result, "quality_gate_passed", None)
             outcome.failures = list(getattr(result, "gate_failures", []) or [])
             outcome.cost_usd = float(getattr(result, "total_cost", 0.0) or 0.0)
+            outcome.error = (
+                "" if outcome.success else "; ".join(getattr(result, "errors", []) or [])
+            )
             report = getattr(result, "quality_report", None)
             outcome.score = float(getattr(report, "score", 0.0) or 0.0)
         except Exception as exc:  # noqa: BLE001 — one site must not kill the batch
@@ -376,15 +383,14 @@ def _commit_site(site_dir: Path, spec: SiteSpec, outcome: SiteOutcome) -> str:
 
 async def _build_site_with_generator(spec: SiteSpec, output_dir: Path):
     """Default build step: drive the real WebsiteGenerator for one spec."""
-    from ..budget import Budget
     from ..design_system import DesignSystem
     from ..domain.ports import TaskExecutorAdapter
-    from ..engine import Orchestrator
+    from .site_engine import build_site_engine
     from .website_generator import ClientInfo, WebsiteConfig, WebsiteGenerator
 
     engine = None
     try:
-        engine = Orchestrator(budget=Budget(max_usd=3.0), max_concurrency=3)
+        engine = build_site_engine(allow_training_on_output=spec.allow_training_on_output)
     except Exception as exc:  # noqa: BLE001 — fall back to the content-brief path
         logger.warning("Site %s: engine unavailable (%s); using template fallback", spec.slug, exc)
 
@@ -403,6 +409,8 @@ async def _build_site_with_generator(spec: SiteSpec, output_dir: Path):
         brand_name=spec.company_name or spec.slug,
         image_quality=spec.image_quality,
         source_url=spec.source_url,
+        site_url=spec.site_url,
+        allow_training_on_output=spec.allow_training_on_output,
         min_quality=spec.min_quality,
         require_all_checks=spec.require_all_checks,
     )

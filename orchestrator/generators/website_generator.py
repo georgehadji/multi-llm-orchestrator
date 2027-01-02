@@ -10,6 +10,7 @@ Integrates with existing Orchestrator engine for parallel execution.
 from __future__ import annotations
 
 import asyncio
+import html as html_lib
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -59,6 +60,7 @@ def _get_registry():
 
 
 from ..design_system import DesignSystem, QualityReport
+from .site_facts import DEFAULT_SECTIONS, FACTS_RULE, invented_facts
 
 _COMPONENT_EXTENSIONS = {"react": ".tsx", "svelte": ".svelte", "html": ".html"}
 
@@ -129,7 +131,6 @@ def _page_type_schema(page_type: str, site_name: str) -> tuple[str, str]:
         "editorial": ("WebSite", ""),
         "ecommerce": ("WebSite", ""),
         "saas": ("SoftwareApplication", "BusinessApplication"),
-        "landing": ("SoftwareApplication", "BusinessApplication"),
     }
     return mapping.get(page_type, ("WebSite", ""))
 
@@ -174,17 +175,7 @@ class WebsiteConfig:
     """Configuration for website generation."""
 
     page_type: str = "landing"  # "landing", "saas", "portfolio", "ecommerce"
-    sections: list[str] = field(
-        default_factory=lambda: [
-            "hero",
-            "features",
-            "pricing",
-            "testimonials",
-            "faq",
-            "cta",
-            "footer",
-        ]
-    )
+    sections: list[str] = field(default_factory=lambda: list(DEFAULT_SECTIONS))
     framework: str = "next.js"  # "next.js", "react", "html"
     styling: str = "tailwind"  # "tailwind", "css-modules", "styled-components"
     include_dark_mode: bool = False
@@ -200,6 +191,9 @@ class WebsiteConfig:
     image_quality: str = "balanced"  # "draft", "balanced", "premium"
     # ── Phase 3: URL source extraction ──
     source_url: str = ""  # Live URL to extract design tokens, fonts, and content from
+    site_url: str = ""  # Address the site will have; links that need it are left out without it
+    # ── Data policy ──
+    allow_training_on_output: bool = False  # True also allows providers that may train on it
     # ── Awwwards design reference (set by WebsiteGenerator.generate, already untrusted-wrapped) ──
     design_reference: str = ""
     # ── Hero video background ──
@@ -266,6 +260,8 @@ class WebsiteBuildResult:
     # None means "not judged" (validator unavailable); it must never read as a pass.
     quality_gate_passed: bool | None = None
     gate_failures: list[str] = field(default_factory=list)
+    # Claims the given description does not support ("section: claim"); they fail the gate.
+    invented_facts: list[str] = field(default_factory=list)
     min_quality: float = 0.0  # threshold the gate was evaluated against
 
 
@@ -326,10 +322,10 @@ Return a JSON object with these keys:
 - "ctas": dict mapping relevant sections to call-to-action text
 - "value_props": list of 4-6 value propositions (industry-specific, not generic SaaS)
 - "faqs": list of 3-5 {{"question": "...", "answer": "...", "section": "faq"}} objects (industry-relevant)
-- "testimonials_angles": list of 4 angles for testimonials (specific to this industry)
 - "pain_points": list of 4-6 pain points this industry's customers face
 - "tagline": a short brand tagline
-- "social_proof": list of 2-3 {{"name": "...", "role": "...", "quote": "..."}} sample testimonials
+
+{FACTS_RULE}
 
 IMPORTANT: Do NOT use generic SaaS content. Tailor EVERYTHING to the {client_info.industry} industry.
 For a portfolio/agency site, headlines should be creative and brand-forward, not "Why Choose Us".
@@ -365,10 +361,8 @@ Return ONLY valid JSON, no markdown fences."""
                     ctas=data.get("ctas", {}),
                     value_props=data.get("value_props", []),
                     faqs=data.get("faqs", []),
-                    testimonials_angles=data.get("testimonials_angles", []),
                     pain_points=data.get("pain_points", []),
                     tagline=data.get("tagline", ""),
-                    social_proof=data.get("social_proof", []),
                 )
                 logger.info("LLM-generated content brief with %d sections", len(brief.headlines))
                 return brief
@@ -387,7 +381,7 @@ Return ONLY valid JSON, no markdown fences."""
             headlines={
                 "hero": f"Transform Your {industry.title()} Experience",
                 "features": "Why Choose Us",
-                "pricing": "Simple, Transparent Pricing",
+                "pricing": "Pricing",
                 "testimonials": "What Our Clients Say",
                 "faq": "Frequently Asked Questions",
                 "cta": f"Ready to Get Started with {name}?",
@@ -395,38 +389,22 @@ Return ONLY valid JSON, no markdown fences."""
                 "portfolio": "Selected Projects",
                 "services": "What We Offer",
                 "about": f"About {name}",
-                "clients": "Trusted By",
+                "clients": "Who We Work With",
                 "contact": "Get In Touch",
             },
             ctas={
-                "hero": "Get Started Free",
-                "pricing": "Choose Your Plan",
-                "cta": "Start Your Free Trial",
+                "hero": "Get Started",
+                "pricing": "Ask for a Price",
+                "cta": "Contact Us",
                 "work": "View Our Work",
                 "contact": "Contact Us",
             },
             faqs=[
                 {
                     "question": "How do I get started?",
-                    "answer": f"Simply reach out to our team and we'll set up a consultation to understand your needs.",
+                    "answer": "Contact us and tell us what you need.",
                     "section": "faq",
                 },
-                {
-                    "question": f"What makes {name} different?",
-                    "answer": f"We combine deep {industry} expertise with cutting-edge technology to deliver results that matter.",
-                    "section": "faq",
-                },
-                {
-                    "question": "Can I cancel anytime?",
-                    "answer": "Absolutely. You can cancel your subscription at any time with no questions asked.",
-                    "section": "faq",
-                },
-            ],
-            testimonials_angles=[
-                "Ease of use",
-                "Customer support quality",
-                "ROI / business impact",
-                "Feature completeness",
             ],
             pain_points=[
                 f"Complex {industry} solutions that are hard to use",
@@ -1127,15 +1105,7 @@ class WebsiteGenerator:
                             if len(families) > 1:
                                 design_system.typography.font_mono = families[1]
                     # Update section list from discovered topology (if user didn't override)
-                    if extraction_data.sections and config.sections == [
-                        "hero",
-                        "features",
-                        "pricing",
-                        "testimonials",
-                        "faq",
-                        "cta",
-                        "footer",
-                    ]:
+                    if extraction_data.sections and config.sections == list(DEFAULT_SECTIONS):
                         discovered = [
                             s.get("name", "").lower().replace(" ", "_") or f"section_{s['order']}"
                             for s in extraction_data.sections
@@ -1177,11 +1147,13 @@ class WebsiteGenerator:
             )
 
             # Step 4: Execute through orchestrator (if available)
+            missing: list[str] = []
             if self._engine:
                 logger.info(f"LLM-powered generation: {len(tasks)} sections via orchestrator")
                 max_concurrent = getattr(self._engine, "max_concurrency", 3)
                 semaphore = asyncio.Semaphore(max_concurrent)
                 sanitization_counts: list[int] = [0]
+                known_facts = self._known_facts(client_info, config, extraction_data)
 
                 async def _run_section(i: int, task: Task) -> tuple[int, bool]:
                     async with semaphore:
@@ -1189,6 +1161,8 @@ class WebsiteGenerator:
                         for attempt in range(2):
                             try:
                                 component_result = await self._executor.execute(task)
+                                # Every answer is paid for, also one that is not used.
+                                result.total_cost += getattr(component_result, "cost_usd", 0) or 0
                                 if not component_result or not component_result.output:
                                     logger.warning(f"  ✗ {section_name}: empty LLM output")
                                     return i, False
@@ -1206,10 +1180,25 @@ class WebsiteGenerator:
                                     continue
 
                                 ext = _component_extension(config.framework)
+                                # Checked in HTML only: in TSX, text and code cannot be told apart.
+                                invented = (
+                                    invented_facts(cleaned, known_facts) if ext == ".html" else []
+                                )
+                                if invented and attempt == 0:
+                                    logger.info(
+                                        f"  ↻ {section_name}: retrying without {'; '.join(invented)}"
+                                    )
+                                    task.prompt += (
+                                        "\n\nYour last answer stated these things, which nobody "
+                                        "provided. Write the section again without them:\n- "
+                                        + "\n- ".join(invented)
+                                    )
+                                    continue
+                                result.invented_facts += [f"{section_name}: {f}" for f in invented]
+
                                 comp_path = output_dir / "components" / f"{section_name}{ext}"
                                 comp_path.parent.mkdir(parents=True, exist_ok=True)
                                 comp_path.write_text(cleaned, encoding="utf-8")
-                                result.total_cost += getattr(component_result, "cost_usd", 0)
 
                                 if warnings_list:
                                     sanitization_counts[0] += 1
@@ -1234,7 +1223,9 @@ class WebsiteGenerator:
                 )
                 result.components_generated = sum(1 for _, ok in results if ok)
                 result.sanitization_fixes = sanitization_counts[0]
-                result.success = any(ok for _, ok in results)
+                missing = [config.sections[i] for i, ok in results if not ok]
+                if missing:
+                    result.errors.append(f"missing sections: {', '.join(missing)}")
             else:
                 # Without engine, generate content from content brief
                 logger.warning("No orchestrator engine available — using content brief")
@@ -1300,6 +1291,9 @@ class WebsiteGenerator:
                     "WebsiteQualityValidator not available — skipping quality validation"
                 )
                 quality_report = None
+            if result.invented_facts:
+                result.gate_failures += [f"Invented fact in {f}" for f in result.invented_facts]
+                result.quality_gate_passed = False
 
             # Step 6.7: Format generated assets (prettier for web, black/ruff
             # for any Python). Best-effort — never blocks delivery.
@@ -1318,7 +1312,7 @@ class WebsiteGenerator:
             except Exception as fmt_err:
                 logger.warning(f"Website formatting step failed: {fmt_err}")
 
-            result.success = True
+            result.success = not missing
             result.total_time_seconds = time.time() - start_time
 
             if quality_report is not None:
@@ -1349,6 +1343,25 @@ class WebsiteGenerator:
                 logger.warning(f"Fallback write also failed: {fallback_err}")
 
         return result
+
+    @staticmethod
+    def _known_facts(client_info, config, extraction_data) -> str:
+        """Everything the person gave about the business: what the site may state."""
+        parts = [
+            client_info.name,
+            client_info.industry,
+            client_info.location,
+            client_info.description,
+            client_info.target_audience,
+            *client_info.competitors,
+            *(str(value) for value in client_info.preferences.values()),
+            config.description,
+            config.brand_name,
+            config.site_url,
+        ]
+        if extraction_data is not None:
+            parts += extraction_data.section_content.values()
+        return "\n".join(part for part in parts if part)
 
     @staticmethod
     def _apply_quality_gate(result, quality_report, config) -> None:
@@ -1620,6 +1633,8 @@ RULES:
 11. If the page contains auth/registration, include email verification flow:
     send a verification token after signup before allowing login.
 
+{FACTS_RULE}
+
 OUTPUT: {_output_contract(config.framework)}
 {'Only the HTML content (no ``` fences).' if config.framework == 'html' else 'Export as default export. Include TypeScript types.'}
 """
@@ -1642,7 +1657,7 @@ OUTPUT: {_output_contract(config.framework)}
                 "Use hover effects (scale, tilt, reveal), category filters, and project metadata. "
                 "Each card should have a thumbnail, title, category, and description. "
                 "Consider masonry grid, horizontal scroll, or staggered layout. "
-                "NOT a generic features grid — these are REAL client projects."
+                "NOT a generic features grid. Show only projects named in the brief."
             ),
             "portfolio": (
                 "PORTFOLIO SECTION: Showcase creative work with large visuals. "
@@ -1653,33 +1668,32 @@ OUTPUT: {_output_contract(config.framework)}
             "services": (
                 "SERVICES SECTION: List what the company offers. "
                 "Use icon + title + description cards with clear visual hierarchy. "
-                "Include pricing tiers or service packages if relevant. "
+                "Include prices or packages only if the brief gives them. "
                 "Consider alternating layout, numbered list, or split-panel design."
             ),
             "about": (
                 "ABOUT SECTION: Tell the company story. "
-                "Include mission statement, founding story, team photos, timeline, values. "
-                "Use asymmetric layout, pull quotes, stats, or a narrative flow. "
+                "Describe what the business does, where and for whom, as the brief gives it. "
+                "Use asymmetric layout or a narrative flow. "
                 "NOT a contact form — this is the brand story section."
             ),
             "clients": (
-                "CLIENTS SECTION: Display client logos with subtle animations. "
+                "CLIENTS SECTION: Show the clients named in the brief, or else who the business serves. "
                 "Use a logo grid or marquee with grayscale-to-color hover effects. "
-                "Include trust indicators (testimonial snippets, case study links)."
             ),
             "contact": (
                 "CONTACT SECTION: A contact form with validation and rate limiting. "
-                "Include office location, email, phone, social links. "
-                "Consider a map embed, 3D globe (if libraries available), or split layout."
+                "Include the location, email, phone and social links that the brief gives. "
+                "Consider 3D globe (if libraries available), or split layout."
             ),
             "team": (
-                "TEAM SECTION: Showcase team members with photos, names, roles. "
+                "TEAM SECTION: Show the team members named in the brief, or else describe the team. "
                 "Use hover reveals for bios, social links. Consider carousel or 3D depth layout."
             ),
             "testimonials": (
-                "TESTIMONIALS SECTION: Client quotes with attribution. "
-                "Use card layouts with avatar, name, role, company. "
-                "Consider carousel, 3D rotation, or masonry grid with varied card sizes."
+                "TESTIMONIALS SECTION: Only quotes that the brief gives, word for word, each in a "
+                "<blockquote> with its attribution. If it gives none, write a short invitation "
+                "for customers to share their experience, with no quotes, names or ratings."
             ),
             "features": (
                 "FEATURES SECTION: Product/service capabilities with icons. "
@@ -1687,8 +1701,8 @@ OUTPUT: {_output_contract(config.framework)}
                 "Consider bento grid, alternating rows, or numbered stepper."
             ),
             "pricing": (
-                "PRICING SECTION: Pricing tiers or packages. "
-                "Use comparison cards with feature checkmarks. Highlight recommended tier. "
+                "PRICING SECTION: The prices that the brief gives, in comparison cards. "
+                "If it gives none, show no amounts and invite the visitor to ask for a price. "
                 "Include FAQ toggle within or below pricing cards."
             ),
             "faq": (
@@ -1752,6 +1766,9 @@ OUTPUT: {_output_contract(config.framework)}
         headlines = getattr(content_brief, "headlines", {}) or {}
         value_props = getattr(content_brief, "value_props", []) or []
         ctas = getattr(content_brief, "ctas", []) or []
+        if isinstance(ctas, dict):
+            ctas = list(ctas.values())
+        brand = getattr(config, "brand_name", "") or "Site"
         tagline = (
             getattr(content_brief, "tagline", "")
             or f"A premium {getattr(config, 'page_type', 'website')} experience"
@@ -1759,57 +1776,7 @@ OUTPUT: {_output_contract(config.framework)}
         faqs = getattr(content_brief, "faqs", []) or []
         testimonials_data = getattr(content_brief, "social_proof", []) or []
 
-        # Default value props if brief is sparse
-        if not value_props:
-            value_props = [
-                "Lightning-fast performance",
-                "Enterprise-grade security",
-                "Real-time analytics",
-                "Team collaboration",
-                "API-first architecture",
-                "24/7 support",
-            ]
-        if not ctas:
-            ctas = ["Get Started Free", "Schedule Demo", "Start Building"]
-        if not testimonials_data:
-            brand_ref = getattr(config, "brand_name", "") or "Our platform"
-            testimonials_data = [
-                {
-                    "name": "Sarah Chen",
-                    "role": "CTO, TechCorp",
-                    "quote": f"{brand_ref} transformed our workflow. 3x faster deployments and zero downtime.",
-                },
-                {
-                    "name": "Marcus Rivera",
-                    "role": "VP Engineering, DataSync",
-                    "quote": "The best platform we've ever used. Intuitive, powerful, reliable.",
-                },
-                {
-                    "name": "Aisha Patel",
-                    "role": "Founder, LaunchPad",
-                    "quote": f"From idea to production in hours. {brand_ref} is a game-changer.",
-                },
-            ]
-        if not faqs:
-            faqs = [
-                {
-                    "q": "How does the free trial work?",
-                    "a": "Start with full access for 14 days. No credit card required. Upgrade anytime.",
-                },
-                {
-                    "q": "Can I integrate with existing tools?",
-                    "a": "Yes, we offer native integrations with Slack, GitHub, Jira, and 50+ other tools via our API.",
-                },
-                {
-                    "q": "Is my data secure?",
-                    "a": "We use AES-256 encryption at rest and TLS 1.3 in transit. SOC 2 Type II certified.",
-                },
-                {
-                    "q": "What kind of support do you offer?",
-                    "a": "All plans include email support. Pro and Enterprise plans get dedicated Slack support with < 1hr response time.",
-                },
-            ]
-
+        # What the brief does not give stays out of the page: no stand-in customers or claims.
         for section in sections:
             name = section.replace("-", " ").replace("_", " ").title().replace(" ", "")
             headline = headlines.get(section, section.title())
@@ -1851,7 +1818,7 @@ OUTPUT: {_output_contract(config.framework)}
                 )
             elif "cta" in section.lower() or "call" in section.lower():
                 component_path.write_text(
-                    self._build_cta_component(name, headline, ctas, design_system, brand_ref),
+                    self._build_cta_component(name, headline, ctas, design_system, brand),
                     encoding="utf-8",
                 )
             elif "contact" in section.lower():
@@ -1860,7 +1827,7 @@ OUTPUT: {_output_contract(config.framework)}
                 )
             elif "footer" in section.lower():
                 component_path.write_text(
-                    self._build_footer_component(name, design_system, brand_ref),
+                    self._build_footer_component(name, design_system, brand),
                     encoding="utf-8",
                 )
             elif any(kw in section.lower() for kw in ("auth", "login", "register", "signup")):
@@ -2022,7 +1989,9 @@ OUTPUT: {_output_contract(config.framework)}
         try:
             from ..infrastructure.video_client import VideoGenClient
 
-            client = VideoGenClient(cache=self._get_cache())
+            client = VideoGenClient(
+                cache=self._get_cache(), forbid_training=not config.allow_training_on_output
+            )
             result = await asyncio.wait_for(
                 client.generate(
                     prompt=prompt,
@@ -2075,7 +2044,9 @@ OUTPUT: {_output_contract(config.framework)}
         try:
             from ..infrastructure.image_client import ImageGenClient
 
-            client = ImageGenClient(cache=self._get_cache())
+            client = ImageGenClient(
+                cache=self._get_cache(), forbid_training=not config.allow_training_on_output
+            )
             success = await self._generate_images_llm(output_dir, config, design_system, client)
             if success:
                 if getattr(config, "hero_video", False):
@@ -2514,10 +2485,13 @@ OUTPUT: {_output_contract(config.framework)}
         page_desc = getattr(config, "description", "") or f"A premium {page_type} website"
         if len(page_desc) > 160:
             page_desc = page_desc[:157] + "..."
-        site_url = (
-            getattr(config, "site_url", f"https://{site_name.lower().replace(' ', '')}.io")
-            or f"https://{site_name.lower().replace(' ', '')}.io"
+        # Given text may hold quotes (a real testimonial does): escape it for where it goes.
+        name_json, desc_json = (
+            json.dumps(text, ensure_ascii=False).replace("</", "<\\/")
+            for text in (site_name, page_desc)
         )
+        name_attr, desc_attr = html_lib.escape(site_name), html_lib.escape(page_desc)
+        site_url = getattr(config, "site_url", "").rstrip("/")
         og_image = getattr(config, "og_image", "/og-image.png") or "/og-image.png"
 
         # Resolve icon/OG assets against files that were actually generated.
@@ -2549,7 +2523,7 @@ OUTPUT: {_output_contract(config.framework)}
 
         # page_type-aware JSON-LD
         json_ld_type, json_ld_category = _page_type_schema(page_type, site_name)
-        page_title = f"{site_name} — {page_type.title()}"
+        page_title = f"{name_attr} — {page_type.title()}"
 
         # Only SoftwareApplication carries applicationCategory / operatingSystem /
         # offers — emitting them on Organization/WebSite/etc. is invalid schema.
@@ -2558,21 +2532,17 @@ OUTPUT: {_output_contract(config.framework)}
             "  {",
             '    "@context": "https://schema.org",',
             f'    "@type": "{json_ld_type}",',
-            f'    "name": "{site_name}",',
+            f'    "name": {name_json},',
         ]
         if json_ld_type == "SoftwareApplication":
             json_ld_lines += [
                 f'    "applicationCategory": "{json_ld_category or "BusinessApplication"}",',
                 '    "operatingSystem": "Web",',
-                '    "offers": {',
-                '      "@type": "Offer",',
-                '      "price": "0",',
-                '      "priceCurrency": "USD"',
-                "    },",
             ]
+        if site_url:
+            json_ld_lines.append(f'    "url": "{site_url}",')
         json_ld_lines += [
-            f'    "description": "{page_desc}",',
-            f'    "url": "{site_url}"',
+            f'    "description": {desc_json}',
             "  }",
             "  </script>",
         ]
@@ -2594,21 +2564,21 @@ OUTPUT: {_output_contract(config.framework)}
             '  <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=(), interest-cohort=()">',
             # ── SEO ──
             f"  <title>{page_title}</title>",
-            f'  <meta name="description" content="{page_desc}">',
+            f'  <meta name="description" content="{desc_attr}">',
             f'  <meta name="robots" content="index, follow">',
-            f'  <link rel="canonical" href="{site_url}">',
+            *([f'  <link rel="canonical" href="{site_url}">'] if site_url else []),
             # ── Open Graph ──
             f'  <meta property="og:title" content="{page_title}">',
-            f'  <meta property="og:description" content="{page_desc}">',
+            f'  <meta property="og:description" content="{desc_attr}">',
             f'  <meta property="og:image" content="{og_image}">',
-            f'  <meta property="og:url" content="{site_url}">',
+            *([f'  <meta property="og:url" content="{site_url}">'] if site_url else []),
             '  <meta property="og:type" content="website">',
-            f'  <meta property="og:site_name" content="{site_name}">',
+            f'  <meta property="og:site_name" content="{name_attr}">',
             '  <meta property="og:locale" content="en_US">',
             # ── Twitter Card ──
             '  <meta name="twitter:card" content="summary_large_image">',
             f'  <meta name="twitter:title" content="{page_title}">',
-            f'  <meta name="twitter:description" content="{page_desc}">',
+            f'  <meta name="twitter:description" content="{desc_attr}">',
             f'  <meta name="twitter:image" content="{og_image}">',
             # ── PWA / Icons (only those that were actually generated) ──
             *icon_lines,
@@ -3081,7 +3051,7 @@ OUTPUT: {_output_contract(config.framework)}
 
         # Use data-driven brand identifiers
         site_name = safe_brand
-        site_url = getattr(config, "site_url", f"https://{pkg_name}.io") or f"https://{pkg_name}.io"
+        site_url = getattr(config, "site_url", "").rstrip("/")
 
         # Data-driven metadata for layout.tsx
         page_type_title = getattr(config, "page_type", "Website").title()
@@ -3089,6 +3059,10 @@ OUTPUT: {_output_contract(config.framework)}
         meta_desc = (
             desc[:150] if desc else f"A premium {getattr(config, 'page_type', 'website')} website"
         )
+
+        meta_desc = " ".join(meta_desc.split()).replace("\\", "\\\\").replace("'", "\\'")
+        metadata_base = f"  metadataBase: new URL('{site_url}'),\n" if site_url else ""
+        page_schema, _ = _page_type_schema(getattr(config, "page_type", ""), safe_brand)
 
         # Write layout.tsx with full SEO + OG + security headers
         (app_dir / "layout.tsx").write_text(
@@ -3100,7 +3074,7 @@ OUTPUT: {_output_contract(config.framework)}
             "  initialScale: 1,\n"
             "};\n\n"
             "export const metadata: Metadata = {\n"
-            f"  metadataBase: new URL('{site_url}'),\n"
+            f"{metadata_base}"
             "  title: {\n"
             f"    default: '{safe_brand} — {page_type_title}',\n"
             f"    template: '%s | {safe_brand}',\n"
@@ -3132,12 +3106,9 @@ OUTPUT: {_output_contract(config.framework)}
             "}) {\n"
             "  const jsonLd = {\n"
             "    '@context': 'https://schema.org',\n"
-            "    '@type': 'SoftwareApplication',\n"
+            f"    '@type': '{page_schema}',\n"
             f"    name: '{safe_brand}',\n"
-            "    applicationCategory: 'BusinessApplication',\n"
-            "    operatingSystem: 'Web',\n"
-            "    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },\n"
-            "    description: 'Intelligent SaaS platform for modern teams.',\n"
+            f"    description: '{meta_desc}',\n"
             "  };\n\n"
             "  return (\n"
             '    <html lang="en">\n'
@@ -3265,6 +3236,7 @@ OUTPUT: {_output_contract(config.framework)}
         )
 
         # Write robots.ts (Next.js App Router route)
+        sitemap_line = f"    sitemap: '{site_url}/sitemap.xml',\n" if site_url else ""
         (app_dir / "robots.ts").write_text(
             "import type { MetadataRoute } from 'next';\n\n"
             "export default function robots(): MetadataRoute.Robots {\n"
@@ -3275,41 +3247,28 @@ OUTPUT: {_output_contract(config.framework)}
             "        allow: '/',\n"
             "      },\n"
             "    ],\n"
-            f"    sitemap: '{site_url}/sitemap.xml',\n"
+            f"{sitemap_line}"
             "  };\n"
             "}\n",
             encoding="utf-8",
         )
 
-        # Write sitemap.ts (Next.js App Router route)
-        (app_dir / "sitemap.ts").write_text(
-            "import type { MetadataRoute } from 'next';\n\n"
-            "export default function sitemap(): MetadataRoute.Sitemap {\n"
-            "  return [\n"
-            "    {\n"
-            f"      url: '{site_url}',\n"
-            "      lastModified: new Date(),\n"
-            "      changeFrequency: 'weekly' as const,\n"
-            "      priority: 1,\n"
-            "    },\n"
-            "  ];\n"
-            "}\n",
-            encoding="utf-8",
-        )
-
-        # Write security.txt (well-known) — data-driven
-        security_email = f"security@{pkg_name}.io"
-        public_dir = output_dir / "public"
-        well_known = public_dir / ".well-known"
-        well_known.mkdir(parents=True, exist_ok=True)
-        (well_known / "security.txt").write_text(
-            f"Contact: mailto:{security_email}\n"
-            "Expires: 2027-12-31T23:59:59Z\n"
-            "Preferred-Languages: en\n"
-            f"Canonical: {site_url}/.well-known/security.txt\n"
-            f"Policy: {site_url}/security\n",
-            encoding="utf-8",
-        )
+        # Write sitemap.ts (Next.js App Router route); a sitemap needs the site's address
+        if site_url:
+            (app_dir / "sitemap.ts").write_text(
+                "import type { MetadataRoute } from 'next';\n\n"
+                "export default function sitemap(): MetadataRoute.Sitemap {\n"
+                "  return [\n"
+                "    {\n"
+                f"      url: '{site_url}',\n"
+                "      lastModified: new Date(),\n"
+                "      changeFrequency: 'weekly' as const,\n"
+                "      priority: 1,\n"
+                "    },\n"
+                "  ];\n"
+                "}\n",
+                encoding="utf-8",
+            )
 
         # Write _headers for static hosting (Cloudflare Pages, Netlify, etc.)
         (public_dir / "_headers").write_text(
@@ -3321,33 +3280,7 @@ OUTPUT: {_output_contract(config.framework)}
             "  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload\n"
             "  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()\n"
             "  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'\n"
-            f"  Access-Control-Allow-Origin: {site_url}\n",
-            encoding="utf-8",
-        )
-
-        # Write security page
-        security_page = public_dir / "security.html"
-        security_page.write_text(
-            '<!DOCTYPE html>\n<html lang="en">\n<head>\n'
-            '<meta charset="UTF-8">\n'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-            f"<title>Security Policy — {safe_brand}</title>\n"
-            "<style>body{font-family:system-ui,sans-serif;max-width:800px;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#333}</style>\n"
-            "</head>\n<body>\n"
-            "<h1>Security Policy</h1>\n"
-            "<h2>Reporting a Vulnerability</h2>\n"
-            f'<p>Email <a href="mailto:{security_email}">{security_email}</a>. '
-            "We respond within 48 hours and aim to resolve critical issues within 7 days.</p>\n"
-            "<h2>Security Measures</h2>\n"
-            "<ul>\n"
-            "<li>All traffic encrypted via HTTPS (HSTS preloaded)</li>\n"
-            "<li>Content Security Policy (CSP) enforced</li>\n"
-            "<li>XSS, clickjacking, MIME-sniffing protections active</li>\n"
-            "<li>Dependency scanning via Dependabot</li>\n"
-            "<li>No user data stored client-side</li>\n"
-            "</ul>\n"
-            "<p><em>Last updated: 2026-01-01</em></p>\n"
-            "</body>\n</html>\n",
+            + (f"  Access-Control-Allow-Origin: {site_url}\n" if site_url else ""),
             encoding="utf-8",
         )
 
@@ -3419,9 +3352,6 @@ OUTPUT: {_output_contract(config.framework)}
                 f'        <div className="bg-gray-800/40 hover:bg-gray-800/60 p-8 rounded-2xl transition-all border border-gray-700/50 hover:border-gray-600">\n'
                 f'          <div className="text-3xl mb-4">{icon}</div>\n'
                 f'          <h3 className="text-xl font-semibold mb-3">{item}</h3>\n'
-                f'          <p className="text-gray-400 leading-relaxed">\n'
-                f"            {item} for modern teams. Designed for scale, built for speed.\n"
-                f"          </p>\n"
                 f"        </div>"
             )
         return (
@@ -3429,9 +3359,6 @@ OUTPUT: {_output_contract(config.framework)}
             f"  return (\n"
             f'    <section id="features" className="py-24 px-6 max-w-6xl mx-auto">\n'
             f'      <h2 className="text-3xl md:text-5xl font-bold text-center mb-6">{headline}</h2>\n'
-            f'      <p className="text-gray-400 text-center max-w-2xl mx-auto mb-16 text-lg">\n'
-            f"        Everything you need to build, deploy, and scale your SaaS application.\n"
-            f"      </p>\n"
             f'      <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">\n'
             + "\n".join(cards)
             + f"\n      </div>\n"
@@ -3441,69 +3368,20 @@ OUTPUT: {_output_contract(config.framework)}
         )
 
     def _build_pricing_component(self, name, headline, ds):
-        plans = [
-            {
-                "name": "Starter",
-                "price": "$9",
-                "desc": "For small teams getting started",
-                "features": ["Up to 5 users", "10GB storage", "Email support", "Basic analytics"],
-            },
-            {
-                "name": "Pro",
-                "price": "$29",
-                "desc": "For growing businesses",
-                "features": [
-                    "Up to 50 users",
-                    "100GB storage",
-                    "Priority support",
-                    "Advanced analytics",
-                    "Custom integrations",
-                ],
-            },
-            {
-                "name": "Enterprise",
-                "price": "$99",
-                "desc": "For large organizations",
-                "features": [
-                    "Unlimited users",
-                    "Unlimited storage",
-                    "Dedicated support",
-                    "SSO & SAML",
-                    "Custom SLA",
-                    "On-premise option",
-                ],
-            },
-        ]
-        plan_cards = []
-        for plan in plans:
-            feats = "\n".join(
-                f'              <li className="flex items-center gap-2"><span className="text-green-400">✓</span> {f}</li>'
-                for f in plan["features"]
-            )
-            plan_cards.append(
-                f'        <div className="bg-gray-800/40 border border-gray-700/50 rounded-2xl p-8 flex flex-col">\n'
-                f'          <h3 className="text-xl font-semibold mb-2">{plan["name"]}</h3>\n'
-                f'          <div className="text-4xl font-bold mb-1">{plan["price"]}<span className="text-lg text-gray-400 font-normal">/mo</span></div>\n'
-                f'          <p className="text-gray-400 mb-6">{plan["desc"]}</p>\n'
-                f'          <ul className="space-y-2 mb-8 flex-1 text-sm">\n{feats}\n          </ul>\n'
-                f'          <a href="#" className="bg-indigo-500 hover:bg-indigo-600 text-center py-3 rounded-xl font-semibold text-white transition-all mt-auto">Get Started</a>\n'
-                f"        </div>"
-            )
         return (
             f"export default function {name}() {{\n"
             f"  return (\n"
-            f'    <section id="pricing" className="py-24 px-6 max-w-6xl mx-auto">\n'
-            f'      <h2 className="text-3xl md:text-5xl font-bold text-center mb-6">{headline}</h2>\n'
-            f'      <p className="text-gray-400 text-center max-w-2xl mx-auto mb-16 text-lg">Simple, transparent pricing. No hidden fees.</p>\n'
-            f'      <div className="grid md:grid-cols-3 gap-6">\n'
-            + "\n".join(plan_cards)
-            + f"\n      </div>\n"
+            f'    <section id="pricing" className="py-24 px-6 max-w-6xl mx-auto text-center">\n'
+            f'      <h2 className="text-3xl md:text-5xl font-bold mb-6">{headline}</h2>\n'
+            f'      <p className="text-gray-400 text-lg">Contact us for prices.</p>\n'
             f"    </section>\n"
             f"  );\n"
             f"}}\n"
         )
 
     def _build_testimonials_component(self, name, headline, items, ds):
+        if not items:  # no real quotes, so no section
+            return f"export default function {name}() {{\n  return null;\n}}\n"
         cards = []
         for t in items[:6]:
             person_name = t.get("name", "User") if isinstance(t, dict) else str(t)
@@ -3534,8 +3412,8 @@ OUTPUT: {_output_contract(config.framework)}
     def _build_faq_component(self, name, headline, items, ds):
         items_html = []
         for i, faq in enumerate(items[:8]):
-            q = faq.get("q", str(faq)) if isinstance(faq, dict) else str(faq)
-            a = faq.get("a", "") if isinstance(faq, dict) else ""
+            q = (faq.get("q") or faq.get("question", "")) if isinstance(faq, dict) else str(faq)
+            a = (faq.get("a") or faq.get("answer", "")) if isinstance(faq, dict) else ""
             items_html.append(
                 f'        <details className="bg-gray-800/40 border border-gray-700/50 rounded-xl p-6 group cursor-pointer">\n'
                 f'          <summary className="text-lg font-semibold list-none flex justify-between items-center">\n'
@@ -3557,14 +3435,14 @@ OUTPUT: {_output_contract(config.framework)}
         )
 
     def _build_cta_component(self, name, headline, ctas, ds, brand="Site"):
-        cta_text = ctas[0] if ctas else "Get Started Free"
+        cta_text = ctas[0] if ctas else "Contact Us"
         return (
             f"export default function {name}() {{\n"
             f"  return (\n"
             f'    <section className="py-24 px-6 text-center">\n'
             f'      <div className="max-w-3xl mx-auto bg-gradient-to-r from-indigo-600/20 to-purple-600/20 border border-indigo-500/30 rounded-3xl p-16">\n'
             f'        <h2 className="text-3xl md:text-5xl font-bold mb-6">{headline}</h2>\n'
-            f'        <p className="text-gray-300 text-lg mb-10 max-w-xl mx-auto">Join thousands of teams already using {brand}. Start free, upgrade when you\'re ready.</p>\n'
+            f'        <p className="text-gray-300 text-lg mb-10 max-w-xl mx-auto">Get in touch with {brand}.</p>\n'
             f'        <a href="#" className="bg-indigo-500 hover:bg-indigo-600 px-10 py-4 rounded-xl font-semibold text-white text-lg transition-all shadow-lg shadow-indigo-500/25">{cta_text}</a>\n'
             f"      </div>\n"
             f"    </section>\n"
@@ -3580,11 +3458,7 @@ OUTPUT: {_output_contract(config.framework)}
             f'      <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8">\n'
             f"        <div>\n"
             f'          <h4 className="font-bold text-lg mb-4">{brand}</h4>\n'
-            f'          <p className="text-gray-500 text-sm">Intelligent SaaS platform for modern teams.</p>\n'
             f"        </div>\n"
-            f'        <div><h4 className="font-semibold mb-3">Product</h4><ul className="space-y-2 text-gray-400 text-sm"><li><a href="#features">Features</a></li><li><a href="#pricing">Pricing</a></li><li><a href="#">Integrations</a></li><li><a href="#">Changelog</a></li></ul></div>\n'
-            f'        <div><h4 className="font-semibold mb-3">Company</h4><ul className="space-y-2 text-gray-400 text-sm"><li><a href="#">About</a></li><li><a href="#">Blog</a></li><li><a href="#">Careers</a></li><li><a href="/security">Security</a></li></ul></div>\n'
-            f'        <div><h4 className="font-semibold mb-3">Legal</h4><ul className="space-y-2 text-gray-400 text-sm"><li><a href="#">Privacy</a></li><li><a href="#">Terms</a></li><li><a href="/security">Security</a></li></ul></div>\n'
             f"      </div>\n"
             f'      <div className="max-w-6xl mx-auto mt-12 pt-8 border-t border-gray-800 text-center text-gray-600 text-sm">\n'
             f"        &copy; 2026 {brand}. All rights reserved.\n"
