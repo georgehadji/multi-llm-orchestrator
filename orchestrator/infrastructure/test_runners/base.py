@@ -106,7 +106,7 @@ class TestRunnerBase(ABC):
         # party plugin side effects (e.g. a hung dash/flask import) cannot
         # affect generated-suite validation. The runner loads exactly the
         # plugins it needs explicitly (see build_command), and workspaces can
-        # add more via ORCH_PYTEST_PLUGINS (comma-separated, e.g. asyncio).
+        # add more via ORCH_PYTEST_PLUGINS (comma-separated, e.g. anyio).
         if self.framework == "pytest":
             env.setdefault("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
 
