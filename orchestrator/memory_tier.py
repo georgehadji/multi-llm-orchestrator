@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from .log_config import get_logger
+from .crosscutting.paths import cache_root
 
 # Import BM25 search for hybrid retrieval
 try:
@@ -140,7 +141,7 @@ class MemoryTierManager:
         enable_auto_migration: bool = True,
         enable_bm25: bool = True,
     ):
-        self.storage_path = storage_path or Path.home() / ".orchestrator_cache" / "memory"
+        self.storage_path = storage_path or cache_root() / "memory"
         self.hot_ttl_days = hot_ttl_days
         self.warm_ttl_days = warm_ttl_days
         self.enable_auto_migration = enable_auto_migration

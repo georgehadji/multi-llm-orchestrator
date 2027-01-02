@@ -13,18 +13,8 @@ from .infrastructure.cache_optimizer import (  # noqa: F401
     MemoryCacheEntry,
     SmartCacheKeyGenerator,
     WarmPattern,
+    get_cache_optimizer,
 )
-
-_optimizer_singleton: "CacheOptimizer | None" = None
-
-
-def get_cache_optimizer() -> "CacheOptimizer":
-    """Return the process-wide CacheOptimizer singleton."""
-    global _optimizer_singleton
-    if _optimizer_singleton is None:
-        _optimizer_singleton = CacheOptimizer()
-    return _optimizer_singleton
-
 
 __all__ = [
     "CacheConfig",

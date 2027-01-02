@@ -91,16 +91,10 @@ Plain classes of class attributes ("RuntimeConfig"), zero external deps, importa
 
 | Class | Notable values |
 |-------|----------------|
-| `Timeout` | `API_CALL_SHORT=30.0`, `API_CALL_MEDIUM=60.0`, `API_CALL_LONG=120.0`, `API_CALL_EXTREME=300.0`; phases: `GENERATE_STANDARD=180`, `GENERATE_EXTENDED=240`, `CRITIQUE=240`, `EVALUATE=60`, `DECOMPOSE=160`; `CB_RESET_TIMEOUT=60.0` |
-| `TokenLimits` | `CODE_STANDARD=4096`, `CODE_LONG=8192`, `STANDARD=2000`, `CONTEXT_TRUNCATION=8192`, `DECOMPOSE_CONTEXT=1200` |
-| `BudgetDefaults` | `MAX_USD_DEFAULT=8.0` (CLI default), `MAX_USD_DRY_RUN=1.0`, `MAX_CONCURRENCY=3`, `MAX_PARALLEL_TASKS=3`, `ARA_FRACTION=0.3`, `COMPETITIVE_FRACTION=0.3` |
-| `QualityThresholds` | `ACCEPT=0.7`, `RETRY_TRIGGER=0.7`, `SEMANTIC_CACHE=0.85`, `PREFLIGHT_WARN=0.6`, `PREFLIGHT_BLOCK=0.3` |
-| `RetryDefaults` | `MAX_ATTEMPTS=3`, `MIN_WAIT=0.1`, `MAX_WAIT=30.0`, `EXPONENTIAL_BASE=2.0`, `CB_FAILURE_THRESHOLD=3` |
-| `AnalysisDefaults` | `MAX_CONTEXT_TOKENS=60000`, `MAX_SECTION_TOKENS=4096`, `MAX_CONCURRENCY=2` |
-| `LearningDefaults` | `MAX_PATTERNS=200`, `MAX_FAILURES=50`, `COMPRESSION_THRESHOLD=10` |
-| `AgentDefaults` | `MAX_ITERATIONS=3`, `MAX_PARALLEL_AGENTS=3`, `MIN_CONFIDENCE=0.5` |
+| `Timeout` | `API_CALL_LONG` |
+| `TokenLimits` | `CODE_STANDARD` |
+| `BudgetDefaults` | `MAX_USD_DEFAULT`, `MAX_TIME_SECONDS_DEFAULT`: the defaults of `Budget`, the CLI, the API server and project files |
 | `OpenRouterOptimizations` | frozen dataclass of the seven `USE_*` env flags (§4.1), all default `False`; module-level singleton `OPENROUTER_OPTS = OpenRouterOptimizations.from_env()` — **evaluated once at import time**, so setting a `USE_*` env var after import has no effect |
-| `MemoryConfig` | `memory_dir=~/.orchestrator`, `auto_save_interval=50`, `max_patterns=200`, `cache_ttl_hours=1` |
 
 Beware: these are per-task-type-agnostic defaults; the JSON files in §1 override per task type where both exist (e.g. `limits.json` vs `TokenLimits`).
 
@@ -111,8 +105,7 @@ Two `BaseSettings` singletons created at import time: `flags = FeatureFlags()` a
 - Usage: `from orchestrator.crosscutting.config import flags, settings`.
 - `ORCH_CONTEXT_COMPRESSION=true` → `flags.context_compression`, etc.
 - **Notable defaults** (verified 2026-07-08): `context_compression=False`, `pattern_injection=False`, `batch_parallelism=False`, `plugin_sandbox=True`, `audit_log=True`; optional-module gates mostly `True` (`a2a_enabled`, `red_team_enabled`, `tdd_enabled`, `cost_optimization_enabled`, ...); `tracing_enabled=False`; all `vs_*` Verbalized Sampling gates `False` (VS pipeline documented as retired — see `orchestrator-failure-archaeology`); `taste_skill_enabled=True`.
-- `OrchestratorSettings`: `max_concurrency=3`, `default_budget_usd=10.0`, `cache_ttl_hours=48` (the response DiskCache TTL — the real cost win, see `llm-orchestration-reference`), `semantic_cache_threshold=0.85`, `dashboard_port=8000`, `cache_home=""` (→ `ORCH_CACHE_HOME`).
-- **Duplication warning:** `FeatureFlags` also declares `use_json_schema_responses` ... `use_embedding_cache` (lowercase, `ORCH_USE_*` env names) mirroring §4.1's `USE_*` flags. Neither copy is consumed in the LLM call path (verified §4.1). Do not "fix" one copy and assume the other follows.
+- `OrchestratorSettings`: `max_concurrency=3`, `cache_ttl_hours=48` (the response DiskCache TTL — the real cost win, see `llm-orchestration-reference`), `semantic_cache_threshold=0.85`, `dashboard_port=8000`.
 
 ## 4. Environment-flag table (grep-verified 2026-07-08)
 
@@ -139,7 +132,7 @@ Extra trap: `engine_core/engine_deps.py:19` does `from .config import OPENROUTER
 | `ORCH_HITL_AUTOAPPROVE` | unset (fail-closed) | `orchestrator/hitl/gate.py:67` | **Wired** | Dev/test ONLY. `=true` swaps in `AutoApproveChannel` when a task `requires_approval` and no real `DecisionChannel` is configured. Never set in production — this is the legacy escape hatch created after the silent auto-approval incident (fail-closed doctrine: `llm-orchestration-reference`; incident: `orchestrator-failure-archaeology`). Without it and without a channel, approval requests **raise** (`hitl/channel.py:39`). |
 | `ENABLE_PR_COMMENTS` | `true` | `orchestrator/git_service.py:101` AND duplicate `orchestrator/vcs/service.py:101` | **Wired** | Production. Gates PR review comments in git integration. |
 | `ENABLE_AUTO_COMMIT` | `false` | `orchestrator/git_service.py:102` AND `orchestrator/vcs/service.py:102` | **Wired** | Production, deliberately off. Leave `false` unless a human explicitly opts in. |
-| `ORCH_CACHE_HOME` | unset → `~/.orchestrator_cache` | `orchestrator/infrastructure/path_provider.py:37` (`CachePathProvider`) | **Wired** | Production + tests (tests use it to isolate cache dirs). Overrides the root for state.db, cache.db, telemetry.db, hitl/, checkpoints/, etc. Also surfaced as `settings.cache_home` (§3). Note: `ORCHESTRATOR_CACHE_DIR` is a *different*, mostly-informational var checked only by `operations/diagnostics.py:172` — don't confuse them. |
+| `ORCH_CACHE_HOME` | unset → `~/.orchestrator_cache` | `orchestrator/crosscutting/paths.py` (`cache_root`) | **Wired** | Production + tests (tests use it to isolate cache dirs). Overrides the root for state.db, cache.db, telemetry.db, hitl/, checkpoints/, etc. |
 | `ORCHESTRATOR_ADMIN_SECRET` | unset (feature disabled) | `orchestrator/api_server.py:687` | **Wired, fail-closed** | Production. Required (Bearer header, compared with `hmac.compare_digest`) to register API keys; when unset the endpoint returns 503 "Admin key registration disabled". |
 | `ORCHESTRATOR_WS_TOKEN` | unset (fail-closed) | `orchestrator/commands/server.py:190` | **Wired, fail-closed** | Production. WebSocket server closes connections with code 4001 "Server token not configured" if unset; clients authenticate via first message/query param, hmac-compared. |
 

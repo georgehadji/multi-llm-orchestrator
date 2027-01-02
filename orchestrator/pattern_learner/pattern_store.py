@@ -28,6 +28,7 @@ import sqlite3
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from ..crosscutting.paths import cache_root
 
 if TYPE_CHECKING:
     from .extractor import ExtractedPattern
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger("orchestrator.pattern_learner.store")
 
 # Default database path
-_DEFAULT_DB_PATH = Path.home() / ".orchestrator_cache" / "patterns.db"
+_DEFAULT_DB_PATH = cache_root() / "patterns.db"
 
 
 # ─────────────────────────────────────────────────────────────────────────────

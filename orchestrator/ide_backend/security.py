@@ -19,6 +19,7 @@ from __future__ import annotations
 import ipaddress
 import os
 from urllib.parse import urlsplit
+from ..crosscutting.env import env_enabled
 
 __all__ = [
     "DEFAULT_PORT",
@@ -39,8 +40,6 @@ def _default_origins(port: int) -> list[str]:
     ports = [":3000", ":5173", "" if port == 80 else f":{port}"]  # browsers leave out :80
     return [f"http://{host}{p}" for host in ("localhost", "127.0.0.1") for p in ports]
 
-
-_TRUTHY = frozenset({"1", "true", "yes", "on"})
 
 ALLOW_REMOTE_ENV = "ORCHESTRATOR_IDE_ALLOW_REMOTE"
 ALLOWED_ORIGINS_ENV = "ORCHESTRATOR_IDE_ALLOWED_ORIGINS"
@@ -74,7 +73,7 @@ def is_loopback(host: str) -> bool:
 
 def remote_allowed() -> bool:
     """True if the operator explicitly opted in to non-loopback binding."""
-    return os.getenv(ALLOW_REMOTE_ENV, "").strip().lower() in _TRUTHY
+    return env_enabled(ALLOW_REMOTE_ENV)
 
 
 def allowed_origins(port: int = DEFAULT_PORT) -> list[str]:

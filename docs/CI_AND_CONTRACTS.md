@@ -13,15 +13,15 @@ cp .env.example .env  # add at least one provider API key
 
 1. `black --check orchestrator/ tests/` — format check (line-length 100)
 2. `ruff check orchestrator/ tests/` — lint (many pre-existing violations are suppressed; see pyproject.toml)
-3. `lint-imports` — import boundary enforcement (5 contracts, see below)
+3. `lint-imports` — import boundary enforcement (defined in `.importlinter`)
 4. `mypy orchestrator/domain/ orchestrator/application/ orchestrator/engine_core/container.py --ignore-missing-imports --no-strict-optional` — strict on domain+app layers; rest is informational
 5. `pytest -m "not slow and not requires_api and not stress and not e2e" --tb=short -q --cov=orchestrator --cov-report=xml --cov-fail-under=6` — unit+integration tests
 6. `pytest tests/contracts/ -v --tb=short --no-cov` — contract tests (run with empty API keys)
 7. `bandit -r orchestrator/ --severity-level high --confidence-level medium` — security (currently warn-only)
 
-## Architecture: 5 Import Boundary Contracts
+## Architecture: Import Boundary Contracts
 
-These **block merge**. Enforced by `lint-imports` via `.importlinter`:
+These **block merge**. Enforced by `lint-imports` via `.importlinter`, which is authoritative. In short:
 
 1. **Domain purity** — `orchestrator.domain`, `orchestrator.models`, `orchestrator.exceptions` must NOT import from application, infrastructure, engine_core, or engine.
 2. **Application no concrete infra** — `orchestrator.application` must NOT import from `orchestrator.infrastructure`.
@@ -49,7 +49,7 @@ orchestrator/ports.py     → Protocol-based DI (CachePort, StatePort, EventPort
 
 ## Testing
 
-- **Coverage floor:** `fail_under = 15` in pyproject.toml (CI uses 6% — never lower either)
+- **Coverage floor:** `fail_under` in `pyproject.toml` and `--cov-fail-under` in `.github/workflows/ci.yml`. Never lower either
 - **Many test files are ignored** in pytest config — they're one-off debug/migration scripts. See `[tool.pytest.ini_options]` addopts `--ignore` list.
 - **Key test directories:** `tests/integration/`, `tests/contracts/`, `tests/unit/`, `tests/smoke/`, `tests/regression/`
 - **Markers:** `unit`, `integration`, `slow`, `requires_api`, `e2e`, `load`, `stress`, `benchmark`, `mock`
@@ -72,7 +72,7 @@ orchestrator/ports.py     → Protocol-based DI (CachePort, StatePort, EventPort
 - `orchestrator/__init__.py` uses lazy-loading (`__getattr__`) to avoid circular imports — test with `python -c "from orchestrator import Orchestrator"`
 - `engine.py` wraps some imports in try/except to let CLI load without all deps
 - `grimp` pinned to <3.4 because 3.4+ has a Rust panic on Windows with this codebase
-- Version is dynamic from `orchestrator/__init__.py` (currently 6.0.0)
+- Version is dynamic from `orchestrator/__init__.py`
 - State persistence: SQLite via `aiosqlite` at `~/.orchestrator_cache/state.db`
 - Console scripts: `orchestrator`, `mllm`, `dashboard`
 

@@ -15,12 +15,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from ..domain.verification import FAIL_SCORE_FLOOR
 from ..models import Model, TaskResult, TaskType
-
-# F-4: Score floor for failing test suites (mirrors VerificationGate.FAIL_SCORE_FLOOR)
-# When a TDD-generated test suite fails, the task score is capped at this value
-# instead of the previous 0.8, ensuring failing suites are never accepted.
-_FAIL_SCORE_FLOOR: float = 0.15
 
 if TYPE_CHECKING:
     from ..domain.ports import LLMClient, SandboxPort
@@ -321,7 +317,7 @@ class TaskExecutor:
                 return TaskResult(
                     task_id=task.id,
                     output=tdd_result.implementation_code,
-                    score=1.0 if tdd_result.test_result.passed else _FAIL_SCORE_FLOOR,
+                    score=1.0 if tdd_result.test_result.passed else FAIL_SCORE_FLOOR,
                     model_used=context.primary_model,
                     reviewer_model=None,
                     tokens_used={

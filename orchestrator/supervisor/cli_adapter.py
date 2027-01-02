@@ -21,6 +21,7 @@ from orchestrator.progress import ProgressRenderer
 from .models import Directive
 from .service import Supervisor
 from .store import SupervisorStore
+from orchestrator.config import BudgetDefaults
 
 logger = logging.getLogger("orchestrator.supervisor.cli_adapter")
 
@@ -35,14 +36,16 @@ def _default_factory(default_budget: float) -> Callable[[float | None], Orchestr
     def factory(budget: float | None = None) -> Orchestrator:
         effective = budget if budget is not None else default_budget
         return Orchestrator(
-            budget=Budget(max_usd=effective, max_time_seconds=5400),
+            budget=Budget(
+                max_usd=effective, max_time_seconds=BudgetDefaults.MAX_TIME_SECONDS_DEFAULT
+            ),
         )
 
     return factory
 
 
 async def run_repl(
-    budget: float = 8.0,
+    budget: float = BudgetDefaults.MAX_USD_DEFAULT,
     db_path: str | None = None,
 ) -> int:
     """Run the interactive supervisor REPL.

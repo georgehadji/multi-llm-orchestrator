@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from .mechanism_registry import MechanismRegistry
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.bilevel.mechanism_injector")
 
@@ -52,9 +53,7 @@ class MechanismInjector:
         cache_dir: str | None = None,
     ) -> None:
         self._registry = registry
-        self._cache_dir = Path(
-            cache_dir or os.path.join(Path.home(), ".orchestrator_cache", "mechanisms")
-        )
+        self._cache_dir = Path(cache_dir or cache_root() / "mechanisms")
         self._cache_dir.mkdir(parents=True, exist_ok=True)
 
     async def inject(

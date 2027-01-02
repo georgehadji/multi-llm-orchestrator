@@ -35,6 +35,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from .config import BudgetDefaults
 
 if TYPE_CHECKING:
     from aiohttp import web
@@ -509,8 +510,8 @@ class APIServer:
 
         project_description = data.get("project_description") or data.get("task", "")
         success_criteria = data.get("success_criteria") or data.get("criteria", "")
-        budget_usd = _safe_float(data.get("budget"), 8.0)
-        max_time = _safe_int(data.get("max_time_seconds"), 5400)
+        budget_usd = _safe_float(data.get("budget"), BudgetDefaults.MAX_USD_DEFAULT)
+        max_time = _safe_int(data.get("max_time_seconds"), BudgetDefaults.MAX_TIME_SECONDS_DEFAULT)
         concurrency = _safe_int(data.get("concurrency"), 3)
 
         # Request validation
@@ -586,8 +587,8 @@ class APIServer:
 
         project_description = data.get("project_description", "Pre-composed tasks")
         success_criteria = data.get("success_criteria", "All tasks complete")
-        budget_usd = _safe_float(data.get("budget"), 8.0)
-        max_time = _safe_int(data.get("max_time_seconds"), 5400)
+        budget_usd = _safe_float(data.get("budget"), BudgetDefaults.MAX_USD_DEFAULT)
+        max_time = _safe_int(data.get("max_time_seconds"), BudgetDefaults.MAX_TIME_SECONDS_DEFAULT)
         concurrency = _safe_int(data.get("concurrency"), 3)
         tasks_data = data.get("tasks", [])
 
@@ -686,7 +687,7 @@ class APIServer:
         from orchestrator.ingest import SpecKitAdapter
 
         spec_dir = data["spec_dir"]
-        budget_usd = _safe_float(data.get("budget"), 8.0)
+        budget_usd = _safe_float(data.get("budget"), BudgetDefaults.MAX_USD_DEFAULT)
         max_concurrency = _safe_int(data.get("max_concurrency"), 3)
 
         # Validate spec_dir: inside the server's root, and never echoed back.

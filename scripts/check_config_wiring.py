@@ -38,26 +38,16 @@ _MARK_CLOSE = "<<<GENERATED-BASELINE"
 # >>>GENERATED-BASELINE
 BASELINE: frozenset[str] = frozenset(
     {
-        "audit_log_path",
+        "batch_concurrency",
+        "batch_parallelism",
         "bilevel_level15_enabled",
         "bilevel_tabu_enabled",
-        "cache_home",
         "cache_ttl_hours",
         "compression_model",
-        "dashboard_host",
-        "dashboard_port",
-        "default_budget_usd",
+        "context_compression",
         "default_timeout_seconds",
-        "mcp_host",
-        "mcp_http_mode",
-        "mcp_port",
+        "pattern_injection",
         "semantic_cache_threshold",
-        "use_embedding_cache",
-        "use_json_schema_responses",
-        "use_model_variants",
-        "use_native_fallbacks",
-        "use_provider_sorting",
-        "use_streaming",
     }
 )
 # <<<GENERATED-BASELINE

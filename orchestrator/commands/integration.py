@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from ..command_center_server import (
+from .server import (
     Severity,
     SystemMetrics,
     get_command_center_server,

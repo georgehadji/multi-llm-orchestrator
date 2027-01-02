@@ -13,6 +13,7 @@ import json
 import logging
 import time
 from pathlib import Path
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +85,7 @@ class AutomationScheduler:
     """Manages scheduled tasks with cron, interval, event, and webhook triggers."""
 
     def __init__(self, storage_dir=None):
-        self._dir = Path(storage_dir or Path.home() / ".orchestrator_cache" / "automations")
+        self._dir = Path(storage_dir or cache_root() / "automations")
         self._dir.mkdir(parents=True, exist_ok=True)
         self._tasks = {}
         self._handlers = {}

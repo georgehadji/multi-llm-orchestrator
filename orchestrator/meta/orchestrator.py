@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.meta")
 
@@ -207,7 +208,7 @@ class ExecutionArchive:
 
     def __init__(self, archive_path: Path | None = None):
         if archive_path is None:
-            archive_path = Path.home() / ".orchestrator_cache" / "archive"
+            archive_path = cache_root() / "archive"
         archive_path.mkdir(parents=True, exist_ok=True)
 
         self._archive_path = archive_path

@@ -1,6 +1,6 @@
 # Integration Guide — Multi-LLM Orchestrator
 
-**Version:** 6.0.0  
+**Version:** see `orchestrator/__init__.py`  
 **Updated:** 2026-05-27  
 **Audience:** Developers integrating the orchestrator into existing workflows
 
@@ -220,7 +220,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 ENV ORCH_MAX_CONCURRENCY=3
-ENV ORCH_DEFAULT_BUDGET_USD=10.0
 
 CMD ["python", "-m", "orchestrator", "--project", "Auto-build"]
 ```
@@ -349,7 +348,7 @@ profiles = await store.load_historical_profile(model, task_type)
 | `XAI_API_KEY` | — | xAI/Grok direct API key |
 | `ORCH_MAX_CONCURRENCY` | 3 | Max parallel API calls |
 | `ORCH_MAX_PARALLEL_TASKS` | 3 | Max parallel task executions |
-| `ORCH_DEFAULT_BUDGET_USD` | 10.0 | Default budget per project |
+| `ORCH_CACHE_HOME` | `~/.orchestrator_cache` | Where every cache, database and log is kept |
 | `ORCH_CONTEXT_COMPRESSION` | false | Enable prompt compression |
 | `LOG_FORMAT` | console | `json` for structured JSON output |
 | `LOG_LEVEL` | INFO | Log verbosity (DEBUG, INFO, WARNING) |

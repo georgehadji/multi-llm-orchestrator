@@ -21,21 +21,12 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Re-export static defaults from orchestrator/config.py (TASK 501).
-# These names never existed there (real ones are namespaced under Timeout /
-# TokenLimits / BudgetDefaults) so this always silently hit the except branch
-# with a stale $10 fallback that didn't even match the real $8 default
-# (hunt T16) — fixed to import the real attributes.
-try:
-    from ..config import Timeout, TokenLimits, BudgetDefaults
+from ..config import BudgetDefaults, Timeout, TokenLimits
+from .paths import cache_root
 
-    TIMEOUT_SECONDS = Timeout.API_CALL_LONG
-    MAX_TOKENS_OUTPUT = TokenLimits.CODE_STANDARD
-    DEFAULT_BUDGET_USD = BudgetDefaults.MAX_USD_DEFAULT
-except ImportError:
-    TIMEOUT_SECONDS = 120
-    MAX_TOKENS_OUTPUT = 4096
-    DEFAULT_BUDGET_USD = 8.0
+TIMEOUT_SECONDS = Timeout.API_CALL_LONG
+MAX_TOKENS_OUTPUT = TokenLimits.CODE_STANDARD
+DEFAULT_BUDGET_USD = BudgetDefaults.MAX_USD_DEFAULT
 
 
 class FeatureFlags(BaseSettings):
@@ -53,12 +44,6 @@ class FeatureFlags(BaseSettings):
     batch_concurrency: int = 3
     plugin_sandbox: bool = True
     audit_log: bool = True
-    use_json_schema_responses: bool = False
-    use_model_variants: bool = False
-    use_native_fallbacks: bool = False
-    use_provider_sorting: bool = False
-    use_streaming: bool = False
-    use_embedding_cache: bool = False
 
     # ── Optional advanced feature gates (P4-2) ────────────────────────────
     # Each flag controls whether engine.py attempts to import the corresponding
@@ -146,7 +131,6 @@ class OrchestratorSettings(BaseSettings):
 
     max_concurrency: int = 3
     max_parallel_tasks: int = 3
-    default_budget_usd: float = 10.0
     default_timeout_seconds: int = 10800
     context_truncation_limit: int = 40000
     rate_limit_per_minute: int = 60
@@ -155,7 +139,7 @@ class OrchestratorSettings(BaseSettings):
     # Server host/port defaults live with each server (dashboard_core, integrations.mcp_server).
     log_level: str = "INFO"
     log_format: str = "json"
-    audit_log_path: str = "~/.orchestrator_cache/audit.log"
+    audit_log_path: str = Field(default_factory=lambda: str(cache_root() / "audit.log"))
 
     # ── taste-skill design dials (1–10) ───────────────────────────────────
     design_variance: int = Field(default=5, ge=1, le=10)  # Layout experimentation
@@ -163,7 +147,6 @@ class OrchestratorSettings(BaseSettings):
     visual_density: int = Field(default=5, ge=1, le=10)  # Info per viewport
 
     # ── Paths & models ────────────────────────────────────────────────────
-    cache_home: str = ""  # Override ~/.orchestrator_cache (ORCH_CACHE_HOME)
     compression_model: str = ""  # Override context compression model
 
     model_config = SettingsConfigDict(

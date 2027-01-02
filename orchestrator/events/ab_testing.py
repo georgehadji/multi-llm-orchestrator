@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from ..meta.orchestrator import ExecutionArchive, StrategyProposal
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.ab_testing")
 
@@ -407,9 +408,7 @@ class ABTestingEngine:
         storage_path: Path | None = None,
     ):
         self.archive = archive
-        self._storage_path = storage_path or (
-            Path.home() / ".orchestrator_cache" / "ab_experiments"
-        )
+        self._storage_path = storage_path or (cache_root() / "ab_experiments")
         self._storage_path.mkdir(parents=True, exist_ok=True)
 
         self._experiments: dict[str, Experiment] = {}

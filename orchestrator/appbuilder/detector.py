@@ -18,72 +18,14 @@ import logging
 from dataclasses import dataclass, field
 from typing import Literal
 
+from ..architecture_advisor import _TYPE_DEFAULTS, ArchitectureDecision  # noqa: F401
+
 logger = logging.getLogger(__name__)
 
 # Supported app types
 AppType = Literal[
     "fastapi", "flask", "cli", "library", "script", "react-fastapi", "nextjs", "generic"
 ]
-
-# Per-type defaults used by detect_from_yaml and as fallback after LLM parse
-_TYPE_DEFAULTS: dict[str, dict] = {
-    "fastapi": {
-        "tech_stack": ["python", "fastapi", "uvicorn"],
-        "entry_point": "src/main.py",
-        "test_command": "pytest",
-        "run_command": "uvicorn src.main:app --reload",
-        "requires_docker": False,
-    },
-    "flask": {
-        "tech_stack": ["python", "flask"],
-        "entry_point": "src/app.py",
-        "test_command": "pytest",
-        "run_command": "flask run",
-        "requires_docker": False,
-    },
-    "cli": {
-        "tech_stack": ["python"],
-        "entry_point": "cli.py",
-        "test_command": "pytest",
-        "run_command": "python cli.py",
-        "requires_docker": False,
-    },
-    "library": {
-        "tech_stack": ["python"],
-        "entry_point": "src/__init__.py",
-        "test_command": "pytest",
-        "run_command": "",
-        "requires_docker": False,
-    },
-    "script": {
-        "tech_stack": ["python"],
-        "entry_point": "main.py",
-        "test_command": "pytest",
-        "run_command": "python main.py",
-        "requires_docker": False,
-    },
-    "react-fastapi": {
-        "tech_stack": ["python", "fastapi", "react", "typescript"],
-        "entry_point": "backend/main.py",
-        "test_command": "pytest",
-        "run_command": "uvicorn backend.main:app",
-        "requires_docker": True,
-    },
-    "nextjs": {
-        "tech_stack": ["typescript", "nextjs", "react"],
-        "entry_point": "pages/index.tsx",
-        "test_command": "npm test",
-        "run_command": "npm run dev",
-        "requires_docker": False,
-    },
-    "generic": {
-        "tech_stack": ["python"],
-        "entry_point": "main.py",
-        "test_command": "pytest",
-        "run_command": "python main.py",
-        "requires_docker": False,
-    },
-}
 
 _FALLBACK_DEFAULTS = _TYPE_DEFAULTS["script"]
 
@@ -270,6 +212,5 @@ class AppDetector:
 # ── Backward compatibility ────────────────────────────────────────────────────
 # AppProfile is now a type alias for ArchitectureDecision.
 # All existing code importing AppProfile continues to work unchanged.
-from ..architecture_advisor import ArchitectureDecision  # noqa: E402
 
 AppProfile = ArchitectureDecision

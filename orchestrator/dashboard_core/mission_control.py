@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .. import __version__
 from .dashboard_core_core import DashboardView, ViewContext
 
 
@@ -21,7 +22,7 @@ class MissionControlView(DashboardView):
 
     name = "mission-control"
     display_name = "🎮 Mission Control"
-    version = "6.0.0"
+    version = __version__
 
     def get_assets(self) -> dict[str, list]:
         return {
@@ -43,7 +44,7 @@ class MissionControlView(DashboardView):
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mission Control v6.0</title>
+    <title>Mission Control v{__version__}</title>
     {self._render_head()}
 </head>
 <body class="bg-gray-900 text-white">

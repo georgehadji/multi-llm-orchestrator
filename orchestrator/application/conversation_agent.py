@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..models import Model
+from ..config import BudgetDefaults
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ class ProjectSpec:
     data_persistence: str = ""
     integrations: list[str] = field(default_factory=list)
     performance_requirements: str = ""
-    budget_usd: float = 8.0
+    budget_usd: float = BudgetDefaults.MAX_USD_DEFAULT
     extra_context: str = ""
     enhancements_accepted: list[str] = field(default_factory=list)
 

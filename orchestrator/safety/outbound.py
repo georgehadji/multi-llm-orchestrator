@@ -23,6 +23,7 @@ import ipaddress
 import os
 import socket
 from urllib.parse import ParseResult, urlparse
+from ..crosscutting.env import env_enabled
 
 __all__ = [
     "DEFAULT_MAX_BYTES",
@@ -36,8 +37,6 @@ __all__ = [
 
 ALLOWED_HOSTS_ENV = "ORCHESTRATOR_OUTBOUND_ALLOWED_HOSTS"
 ALLOW_HTTP_ENV = "ORCHESTRATOR_OUTBOUND_ALLOW_HTTP"
-
-_TRUTHY = frozenset({"1", "true", "yes", "on"})
 
 #: 10 MiB. An OpenAPI document larger than this is not a document we want.
 DEFAULT_MAX_BYTES = 10 * 1024 * 1024
@@ -62,7 +61,7 @@ def allowed_hosts() -> frozenset[str]:
 
 
 def _http_allowed() -> bool:
-    return os.getenv(ALLOW_HTTP_ENV, "").strip().lower() in _TRUTHY
+    return env_enabled(ALLOW_HTTP_ENV)
 
 
 def validate_outbound_url(url: str) -> ParseResult:
