@@ -8,8 +8,8 @@ prompts that a safety filter flags, which Google does not train on:
 https://openrouter.ai/docs/guides/features/zdr
 
 Most of these models also have endpoints that do train. So the tag is true only
-together with ``provider.data_collection = "deny"``, which the LLM client sends
-whenever a policy forbids training. If a model loses its last such endpoint, the
+together with ``provider.data_collection = "deny"``, which the LLM,
+image and video clients send whenever training is forbidden. If a model loses its last such endpoint, the
 call fails; it is never sent to one that trains.
 
 OpenAI's own API does not train on API data by default, so the OpenAI models hold
@@ -18,6 +18,8 @@ no such promise, and is not used under a no-training policy.
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 NO_TRAIN_MODEL_IDS: frozenset[str] = frozenset(
     {
@@ -113,3 +115,8 @@ NO_TRAIN_MODEL_IDS: frozenset[str] = frozenset(
         "z-ai/glm-5.2",
     }
 )
+
+
+def no_training_request(forbidden: bool) -> dict[str, Any]:
+    """Extra OpenRouter request fields that leave out endpoints that may train on the data."""
+    return {"provider": {"data_collection": "deny"}} if forbidden else {}

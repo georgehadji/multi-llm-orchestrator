@@ -8,9 +8,9 @@ import asyncio
 import logging
 from pathlib import Path
 
-from ..budget import Budget
 from ..design_system import DesignSystem
-from ..engine import Orchestrator
+from ..generators.site_engine import build_site_engine
+from ..generators.site_facts import DEFAULT_SECTIONS
 from ..generators.website_generator import ClientInfo, WebsiteConfig, WebsiteGenerator
 
 
@@ -47,7 +47,7 @@ def register(subparsers) -> None:
     wp.add_argument(
         "--sections",
         "-s",
-        default="hero,features,pricing,testimonials,faq,cta,footer",
+        default=",".join(DEFAULT_SECTIONS),
         help="Comma-separated section names",
     )
     wp.add_argument("--company-name", default="", help="Brand/company name")
@@ -63,6 +63,17 @@ def register(subparsers) -> None:
         "--3d", dest="use_3d", action="store_true", default=False, help="3D FX shorthand"
     )
     wp.add_argument("--source-url", default="", help="Live URL to clone via Playwright")
+    wp.add_argument(
+        "--site-url",
+        default="",
+        help="Address the site will have, for canonical and social links (left out when empty)",
+    )
+    wp.add_argument(
+        "--allow-training",
+        action="store_true",
+        default=False,
+        help="Also use providers that may train on what is sent (refused by default)",
+    )
     wp.add_argument(
         "--min-quality",
         type=float,
@@ -114,6 +125,8 @@ def execute(args) -> None:
         dependencies=["react", "react-dom"] + extra_deps,
         image_quality=getattr(args, "image_quality", "balanced"),
         source_url=args.source_url if hasattr(args, "source_url") else "",
+        site_url=getattr(args, "site_url", ""),
+        allow_training_on_output=getattr(args, "allow_training", False),
         min_quality=getattr(args, "min_quality", 0.0),
         require_all_checks=getattr(args, "require_all_checks", False),
     )
@@ -128,7 +141,7 @@ def execute(args) -> None:
 
     engine = None
     try:
-        engine = Orchestrator(budget=Budget(max_usd=3.0), max_concurrency=3)
+        engine = build_site_engine(allow_training_on_output=config.allow_training_on_output)
         print("   Engine: LLM-powered (OpenRouter)")
     except Exception as e:
         print(f"   Engine: content-brief fallback ({e})")
@@ -158,18 +171,17 @@ def _report(result, output_dir: Path) -> None:
 
     Exit codes are what makes this usable in a factory pipeline:
       0 - generated, and the quality gate passed (or was not enabled)
-      1 - generation failed; only a fallback page (if any) was written
-      2 - generated, but the quality gate REJECTED the output
+      1 - generation failed or a section is missing; what was written is not a whole site
+      2 - generated, but the quality gate REJECTED the output or it states invented facts
     """
     import sys
 
     if not result.success:
+        print(f"[FAIL] {'; '.join(result.errors) or 'generation failed'}")
         if (output_dir / "package.json").exists():
             print(f"!  Fallback: cd {output_dir} && npm install && npm run dev")
         elif (output_dir / "index.html").exists():
             print(f"!  Fallback HTML: {(output_dir / 'index.html').stat().st_size} bytes")
-        else:
-            print(f"[FAIL] {result.errors}")
         sys.exit(1)
 
     report = result.quality_report
@@ -188,11 +200,12 @@ def _report(result, output_dir: Path) -> None:
             print(f"     - {failure}")
 
     if result.quality_gate_passed is False:
-        print(
-            f"[GATE FAILED] score {report.score:.2f} < required {result.min_quality:.2f}"
-            if report is not None
-            else "[GATE FAILED]"
-        )
+        if result.invented_facts:
+            print("[GATE FAILED] the site states facts that the description does not give")
+        elif report is not None:
+            print(f"[GATE FAILED] score {report.score:.2f} < required {result.min_quality:.2f}")
+        else:
+            print("[GATE FAILED]")
         sys.exit(2)
 
     if result.quality_gate_passed is True:
