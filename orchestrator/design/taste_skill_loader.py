@@ -9,6 +9,7 @@ raises — callers should treat an empty prefix as "feature unavailable".
 from __future__ import annotations
 
 import logging
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -19,6 +20,9 @@ SKILL_DIR = Path(__file__).parent / "skills"
 # Maps variant key → filename inside SKILL_DIR
 SKILL_FILES: dict[str, str] = {
     "default": "default.SKILL.md",
+    "taste_copywriting": "taste_copywriting.SKILL.md",
+    "impeccable": "impeccable.SKILL.md",
+    "frontend_design": "frontend_design.SKILL.md",
     "soft": "soft.SKILL.md",
     "minimalist": "minimalist.SKILL.md",
     "brutalist": "brutalist.SKILL.md",
@@ -36,13 +40,15 @@ SKILL_FILES: dict[str, str] = {
 }
 
 # Trim large skill files to keep prompt overhead manageable.
-# The default taste-skill SKILL.md is ~85KB; 6000 chars captures all bans and
-# the brief-inference section without overwhelming the context window.
+# The default, copywriting and impeccable skills fit whole.
 _MAX_SKILL_CHARS = 6_000
 
-# senior_frontend is ~9.5KB and its closing sections (verify, red flags) are the
-# point of the skill, so it gets a larger cap instead of being cut mid-file.
-_MAX_CHARS_BY_KEY: dict[str, int] = {"senior_frontend": 12_000}
+# These close with their checks, which are the point of the skill, so they get a larger cap
+# instead of being cut mid-file.
+_MAX_CHARS_BY_KEY: dict[str, int] = {"senior_frontend": 12_000, "frontend_design": 12_000}
+
+# Settings of the tool that the skill was made for: names, triggers and hooks.
+_FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n+", re.S)
 
 
 class TasteSkillLoader:
@@ -102,6 +108,7 @@ class TasteSkillLoader:
             logger.warning("taste_skill_loader: could not read %s: %s", path, exc)
             return ""
 
+        content = _FRONT_MATTER.sub("", content)
         limit = max(self._max_chars, _MAX_CHARS_BY_KEY.get(variant_key, 0))
         if len(content) > limit:
             content = content[:limit] + "\n\n[...truncated for token efficiency]"

@@ -207,3 +207,20 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "slow: Slow tests (> 1 second)")
     config.addinivalue_line("markers", "requires_api: Tests requiring API keys")
     config.addinivalue_line("markers", "edge_case: Edge case and boundary tests")
+
+
+@pytest.fixture
+def real_fonts():
+    """Ask for this to test the font download itself."""
+
+
+@pytest.fixture(autouse=True)
+def _no_font_download(request, monkeypatch):
+    """A website build in a test must not ask Google for fonts."""
+    if "real_fonts" in request.fixturenames:
+        return
+
+    async def nothing(*_args):
+        return ""
+
+    monkeypatch.setattr("orchestrator.generators.web_fonts._faces", nothing)

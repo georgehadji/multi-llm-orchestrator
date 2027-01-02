@@ -20,6 +20,9 @@ Change a fact in its owner and nowhere else. Other code imports it, and other do
 | Typical token counts for cost estimates | `orchestrator/domain/token_estimates.py` |
 | OpenRouter address | `orchestrator/constants.py` |
 | Score cap for failing output | `FAIL_SCORE_FLOOR` in `orchestrator/domain/verification.py` |
+| Design rules for websites, and where they come from | `orchestrator/design/skills/` (`SOURCE.md`) |
+| Colours and fonts that fit a trade | `orchestrator/design/catalogs/ui_ux_pro_max/` |
+| CSS variables of a generated HTML site | `_css_tokens` in `orchestrator/generators/website_generator.py` |
 | Import boundaries | `.importlinter` |
 | Coverage floor | `fail_under` in `pyproject.toml`; CI also passes its own lower `--cov-fail-under` |
 

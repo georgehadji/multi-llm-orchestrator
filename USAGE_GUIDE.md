@@ -375,6 +375,22 @@ These apply to `website` and `website-batch`.
 - **Site address.** Give `--site-url` (`site_url` in a manifest) to get canonical and social
   links. Without it they are left out, and `website-audit` reports them as missing.
 
+### Design
+
+`website` and `website-batch` choose one design per site before any section is written: a
+direction, colours, fonts and a layout for each section. Say in the description what you already
+have, such as brand colours or fonts; that comes first. Without a model the colours and fonts come
+from a table for the trade. `--atelier-theme` and `--source-url` replace this step.
+
+- The rules come from four bundled skills: impeccable, taste-skill, frontend-design and UI UX Pro
+  Max. Sources and licences: `orchestrator/design/skills/SOURCE.md`.
+- HTML sections are checked for gradient text, side bars, emoji as icons and fonts of their own. A
+  section that has one is written again once. What is left is only reported in the log.
+- Fonts of an HTML site are saved to its `fonts/` folder, so visitors' browsers ask no Google server.
+- Websites from the general builder (`--project`, `--file`, `build`) follow the same skills. The
+  author of the stylesheet chooses the design, and only system fonts are used.
+- `ORCH_TASTE_SKILL_ENABLED=false` keeps the skills out of the prompts of every task.
+
 ### Output
 
 Under `--output-root` you get one directory per site plus

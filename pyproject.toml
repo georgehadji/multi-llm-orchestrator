@@ -121,6 +121,8 @@ packages = ["orchestrator"]
 artifacts = [
     "orchestrator/design/skills/*.SKILL.md",
     "orchestrator/design/skills/SOURCE.md",
+    "orchestrator/design/skills/licenses/*.txt",
+    "orchestrator/design/catalogs/ui_ux_pro_max/*",
 ]
 
 # ═══════════════════════════════════════════════════════════════════════════════

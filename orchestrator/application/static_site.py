@@ -39,6 +39,8 @@ _PLANNING_RULES = f"""FILE PLAN (required if the project needs code, else ignore
   the menu and counts the cart. It does not write the header, the menu or the footer.
 - "index.html" holds the header, menu and footer in its HTML. Every other page depends on it
   and copies them, with the same classes, so that they show at once and without scripts.
+- One stylesheet, "css/styles.css", sets the colours, fonts and shared parts of every page. Its
+  author chooses the look, so a prompt names colours or fonts only if the project does.
 - Plan every file that another file uses, pictures included. Every product, article or person
   has its own picture, one task each, named after its slug or id. The prompt says what it
   shows, in the right kind, shape and colour: a boot is not a sneaker. Only if there are more
