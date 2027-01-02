@@ -31,6 +31,18 @@ from .project_layout import (
     web_entry,
 )
 from .project_settings import unsafe_settings
+from .web_project import (
+    blame,
+    check_web_files,
+    exports_list,
+    is_web,
+    lost_packages,
+    pages,
+    settings_files,
+    test_files,
+    type_errors,
+    web_stack,
+)
 
 logger = logging.getLogger("orchestrator.application.project_finisher")
 
@@ -73,6 +85,7 @@ class DeliveryReport:
                     if self.probe.migrated is not None
                     else []
                 ),
+                *([f"Builds: {words[self.probe.built]}"] if self.probe.built is not None else []),
                 f"Starts: {words[self.probe.started]}",
                 f"Tests: {self.probe.tests_summary or 'not run'}",
             ]
@@ -155,8 +168,44 @@ class ProjectFinisher:
 
     async def _look(self, state: ProjectState) -> tuple[list[Problem], ProjectProbeResult | None]:
         files = project_files(state)
+        if is_web(files):
+            return await self._try_web(state, files)
         problems, probe = await self._try(state, files)
         return [*problems, *unsafe_settings(files)], probe
+
+    async def _try_web(
+        self, state: ProjectState, files: dict[str, str]
+    ) -> tuple[list[Problem], ProjectProbeResult | None]:
+        stack = web_stack(state.project_description)
+        problems = check_web_files(files, _writers(state), stack)
+        if problems or self._probe is None:
+            return problems, None
+        whole = {**settings_files(files, stack), **files}
+        try:
+            probe = await self._probe.try_out_web(whole, pages(files), bool(test_files(files)))
+        except Exception as exc:
+            logger.warning("The project could not be tried out: %s", exc)
+            return [], None
+        if probe is None or probe.installed is None:
+            return [], probe
+        said = ""
+        if not probe.installed:
+            wrong = lost_packages(probe.error, files)
+            if wrong:
+                return wrong, probe
+            said = "the packages cannot be installed"
+        elif probe.built is False:
+            wrong = type_errors(probe.error, files)
+            if wrong:
+                return wrong, probe
+            said = "the project does not build"
+        elif probe.started is False:
+            said = "the server does not show every page"
+        elif probe.tests_ok is False:
+            said = f"tests fail ({probe.tests_summary})"
+        if not said:
+            return [], probe
+        return [Problem(blame(probe.error, files), f"{said}:\n{probe.error}")], probe
 
     async def _try(
         self, state: ProjectState, files: dict[str, str]
@@ -207,7 +256,11 @@ class ProjectFinisher:
         written = False
         for path, users in importers.items():
             # Only an import can misname its file; a tool's settings file has one name.
-            unsure = path.endswith(".py") and len(users) < 2 and path not in wanted_before
+            unsure = (
+                path.endswith((".py", ".ts", ".tsx"))
+                and len(users) < 2
+                and path not in wanted_before
+            )
             if path in planned or unsure:
                 continue
             if self._budget.remaining_usd <= 0 or not self._budget.time_remaining():
@@ -234,6 +287,7 @@ class ProjectFinisher:
                 by_path.setdefault(problem.path, []).append(problem.message)
         order = {tid: n for n, tid in enumerate(state.execution_order)}
         repaired = False
+        files_before = project_files(state)
         for path in sorted(by_path, key=lambda p: order.get(writers[p], 0)):
             if self._budget.remaining_usd <= 0 or not self._budget.time_remaining():
                 logger.warning("No budget or time left to repair %s", path)
@@ -244,8 +298,13 @@ class ProjectFinisher:
             if repaired:
                 # An earlier repair of this round may have solved it: a file that
                 # imports from a broken one looks broken itself.
-                now = [*check_files(files, _writers(state)), *unsafe_settings(files)]
-                messages = [problem.message for problem in now if problem.path == path]
+                # A finding of the compiler or of a run is not seen again here, and stays.
+                now = _static_problems(state, files)
+                before = _static_problems(state, files_before)
+                solved = {p.message for p in before if p.path == path}
+                messages = [m for m in messages if m not in solved] + [
+                    problem.message for problem in now if problem.path == path
+                ]
                 if not messages:
                     continue
             task = with_upstream_context(copy.copy(state.tasks[tid]), state.tasks, state.results)
@@ -266,6 +325,13 @@ class ProjectFinisher:
             state.results[tid] = new
             repaired = True
         return repaired
+
+
+def _static_problems(state: ProjectState, files: dict[str, str]) -> list[Problem]:
+    """Return what can be seen without running anything."""
+    if is_web(files):
+        return check_web_files(files, _writers(state), web_stack(state.project_description))
+    return [*check_files(files, _writers(state)), *unsafe_settings(files)]
 
 
 def _writers(state: ProjectState) -> dict[str, Task]:
@@ -299,6 +365,8 @@ def _not_on_pypi(log: str, files: dict[str, str]) -> list[Problem]:
 
 def _contents(files: dict[str, str]) -> str:
     """List the public names of each Python file."""
+    if is_web(files):
+        return exports_list(files)
     lines = []
     for path, text in files.items():
         if path.endswith(".py") and text.strip():

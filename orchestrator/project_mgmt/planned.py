@@ -14,6 +14,7 @@ from ..application.project_layout import (
     web_entry,
 )
 from ..application.project_settings import settings_of
+from ..application.web_project import is_web, settings_files, test_files, web_stack
 from ..domain.project_commands import MIGRATE
 from ..models import ProjectState
 from ..safety.secure_execution import SecurePath
@@ -27,12 +28,16 @@ def write_planned_project(out: Path, state: ProjectState, delivery: Any = None) 
 
     *delivery* is the run's DeliveryReport; the README repeats what it found.
     """
-    files = project_files(state)
-    run, dev = requirements(files)
-    entry = web_entry(files)
-    files["requirements.txt"] = "\n".join(run) + "\n"
-    files["requirements-dev.txt"] = "\n".join(["-r requirements.txt", *dev]) + "\n"
-    files["README.md"] = _readme(state, files, entry, delivery)
+    files, entry = project_files(state), ""
+    if is_web(files):
+        files = {**settings_files(files, web_stack(state.project_description)), **files}
+        files["README.md"] = _web_readme(state, files, delivery)
+    else:
+        run, dev = requirements(files)
+        entry = web_entry(files)
+        files["requirements.txt"] = "\n".join(run) + "\n"
+        files["requirements-dev.txt"] = "\n".join(["-r requirements.txt", *dev]) + "\n"
+        files["README.md"] = _readme(state, files, entry, delivery)
     for path, text in files.items():
         SecurePath(out, path)  # raises for a path outside the project
         target = out / path
@@ -48,8 +53,32 @@ def write_planned_project(out: Path, state: ProjectState, delivery: Any = None) 
     return written
 
 
-def _readme(state: ProjectState, files: dict[str, str], entry: str, delivery: Any) -> str:
+def _heading(state: ProjectState, delivery: Any) -> list[str]:
     title = next(filter(None, map(str.strip, state.project_description.splitlines())), "Project")
+    lines = [f"# {title[:100]}", ""]
+    if delivery is not None and not delivery.ok:
+        lines += ["**This project is not finished.** See the checks at the end.", ""]
+    return lines
+
+
+def _ending(state: ProjectState, delivery: Any) -> list[str]:
+    lines = []
+    if delivery is not None:
+        lines += ["## Checks after the build", "", *(f"- {x}" for x in delivery.lines()), ""]
+    return [*lines, f"Build status: {state.status.value}. Details are in summary.json.", ""]
+
+
+def _web_readme(state: ProjectState, files: dict[str, str], delivery: Any) -> str:
+    lines = [*_heading(state, delivery), "Needs Node.js 20.9 or later.", "", "## Run", ""]
+    lines += ["```", "npm install", "npm run dev", "```", ""]
+    lines += ["The website is then on http://localhost:3000.", ""]
+    lines += ["## Run in production", "", "```", "npm run build", "npm start", "```", ""]
+    if test_files(files):
+        lines += ["## Test", "", "```", "npm test", "```", ""]
+    return "\n".join([*lines, *_ending(state, delivery)])
+
+
+def _readme(state: ProjectState, files: dict[str, str], entry: str, delivery: Any) -> str:
     steps = [
         "python -m venv .venv",
         ".venv\\Scripts\\activate      (Windows; elsewhere: source .venv/bin/activate)",
@@ -59,9 +88,7 @@ def _readme(state: ProjectState, files: dict[str, str], entry: str, delivery: An
         steps.append(f"{MIGRATE}      (creates or updates the database tables)")
     if entry:
         steps.append(f"uvicorn {entry}")
-    lines = [f"# {title[:100]}", ""]
-    if delivery is not None and not delivery.ok:
-        lines += ["**This project is not finished.** See the checks at the end.", ""]
+    lines = _heading(state, delivery)
     lines += ["## Run", "", "```", *steps, "```", ""]
     if not entry and any("fastapi" in text for text in files.values()):
         lines += ["There is no start command: the file that creates the server is missing.", ""]
@@ -71,10 +98,7 @@ def _readme(state: ProjectState, files: dict[str, str], entry: str, delivery: An
     if any(is_test(path) for path in files):
         lines += ["## Test", "", "```", "pip install -r requirements-dev.txt"]
         lines += ["python -m pytest", "```", ""]
-    if delivery is not None:
-        lines += ["## Checks after the build", "", *(f"- {x}" for x in delivery.lines()), ""]
-    lines += [f"Build status: {state.status.value}. Details are in summary.json.", ""]
-    return "\n".join(lines)
+    return "\n".join([*lines, *_ending(state, delivery)])
 
 
 def _settings(files: dict[str, str]) -> list[str]:

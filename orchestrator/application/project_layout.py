@@ -11,7 +11,7 @@ import ast
 import logging
 import re
 import sys
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -48,8 +48,28 @@ SAFE_SETTINGS = """Settings that protect the project:
 - The websites that may call the API (CORS) come from a setting whose default is an empty
   list. Never allow "*"."""
 
-# Written from the finished code, after the tasks.
-_GENERATED = {"requirements.txt", "requirements-dev.txt", "README.md"}
+
+@dataclass(frozen=True)
+class LayoutKind:
+    """What differs between a Python project and a web project."""
+
+    generated: frozenset[str]
+    """Files that are written from the finished code, after the tasks."""
+    writing_rules: str
+    """What the author of every file must know."""
+    python: bool = True
+
+
+PYTHON = LayoutKind(
+    generated=frozenset({"requirements.txt", "requirements-dev.txt", "README.md"}),
+    writing_rules=(
+        "Import project files by their "
+        "path from the project root, such as `from app.database import Base`, and "
+        "only files listed above. Do not write a stand-in for another file. "
+        "Settings need a default that works on a developer's computer.\n\n"
+        f"{SAFE_SETTINGS}"
+    ),
+)
 
 _MARK = "FILES OF THIS PROJECT"
 # A folder with one of these names holds the files of a tool, not an importable package.
@@ -105,34 +125,50 @@ def is_planned(tasks: Mapping[str, Task]) -> bool:
     return any(in_plan(task) for task in tasks.values())
 
 
-def share_layout(tasks: dict[str, Task]) -> bool:
-    """Tell each code task which files the project has. False when there is no file plan."""
+def share_layout(tasks: dict[str, Task], request: str = "") -> bool:
+    """Tell each code task which files the project has. False when there is no file plan.
+
+    *request* is the project description, which may name the versions to use.
+    """
     planned = {}
     for tid, task in tasks.items():
         task.target_path = _clean_path(task.target_path)
         if task.target_path and task.type == TaskType.CODE_GEN:
             planned[tid] = task
-    if not any(task.target_path.endswith(".py") for task in planned.values()):
+    kind = _kind_of([task.target_path for task in planned.values()], request)
+    if kind is None:
         return False
 
-    _drop_tasks_without_file(tasks, planned)
+    _drop_tasks_without_file(tasks, planned, kind)
     _chain_same_files(tasks, planned)
-    _order_entry_and_tests(tasks, planned)
+    if kind.python:
+        _order_entry_and_tests(tasks, planned)
     listing = "\n".join(
         f"- {path}: {' '.join(prompt.split())[:160]}"
         for path, prompt in {t.target_path: t.prompt for t in planned.values()}.items()
     )
     for task in planned.values():
         task.context = "\n\n".join(
-            filter(None, [str(task.context or ""), _briefing(task.target_path, listing)])
+            filter(None, [str(task.context or ""), _briefing(task.target_path, listing, kind)])
         )
     return True
 
 
-def _drop_tasks_without_file(tasks: dict[str, Task], planned: dict[str, Task]) -> None:
+def _kind_of(paths: Collection[str], request: str) -> LayoutKind | None:
+    """Return which kind of project *paths* make, or None for no file plan."""
+    from .web_project import is_web, web_stack  # needs this module in turn
+
+    if is_web(paths):
+        return web_stack(request).layout
+    return PYTHON if any(path.endswith(".py") for path in paths) else None
+
+
+def _drop_tasks_without_file(
+    tasks: dict[str, Task], planned: dict[str, Task], kind: LayoutKind
+) -> None:
     """Leave out code tasks that write no file of the project, such as "install packages"."""
     for tid, task in list(tasks.items()):
-        if task.type != TaskType.CODE_GEN or task.target_path not in {"", *_GENERATED}:
+        if task.type != TaskType.CODE_GEN or task.target_path not in {"", *kind.generated}:
             continue
         logger.warning("Task %s writes no file of the project, so it is left out", tid)
         del tasks[tid]
@@ -148,7 +184,7 @@ def add_writer(tasks: dict[str, Task], path: str, importers: Mapping[str, str]) 
     """Plan the file *path*, which the plan forgot. *importers* is path -> code. Return its id."""
     tid = "added_" + re.sub(r"\W+", "_", path.removesuffix(".py"))
     like = next(task for task in tasks.values() if in_plan(task))
-    uses = "\n\n".join(f"{name}:\n```python\n{code}```" for name, code in importers.items())
+    uses = "\n\n".join(f"{name}:\n```\n{code}```" for name, code in importers.items())
     task = Task(
         id=tid,
         type=TaskType.CODE_GEN,
@@ -158,22 +194,19 @@ def add_writer(tasks: dict[str, Task], path: str, importers: Mapping[str, str]) 
         max_output_tokens=like.max_output_tokens,
         target_path=path,
     )
-    listing = str(like.context).split(f"{_MARK}:\n", 1)[1].split("\n\n", 1)[0]
-    task.context = _briefing(path, f"{listing}\n- {path}")
+    listing, rules = str(like.context).split(f"{_MARK}:\n", 1)[1].split("\n\n", 1)
+    rules = rules.replace(f"You write {like.target_path}.", f"You write {path}.", 1)
+    task.context = f"{_MARK}:\n{listing}\n- {path}\n\n{rules}"
     tasks[tid] = task
     return tid
 
 
-def _briefing(path: str, listing: str) -> str:
+def _briefing(path: str, listing: str, kind: LayoutKind) -> str:
     """What the writer of *path* must know about the project."""
     return (
         f"{_MARK}:\n{listing}\n\n"
         f"You write {path}. Your answer is the complete content of that "
-        "file, in one code block, and no other file. Import project files by their "
-        "path from the project root, such as `from app.database import Base`, and "
-        "only files listed above. Do not write a stand-in for another file. "
-        "Settings need a default that works on a developer's computer.\n\n"
-        f"{SAFE_SETTINGS}"
+        f"file, in one code block, and no other file. {kind.writing_rules}"
     )
 
 
@@ -361,13 +394,18 @@ def _optional_imports(tree: ast.Module) -> set[ast.AST]:
     }
 
 
-def check_files(files: Mapping[str, str], planned: Mapping[str, Task]) -> list[Problem]:
-    """Return what does not fit together. Nothing is run."""
-    problems = [
+def unwritten(files: Mapping[str, str], planned: Mapping[str, Task]) -> list[Problem]:
+    """Return the planned files that are not there."""
+    return [
         Problem(task.target_path, "the file was not written")
         for task in planned.values()
         if task.target_path and task.target_path not in files
     ]
+
+
+def check_files(files: Mapping[str, str], planned: Mapping[str, Task]) -> list[Problem]:
+    """Return what does not fit together. Nothing is run."""
+    problems = unwritten(files, planned)
     modules = {_module(p): text for p, text in files.items() if p.endswith(".py")}
     packages = {m.rsplit(".", i)[0] for m in modules for i in range(1, m.count(".") + 1)}
     packages |= {_module(path) for path in files if path.endswith("/__init__.py")}

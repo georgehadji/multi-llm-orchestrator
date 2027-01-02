@@ -11,9 +11,12 @@ import asyncio
 import hashlib
 import logging
 import re
+import shlex
 import tempfile
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from ...domain.ports import AppTrial, CommandOutcome, ProjectProbeResult
 from ...domain.project_commands import COMPARE_MIGRATIONS, MIGRATE, MIGRATION_SETTINGS
@@ -35,15 +38,40 @@ WORKDIR /app
 COPY package.json /app/package.json
 RUN npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 """
-# runtime: (Dockerfile, name of its manifest, where the app runs, memory, writable folders)
-_RUNTIMES: dict[str, tuple[str, str, str, str, dict[str, str]]] = {
-    "python": (_DOCKERFILE, "requirements.txt", "/tmp/project", "512m", {}),  # nosec B108
-    "node": (
+# A Next.js project is tried out the way its README says: a plain install, which refuses
+# versions that do not fit together, in the project's own folder.
+_NEXT_DOCKERFILE = """FROM node:22-slim
+WORKDIR /app
+COPY package.json /app/package.json
+RUN npm install --ignore-scripts --no-audit --no-fund && chmod a+rwx /app /app/node_modules \\
+    && chmod a+rw /app/*.json
+"""
+
+
+@dataclass(frozen=True)
+class _Runtime:
+    dockerfile: str
+    manifest: str
+    workdir: str
+    limits: dict[str, Any] = field(default_factory=dict)
+    """Arguments of DockerSandbox."""
+    timeout_s: float = _RUN_TIMEOUT_S
+
+
+_RUNTIMES = {
+    "python": _Runtime(_DOCKERFILE, "requirements.txt", "/tmp/project"),  # nosec B108
+    "node": _Runtime(
         _NODE_DOCKERFILE,
         "package.json",
         "/app/project",
-        "3g",
-        {"/app/project": "1g"},
+        {"memory": "3g", "scratch": {"/app/project": "1g"}},
+    ),
+    "next": _Runtime(
+        _NEXT_DOCKERFILE,
+        "package.json",
+        "/app",
+        {"memory": "4g", "copied": "/app", "pids": "2048"},
+        timeout_s=600.0,
     ),
 }
 
@@ -104,6 +132,36 @@ if answer is None or answer >= 500:
     sys.exit(1)
 """
 
+# Starts the built website and asks for each page. Runs inside the container.
+_PAGE_FAILED = 97
+_WEB_CHECK_NAME = "_web_check.mjs"
+_NEXT_TYPES = '/// <reference types="next" />\n/// <reference types="next/image-types/global" />\n'
+_WEB_CHECK = """
+import { spawn } from 'node:child_process';
+let log = '';
+const server = spawn('npm', ['start', '--silent', '--', '-p', '8765'], { detached: true });
+server.stdout.on('data', (data) => { log += data; });
+server.stderr.on('data', (data) => { log += data; });
+const failed = [];
+for (const page of process.argv.slice(2)) {
+  let status = 0;
+  for (let n = 0; n < 60 && !status; n++) {
+    try {
+      const answer = await fetch('http://127.0.0.1:8765' + page, { signal: AbortSignal.timeout(20000) });
+      await answer.text();
+      status = answer.status;
+    } catch {
+      await new Promise((done) => setTimeout(done, 500));
+    }
+  }
+  if (!status) { failed.push(`${page} did not answer`); break; }
+  if (status >= 400) failed.push(`${page} answered ${status}`);
+}
+try { process.kill(-server.pid, 'SIGKILL'); } catch {}
+if (failed.length) console.log(log.slice(-2000) + '\\n' + failed.join('\\n'));
+process.exit(failed.length ? 97 : 0);
+"""
+
 
 class DockerProjectProbe:
     """Tries a project out in Docker; does nothing at all when Docker is not there."""
@@ -128,11 +186,7 @@ class DockerProjectProbe:
         sandbox = DockerSandbox(image)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            for path, text in files.items():
-                target = root / path
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(text, encoding="utf-8")
-            (root / "_start_check.py").write_text(_START, encoding="utf-8")
+            _write(root, {**files, "_start_check.py": _START})
             # The workspace is read-only, and a project may create its database in it.
             copy = "cp -r /workspace /tmp/project && cd /tmp/project && export HOME=/tmp && "
             if entry:
@@ -171,12 +225,57 @@ class DockerProjectProbe:
                     result.error = text[-3000:]
         return result
 
+    async def try_out_web(
+        self, files: Mapping[str, str], pages: list[str], has_tests: bool
+    ) -> ProjectProbeResult | None:
+        """Install, build, start and test a Next.js project; None without Docker.
+
+        *pages* are the addresses that must answer.
+        """
+        commands = [
+            "npm run --silent typecheck",
+            f"npm run --silent build && node {_WEB_CHECK_NAME} {shlex.join(pages)}",
+        ]
+        if has_tests:
+            commands.append("npm test --silent -- --ci 2>&1")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            _write(root, {**files, _WEB_CHECK_NAME: _WEB_CHECK, "next-env.d.ts": _NEXT_TYPES})
+            trial = await self.run_commands(root, "next", files["package.json"], commands)
+        if trial is None:
+            return None
+        result = ProjectProbeResult(installed=trial.installed, error=trial.error)
+        if not trial.installed:
+            return result
+        types, site = trial.outcomes[:2]
+        if types.code != 0:
+            result.built, result.error = False, types.output
+            return result
+        if site.code not in (0, _PAGE_FAILED):
+            result.built = None if site.needs_network else False
+            result.error = site.output
+            return result
+        result.built, result.started = True, site.code == 0
+        if not result.started:
+            result.error = site.output
+            return result
+        if has_tests:
+            tests = trial.outcomes[2]
+            result.tests_ok = tests.code == 0
+            summary = re.search(r"^Tests:\s+(.+)$", tests.output, re.M)
+            result.tests_summary = summary[1] if summary else f"exit code {tests.code}"
+            result.tests_passed = _count(r"(\d+) passed", result.tests_summary)
+            result.tests_failed = _count(r"(\d+) failed", result.tests_summary)
+            if tests.code != 0:
+                result.error = tests.output
+        return result
+
     async def run_commands(
         self, folder: Path, runtime: str, manifest: str, commands: list[str]
     ) -> AppTrial | None:
         """Install *manifest* and run *commands* in a copy of *folder*; None without Docker.
 
-        *runtime* is "python" or "node". Each command gets a new copy.
+        *runtime* is "python", "node" or "next". Each command gets a new copy.
         """
         # Asks the docker command line, which can take seconds.
         if not await asyncio.to_thread(_docker_available):
@@ -186,8 +285,8 @@ class DockerProjectProbe:
             return AppTrial(installed=_blame(error), error=_errors(error))
 
         trial = AppTrial(installed=True)
-        _, _, workdir, memory, scratch = _RUNTIMES[runtime]
-        sandbox = DockerSandbox(image, memory=memory, scratch=scratch)
+        workdir = _RUNTIMES[runtime].workdir
+        sandbox = DockerSandbox(image, **_RUNTIMES[runtime].limits)
         # A program may wait for its user, so its input stays open and empty.
         prepare = (
             f"mkdir -p {workdir} && find . -mindepth 1 -maxdepth 1 ! -name node_modules "
@@ -200,7 +299,7 @@ class DockerProjectProbe:
             code, out, err = await sandbox.exec(
                 ["sh", "-c", f"{prepare} {{ {command}\n}} < /tmp/stdin"],
                 cwd=folder.resolve(),
-                timeout_s=_RUN_TIMEOUT_S,
+                timeout_s=_RUNTIMES[runtime].timeout_s,
             )
             text = f"{err}\n{out}".strip()
             blocked = code != 0 and bool(_NO_NETWORK.search(text))
@@ -209,7 +308,7 @@ class DockerProjectProbe:
 
     async def _image(self, runtime: str, manifest: str) -> tuple[str, str]:
         """Return (image with *manifest* installed, error). It is kept for later runs."""
-        dockerfile, manifest_name = _RUNTIMES[runtime][:2]
+        dockerfile, manifest_name = _RUNTIMES[runtime].dockerfile, _RUNTIMES[runtime].manifest
         name = "orch-project-" + hashlib.sha256((dockerfile + manifest).encode()).hexdigest()[:16]
         code, _ = await _docker("image", "inspect", name, timeout_s=30.0)
         if code == 0:
@@ -222,6 +321,13 @@ class DockerProjectProbe:
         if code == 0:
             return name, ""
         return "", log or "docker build failed"
+
+
+def _write(root: Path, files: Mapping[str, str]) -> None:
+    for path, text in files.items():
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
 
 
 def _blame(log: str) -> bool | None:

@@ -22,7 +22,7 @@ FILES: dict[str, str] = {
     "test": "jest --passWithNoTests"
   },
   "dependencies": {
-    "next": "14.2.0",
+    "next": "^14.2.35",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
     "framer-motion": "^11.0.0"
