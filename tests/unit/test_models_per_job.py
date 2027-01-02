@@ -13,6 +13,7 @@ from orchestrator.domain import step_models
 from orchestrator.domain.model_registry import ModelRegistry
 from orchestrator.domain.no_train_models import NO_TRAIN_MODEL_IDS
 from orchestrator.domain.reasoning_room import (
+    REASONING_MIN_TIMEOUT_SECONDS,
     REASONING_ROOM_TOKENS,
     THINKS_BY_DEFAULT,
     with_reasoning_room,
@@ -109,9 +110,10 @@ async def test_client_sends_the_room(monkeypatch):
     monkeypatch.setattr(client, "_get_client_for_model", AsyncMock(return_value=raw))
 
     await client.call(
-        ROUTING_TABLE[TaskType.EVALUATE][0], "score", max_tokens=300, bypass_cache=True
+        ROUTING_TABLE[TaskType.EVALUATE][0], "score", max_tokens=300, timeout=60, bypass_cache=True
     )
     assert create.await_args.kwargs["max_tokens"] == 300 + REASONING_ROOM_TOKENS
+    assert create.await_args.kwargs["timeout"] == REASONING_MIN_TIMEOUT_SECONDS
 
 
 def test_budget_holds_enough_for_the_thinking_too():

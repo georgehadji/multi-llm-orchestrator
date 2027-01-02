@@ -9,7 +9,7 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
 
 from ..domain.model_registry import resolve_retired
-from ..domain.reasoning_room import with_reasoning_room
+from ..domain.reasoning_room import with_reasoning_room, with_reasoning_time
 from ..domain.services.config_services import CostService
 from ..log_config import get_logger
 from ..models import ROUTING_TABLE, Model, Provider, TaskType, get_provider
@@ -379,7 +379,7 @@ class UnifiedClient:
         if system:
             messages.insert(0, {"role": "system", "content": system})
 
-        timeout = kwargs.pop("timeout", _REQUEST_TIMEOUT_SECONDS)
+        timeout = with_reasoning_time(model_id, kwargs.pop("timeout", _REQUEST_TIMEOUT_SECONDS))
         # Pop other non-standard arguments from older client interface
         # Callers ask for retries by name; the SDK does the retrying.
         kwargs["max_retries"] = kwargs.pop("retries", _MAX_RETRIES)

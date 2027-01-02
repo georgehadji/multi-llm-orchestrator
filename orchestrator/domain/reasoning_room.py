@@ -5,14 +5,16 @@ OpenRouter counts thinking inside ``max_tokens``. A caller that asks for a 300-t
 score from such a model can get an empty answer, and is still billed for it:
 https://openrouter.ai/docs/guides/best-practices/reasoning-tokens
 
-Callers keep asking for the length of the answer they want. The LLM client adds the
-room. Source: ``reasoning.mandatory`` or ``reasoning.default_enabled`` in
+Callers keep asking for the length of the answer they want, and the time that answer
+needs. The LLM client adds the room and the time. Source: ``reasoning.mandatory`` or ``reasoning.default_enabled`` in
 openrouter_models.json, read 2027-01-02. A test compares the two.
 """
 
 from __future__ import annotations
 
 REASONING_ROOM_TOKENS = 8192
+# The time critique_cycle already gives its reasoning models.
+REASONING_MIN_TIMEOUT_SECONDS = 240
 
 THINKS_BY_DEFAULT: frozenset[str] = frozenset(
     {
@@ -79,8 +81,20 @@ THINKS_BY_DEFAULT: frozenset[str] = frozenset(
 )
 
 
+def thinks_by_default(model_id: str) -> bool:
+    """True when the model thinks before it answers unless told not to."""
+    return model_id.split(":", 1)[0] in THINKS_BY_DEFAULT
+
+
 def with_reasoning_room(model_id: str, max_tokens: int) -> int:
     """Return the limit to send so that *max_tokens* are left for the answer."""
-    if model_id.split(":", 1)[0] in THINKS_BY_DEFAULT:
+    if thinks_by_default(model_id):
         return max_tokens + REASONING_ROOM_TOKENS
     return max_tokens
+
+
+def with_reasoning_time(model_id: str, timeout: float) -> float:
+    """Return *timeout*, raised when the model needs time to think first."""
+    if thinks_by_default(model_id):
+        return max(timeout, REASONING_MIN_TIMEOUT_SECONDS)
+    return timeout
