@@ -20,6 +20,7 @@ import logging
 from dataclasses import dataclass
 
 from ..models import Model
+from orchestrator.domain.step_models import HELPER_CODE_MODEL
 
 logger = logging.getLogger("orchestrator.brain")
 
@@ -47,7 +48,7 @@ class CognitiveState:
 class Brain:
     """AI reasoning and cognitive layer for the orchestrator."""
 
-    def __init__(self, model: Model = Model.DEEPSEEK_V4_FLASH):
+    def __init__(self, model: Model = HELPER_CODE_MODEL):
         """Initialize the brain with a reasoning model."""
         self.model = model
         self._cognitive_state: CognitiveState | None = None

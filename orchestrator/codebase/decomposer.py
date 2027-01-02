@@ -20,6 +20,7 @@ import logging
 from ..api_clients import UnifiedClient
 from ..codebase_context import CodebaseContext
 from ..models import Model, Task, TaskType
+from orchestrator.domain.step_models import HELPER_CODE_MODEL
 
 logger = logging.getLogger("orchestrator.codebase_decomposer")
 
@@ -38,7 +39,7 @@ class CodebaseDecomposer:
     def __init__(
         self,
         client: UnifiedClient,
-        model: Model = Model.GPT_4O_MINI,
+        model: Model = HELPER_CODE_MODEL,
     ) -> None:
         self._client = client
         self._model = model

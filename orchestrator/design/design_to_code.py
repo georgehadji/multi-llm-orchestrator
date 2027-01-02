@@ -33,6 +33,7 @@ from ..log_config import get_logger
 
 # FIXED: from .models import Model
 from ..models import Model
+from orchestrator.domain.step_models import HELPER_CODE_MODEL
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -153,7 +154,7 @@ class DesignToCodePipeline:
     # Supported frameworks
     FRAMEWORKS = ["react", "vue", "fastapi", "flask", "nextjs"]
 
-    def __init__(self, client, default_model: Model = Model.CLAUDE_SONNET_5):
+    def __init__(self, client, default_model: Model = HELPER_CODE_MODEL):
         """
         Initialize design-to-code pipeline.
 

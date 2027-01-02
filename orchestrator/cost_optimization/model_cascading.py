@@ -21,8 +21,8 @@ Usage:
     # Define cascade chain
     cascade = [
         ("deepseek-v3.2", 0.80),      # Try cheapest, accept if score ≥ 0.80
-        ("claude-sonnet-4.6", 0.75),   # Mid-tier, accept if score ≥ 0.75
-        ("claude-opus-4.8", 0.0),      # Premium, always accept
+        (HELPER_CODE_MODEL.value, 0.75),   # Mid-tier, accept if score ≥ 0.75
+        (ARCHITECTURE_MODEL.value, 0.0),      # Premium, always accept
     ]
 
     result = await cascader.cascading_generate(task, cascade)
@@ -37,6 +37,7 @@ from typing import Any
 from orchestrator.crosscutting.config import flags
 from orchestrator.log_config import get_logger
 from orchestrator.models import cost_rates
+from orchestrator.domain.step_models import ARCHITECTURE_MODEL, HELPER_CODE_MODEL, HELPER_MODEL
 
 # Lazy import for Verifier protocol (avoids circular import at module level)
 _Verifier: Any | None = None
@@ -110,23 +111,23 @@ class ModelCascader:
     # Default cascade chains per task type
     DEFAULT_CASCADE_CHAINS = {
         "code_generation": [
-            ("deepseek/deepseek-v4-flash", 0.80),  # Try cheapest first
-            ("claude-sonnet-4.6", 0.75),  # Mid-tier
-            ("claude-opus-4.8", 0.0),  # Premium (always accept)
+            (HELPER_MODEL.value, 0.80),  # Try cheapest first
+            (HELPER_CODE_MODEL.value, 0.75),  # Mid-tier
+            (ARCHITECTURE_MODEL.value, 0.0),  # Premium (always accept)
         ],
         "code_review": [
-            ("deepseek/deepseek-v4-flash", 0.75),
-            ("claude-sonnet-4.6", 0.70),
-            ("claude-opus-4.8", 0.0),
+            (HELPER_MODEL.value, 0.75),
+            (HELPER_CODE_MODEL.value, 0.70),
+            (ARCHITECTURE_MODEL.value, 0.0),
         ],
         "decomposition": [
-            ("deepseek/deepseek-v4-flash", 0.85),
-            ("claude-sonnet-4.6", 0.80),
-            ("claude-opus-4.8", 0.0),
+            (HELPER_MODEL.value, 0.85),
+            (HELPER_CODE_MODEL.value, 0.80),
+            (ARCHITECTURE_MODEL.value, 0.0),
         ],
         "evaluation": [
-            ("deepseek/deepseek-v4-flash", 0.70),
-            ("claude-sonnet-4.6", 0.0),
+            (HELPER_MODEL.value, 0.70),
+            (HELPER_CODE_MODEL.value, 0.0),
         ],
     }
 

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .models import Model
+from orchestrator.domain.step_models import ARCHITECTURE_MODEL, HELPER_CODE_MODEL
 
 logger = logging.getLogger("orchestrator.plan_then_build")
 
@@ -54,8 +55,8 @@ class PlanThenBuilder:
 
     def __init__(
         self,
-        planner_model: Model = Model.DEEPSEEK_V4_PRO,
-        executor_model: Model = Model.DEEPSEEK_V4_FLASH,
+        planner_model: Model = ARCHITECTURE_MODEL,
+        executor_model: Model = HELPER_CODE_MODEL,
     ):
         """Initialize the plan-then-builder."""
         self.planner_model = planner_model

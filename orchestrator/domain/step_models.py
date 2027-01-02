@@ -30,6 +30,13 @@ CLASSIFIER_MODELS: tuple[Model, ...] = (
     Model.DEEPSEEK_V4_FLASH,
 )
 
+# Short chores: summarise, compress, classify, chat. Fast and cheap. An OpenAI model, so
+# that they still run when only an OpenAI key is set.
+HELPER_MODEL = Model.GPT_6_LUNA
+
+# Helpers that read or write code or designs outside a task.
+HELPER_CODE_MODEL = Model.CLAUDE_SONNET_5_6
+
 # Splits a project into tasks, best first. Also the stand-in for a task type that has
 # no permitted model of its own, so each vendor that can be used alone needs an entry.
 DECOMPOSITION_MODELS: tuple[Model, ...] = (

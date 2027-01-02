@@ -27,7 +27,8 @@ from typing import TYPE_CHECKING
 
 from .crosscutting.config import flags
 from .log_config import get_logger
-from .models import Model, ProbabilityFormat, VSConfig
+from .models import ProbabilityFormat, VSConfig
+from orchestrator.domain.step_models import HELPER_CODE_MODEL
 
 # Lazy import for VerbalizedSampler
 _VS_SAMPLER_BUG = None
@@ -457,7 +458,7 @@ class AutonomousDebugger:
 
         candidates = await sampler.sample(
             prompt=prompt,
-            model=Model.GPT_4O_MINI,
+            model=HELPER_CODE_MODEL,
             cfg=VSConfig(
                 k=5, temperature=0.3, probability_threshold=0.05, fmt=ProbabilityFormat.EXPLICIT
             ),

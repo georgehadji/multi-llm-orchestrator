@@ -35,6 +35,7 @@ import aiosqlite
 from ..models import Model, Task, TaskType
 from .semantic_cache import SemanticCache
 from ..crosscutting.paths import cache_root
+from orchestrator.domain.step_models import HELPER_MODEL
 
 logger = logging.getLogger("orchestrator.cache_optimizer")
 
@@ -446,7 +447,7 @@ class CacheWarmer:
         Returns:
             Statistics about warming process
         """
-        models = models or [Model.GPT_4O_MINI, Model.GEMINI_FLASH]
+        models = models or [HELPER_MODEL]
         stats = {"patterns_generated": 0, "cache_entries": 0, "cost": 0.0}
 
         logger.info("Starting cache warming...")

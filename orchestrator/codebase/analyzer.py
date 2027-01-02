@@ -12,6 +12,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
+from orchestrator.domain.step_models import HELPER_MODEL
 
 if TYPE_CHECKING:
     from ..api_clients import UnifiedClient
@@ -179,9 +180,8 @@ class CodebaseAnalyzer:
     async def _call_llm(self, prompt: str) -> str:
         if self._client is None:
             raise RuntimeError("CodebaseAnalyzer requires a UnifiedClient to call LLMs.")
-        from ..models import Model
 
-        response = await self._client.call(Model.GPT_4O_MINI, prompt)
+        response = await self._client.call(HELPER_MODEL, prompt)
         return response.text
 
     # ─────────────────────────────────────────

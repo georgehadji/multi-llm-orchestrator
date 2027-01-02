@@ -20,7 +20,7 @@ from typing import Optional
 
 from ..api_clients import UnifiedClient
 from ..budget import Budget
-from ..models import Model
+from orchestrator.domain.step_models import HELPER_CODE_MODEL
 
 logger = logging.getLogger("orchestrator.test_fixer")
 
@@ -140,7 +140,7 @@ class TestFixer:
         )
 
         try:
-            model = Model.GPT_4O_MINI  # Cheap model for fix attempts
+            model = HELPER_CODE_MODEL
             response = await self._client.call(
                 model=model,
                 prompt=repair_prompt,

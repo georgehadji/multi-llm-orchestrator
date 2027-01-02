@@ -32,6 +32,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from ..models import Model
+from orchestrator.domain.step_models import HELPER_CODE_MODEL
 
 if TYPE_CHECKING:
     from ..api_clients import UnifiedClient
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger("orchestrator.pattern_learner.curator")
 
 # Cheapest model for curator review calls — same tier as context compressor
-_DEFAULT_REVIEW_MODEL: Model = Model.ZHIPU_GLM_5_2
+_DEFAULT_REVIEW_MODEL: Model = HELPER_CODE_MODEL
 
 # Minimum group size to trigger duplicate detection (avoids 1-pattern no-ops)
 _MIN_GROUP_SIZE_FOR_DEDUP: int = 3

@@ -23,6 +23,7 @@ from enum import Enum
 from typing import Any
 
 from ..models import Model
+from orchestrator.domain.step_models import HELPER_CODE_MODEL, HELPER_MODEL
 
 logger = logging.getLogger("orchestrator.modes")
 
@@ -106,7 +107,7 @@ class ModeManager:
                 presence_penalty=0.1,
                 frequency_penalty=0.1,
                 stop_sequences=[],
-                model_override=Model.XIAOMI_MIMO_V2_FLASH,  # Fast & reliable (was DeepSeek)
+                model_override=HELPER_MODEL,
                 validation_level="none",
                 creativity_boost=0.7,
             ),
@@ -117,7 +118,7 @@ class ModeManager:
                 presence_penalty=0.8,
                 frequency_penalty=0.8,
                 stop_sequences=[],
-                model_override=Model.STEPFUN_STEP_3_5_FLASH,  # Reliable reasoning (was DeepSeek)
+                model_override=HELPER_CODE_MODEL,
                 validation_level="thorough",
                 creativity_boost=0.3,
             ),
@@ -128,7 +129,7 @@ class ModeManager:
                 presence_penalty=0.2,
                 frequency_penalty=0.2,
                 stop_sequences=[],
-                model_override=Model.ZHIPU_GLM_5_2,  # Canonical GLM model
+                model_override=HELPER_MODEL,
                 validation_level="none",
                 creativity_boost=0.6,
             ),
@@ -239,7 +240,7 @@ class ModeManager:
 
         # Return overridden model if specified, otherwise default
         # NOTE: Default changed from DeepSeek to Xiaomi (reliable alternative)
-        return config.model_override or Model.XIAOMI_MIMO_V2_FLASH
+        return config.model_override or HELPER_MODEL
 
     def adjust_validation_level(self, mode: OperationMode | None = None) -> str:
         """

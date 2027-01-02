@@ -26,7 +26,7 @@ from typing import Any
 from ..api_clients import UnifiedClient
 
 # FIXED: from ..models import Model
-from ..models import Model
+from orchestrator.domain.step_models import HELPER_MODEL
 
 logger = logging.getLogger("orchestrator.advanced_query")
 
@@ -89,7 +89,7 @@ Return JSON array:
             client: UnifiedClient for LLM calls
         """
         self.client = client or UnifiedClient()
-        self._expansion_model = Model.GPT_4O_MINI  # Fast, cheap model
+        self._expansion_model = HELPER_MODEL
 
     async def expand(
         self,
@@ -488,7 +488,7 @@ Return JSON:
             client: UnifiedClient for LLM calls
         """
         self.client = client or UnifiedClient()
-        self._summary_model = Model.GPT_4O_MINI
+        self._summary_model = HELPER_MODEL
 
     async def summarize(
         self,

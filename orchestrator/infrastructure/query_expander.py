@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 from ..log_config import get_logger
+from orchestrator.domain.step_models import HELPER_MODEL
 
 logger = get_logger(__name__)
 
@@ -30,7 +31,7 @@ class QueryExpander:
 
     def __init__(
         self,
-        model: str = "deepseek/deepseek-v4-flash",
+        model: str = HELPER_MODEL.value,
         max_variants: int = 3,
     ) -> None:
         self.model = model

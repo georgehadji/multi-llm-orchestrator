@@ -18,6 +18,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .models import Model, TaskType
+from orchestrator.domain.step_models import (
+    ARCHITECTURE_REVIEW_MODEL,
+    HELPER_CODE_MODEL,
+    HELPER_MODEL,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -206,7 +211,7 @@ class SlashCommandRegistry:
 
 Provide structured output with clear sections."""
 
-        response = await ctx.client.call(Model.GPT_4O, prompt, system=system, max_tokens=2000)
+        response = await ctx.client.call(HELPER_CODE_MODEL, prompt, system=system, max_tokens=2000)
 
         # Save to progressive output
         brief_dir = ctx.output_dir / "001-analysis"
@@ -230,7 +235,7 @@ Provide structured output with clear sections."""
 
 Use BMAD-style architecture documentation format."""
 
-        response = await ctx.client.call(Model.GPT_4O, prompt, system=system, max_tokens=2000)
+        response = await ctx.client.call(HELPER_CODE_MODEL, prompt, system=system, max_tokens=2000)
 
         # Save to progressive output
         arch_dir = ctx.output_dir / "002-architecture"
@@ -267,7 +272,7 @@ For interactive mode, use the dashboard."""
 
 Return JSON array with id, type, prompt, dependencies for each task."""
 
-        response = await ctx.client.call(Model.GPT_4O_MINI, prompt, system=system, max_tokens=1500)
+        response = await ctx.client.call(HELPER_MODEL, prompt, system=system, max_tokens=1500)
 
         # Save to progressive output
         decomp_dir = ctx.output_dir / "003-decomposition"
@@ -314,7 +319,7 @@ Return JSON array with id, type, prompt, dependencies for each task."""
 
         # Primary review with GPT-4o
         review1 = await ctx.client.call(
-            Model.GPT_4O,
+            HELPER_CODE_MODEL,
             f"Review this code for correctness, completeness, and quality:\n\n{code}",
             system="You are a code reviewer. Be thorough and specific.",
             max_tokens=1500,
@@ -322,7 +327,7 @@ Return JSON array with id, type, prompt, dependencies for each task."""
 
         # Secondary review with Gemini
         review2 = await ctx.client.call(
-            Model.GEMINI_FLASH,
+            ARCHITECTURE_REVIEW_MODEL,
             f"Review this code focusing on different aspects than:\n{review1.text}\n\nCode:\n{code}",
             system="You are a code reviewer. Find issues the first reviewer missed.",
             max_tokens=1500,

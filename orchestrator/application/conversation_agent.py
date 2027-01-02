@@ -20,8 +20,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..models import Model
 from ..config import BudgetDefaults
+from orchestrator.domain.step_models import HELPER_MODEL
 
 logger = logging.getLogger(__name__)
 
@@ -322,7 +322,7 @@ class ConversationAgent:
         transcript = "\n\n".join(f"{m['role']}: {m['content']}" for m in self._history)
         try:
             response = await self._client.call(
-                Model.GEMINI_3_5_FLASH_LITE,  # fast + cheap for conversation
+                HELPER_MODEL,
                 transcript,
                 system=_SYSTEM_PROMPT,
                 temperature=0.7,

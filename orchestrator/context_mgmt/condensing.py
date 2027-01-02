@@ -19,6 +19,7 @@ import logging
 import re
 
 from ..models import Model
+from orchestrator.domain.step_models import HELPER_MODEL
 
 logger = logging.getLogger("orchestrator.context_condensing")
 
@@ -26,7 +27,7 @@ logger = logging.getLogger("orchestrator.context_condensing")
 class ContextCondenser:
     """Compresses and condenses context to manage token usage in long-running processes."""
 
-    def __init__(self, model: Model = Model.DEEPSEEK_V4_PRO):
+    def __init__(self, model: Model = HELPER_MODEL):
         """Initialize the context condenser."""
         self.model = model
 

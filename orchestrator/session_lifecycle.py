@@ -18,6 +18,7 @@ import asyncio
 from typing import TYPE_CHECKING
 
 from .log_config import get_logger
+from orchestrator.domain.step_models import HELPER_MODEL
 
 if TYPE_CHECKING:
     from .memory_tier import MemoryTierManager
@@ -43,7 +44,7 @@ class SessionLifecycleManager:
         self,
         memory_tier_manager: MemoryTierManager,
         migration_interval_seconds: int = _DEFAULT_INTERVAL_SECONDS,
-        llm_model: str = "deepseek/deepseek-v4-flash",
+        llm_model: str = HELPER_MODEL.value,
     ) -> None:
         self._mem = memory_tier_manager
         self._interval = migration_interval_seconds
