@@ -215,8 +215,7 @@ How to decide:
 6. The signature is one thing that plain HTML and CSS can show and that suits this business only.
 7. styles.css puts every section in one centred column of at most 1200px, so its left edge is the
    same everywhere. Plan full-width backgrounds if you like, but no section with other margins.
-8. Say in the layout of the first section where the name and the menu of the page header sit.
-9. Plan no quotes, figures, people, photos or features that the request does not give.
+8. Plan no quotes, figures, people, photos or features that the request does not give.
 
 Return only a JSON object:
 {{"direction": "its name and, in one sentence, why it fits",

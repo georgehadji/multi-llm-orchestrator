@@ -196,7 +196,7 @@ async def test_sections_share_one_column(tmp_path):
     engine = _Engine(hero=["<section id='hero'>" + _TEXT + "</section>", _section("hero")])
     await _build(tmp_path, engine)
     first, again = engine.prompts["section_000_hero"]
-    assert 'class="site-width"' in first and "space-between" in first
+    assert 'class="site-width"' in first
     assert "outside the shared column" in again
     assert ".site-width {" in (tmp_path / "styles.css").read_text(encoding="utf-8")
 

@@ -1805,10 +1805,7 @@ OUTPUT: {_output_contract(config.framework)}
         return (
             "DESIGN SYSTEM: styles.css of the page defines these CSS variables. Use them by name, "
             f"such as var(--color-primary), and do not define them again.\n{tokens}\n{loaded}"
-            "Text on --color-primary has the colour --color-on-primary.\n"
-            "styles.css sets the margin and padding of every element to 0. Set the space between "
-            "elements yourself, also between an introduction and the list or line that follows it "
-            "(at least 2rem)."
+            "Text on --color-primary has the colour --color-on-primary."
             # A copied site keeps the measures of its source.
             + ("" if config.source_url else f"\n{GRID_RULE}")
         )
@@ -1862,11 +1859,7 @@ OUTPUT: {_output_contract(config.framework)}
             return (
                 WebsiteGenerator._get_section_guidance(section, config.page_type)
                 + " Begin with a <header> that holds the brand name and a <nav> with links to the "
-                "other sections, usable on a phone. Unless the layout of this section says otherwise, "
-                "the name sits at the left edge of the column and the menu at its right edge: make "
-                "them two children with justify-content: space-between, and put a button for the "
-                "phone menu or a call to action inside the second one, because a third child would "
-                "push the menu to the middle."
+                "other sections, usable on a phone."
             )
         return ""
 
