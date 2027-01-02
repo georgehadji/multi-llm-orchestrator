@@ -1479,6 +1479,15 @@ python -m orchestrator --file projects/my_project.yaml
 python -m orchestrator --project "very long description..."
 ```
 
+**Tests first.** Project files have `tdd_first: true` by default (`--tdd-first` does the same for
+`--project`). For each Python source file, a model then writes pytest tests before the code; the
+code is run against them and repaired up to `--tdd-max-iterations` times. `tdd_quality` picks the
+model that writes the tests. The generated code runs on your machine: in Docker when it is running
+with an image that has pytest (`ORCH_SANDBOX_IMAGE`), otherwise in a subprocess that hides API keys
+but can use the network and your files. If pytest cannot run, the step is skipped with a warning.
+A file that imports other files of the project cannot be tested alone, so only reviews judge it.
+Set `tdd_first: false` to switch the step off.
+
 ### 3. Export Metrics for Analysis
 
 ```python
