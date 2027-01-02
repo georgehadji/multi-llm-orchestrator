@@ -6,6 +6,7 @@ Each test runs one task through the real pipeline. Only the provider call is fak
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 
 import pytest
@@ -14,7 +15,7 @@ from orchestrator.budget import Budget
 from orchestrator.engine import Orchestrator
 from orchestrator.infrastructure.cache import DiskCache
 from orchestrator.infrastructure.llm_client import APIResponse
-from orchestrator.infrastructure.state import StateManager
+from orchestrator.infrastructure.state import StateManager, _result_from_dict, _result_to_dict
 from orchestrator.models import Model, Task, TaskStatus, TaskType
 from orchestrator.quality import validators
 
@@ -167,15 +168,30 @@ async def test_verifier_error_does_not_fail_a_good_task(run):
     assert result.status == TaskStatus.COMPLETED
 
 
-async def test_unsupported_claims_still_block_delivery(run):
-    verifier = '{"claims": ["x", "y"], "score": 0.1, "conflicts": [], "tactics": []}'
+async def test_unsupported_claims_are_recorded_but_do_not_block(run):
+    verifier = (
+        '{"claims": [{"text": "is thread-safe"}], "verdicts": [{"claim": 1, "score": 0.1}], '
+        '"conflicts": [], "tactics": []}'
+    )
     result = await run(
         _task(type=TaskType.CODE_GEN, prompt="write add"),
         _answers(lambda *_: CODE, verifier=verifier),
     )
 
-    assert result.status == TaskStatus.FAILED
-    assert result.metadata["stop_reason"] == "verification_failed"
+    assert result.status == TaskStatus.COMPLETED
+    assert "stop_reason" not in result.metadata
+    check = {
+        "score": 0.1,
+        "claims": 1,
+        "checked": 1,
+        "verified": 0,
+        "conflicts": 0,
+        "unsupported": [{"claim": "is thread-safe", "score": 0.1}],
+        "would_block": True,
+    }
+    assert result.metadata["claim_check"] == check
+    saved = json.loads(json.dumps(_result_to_dict(result)))
+    assert _result_from_dict(saved).metadata["claim_check"] == check
 
 
 # DA-25

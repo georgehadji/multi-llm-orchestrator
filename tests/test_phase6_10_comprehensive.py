@@ -190,11 +190,11 @@ class TestPersuasionDefenseStage:
         assert result.should_abort is False
 
     @pytest.mark.asyncio
-    async def test_blocks_low_score(self, stage, mock_ara):
-        """Verification score < 0.5 blocks delivery."""
+    async def test_records_a_low_score_without_blocking(self, stage, mock_ara):
+        """Verification score < 0.5 is recorded; delivery goes on."""
         mock_ara.execute_task_with_pipeline.return_value = MagicMock(
             score=0.3,
-            metadata={"claims": 5, "verified": 2, "conflicts": 1},
+            metadata={"claims": 5, "checked": 5, "verified": 2, "conflicts": 1},
         )
         from orchestrator.engine_core.pipeline import PipelineContext
         from orchestrator.models import Task, TaskType
@@ -203,8 +203,9 @@ class TestPersuasionDefenseStage:
         ctx = PipelineContext(task=task)
         ctx.output = "def hello(): print('hi')"
         result = await stage.process(ctx)
-        assert result.should_abort is True
-        assert result.abort_reason == "verification_failed"
+        assert result.should_abort is False
+        assert result.claim_check["would_block"] is True
+        assert mock_ara.execute_task_with_pipeline.await_args.kwargs["context"] == "test"
 
     @pytest.mark.asyncio
     async def test_passes_good_score(self, stage, mock_ara):

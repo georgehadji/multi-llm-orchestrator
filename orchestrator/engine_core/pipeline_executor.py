@@ -134,7 +134,7 @@ class PipelineExecutor:
             # stage in an earlier attempt, so its own verdict stands.
             pass
         elif ctx.should_abort and ctx.abort_reason:
-            # A delivery gate (ConstitutionGate, PersuasionDefense) stopped this
+            # A delivery gate (ConstitutionGate) stopped this
             # task deliberately and named why. The retry reasons were consumed
             # by the loop above, so a *named* abort surviving to here means
             # "blocked" — and blocked output must never be reported COMPLETED.
