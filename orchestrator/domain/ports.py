@@ -162,7 +162,7 @@ class PlannerPort(Protocol):
 class TelemetryPort(Protocol):
     """Metrics recorder. Satisfied by TelemetryCollector.
 
-    Only the LLM client records calls; it sees each one exactly once.
+    The LLM client records each call it makes. Do not record the same call again.
     """
 
     def record_call(
