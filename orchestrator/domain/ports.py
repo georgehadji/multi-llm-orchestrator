@@ -160,7 +160,10 @@ class PlannerPort(Protocol):
 
 @runtime_checkable
 class TelemetryPort(Protocol):
-    """Metrics recorder. Satisfied by TelemetryCollector."""
+    """Metrics recorder. Satisfied by TelemetryCollector.
+
+    The LLM client records each call it makes. Do not record the same call again.
+    """
 
     def record_call(
         self,
@@ -170,6 +173,8 @@ class TelemetryPort(Protocol):
         success: bool = True,
         quality_score: float | None = None,
     ) -> None: ...
+
+    def record_quality(self, model: Model, quality_score: float) -> None: ...
 
 
 @runtime_checkable
@@ -465,6 +470,9 @@ class NullTelemetry:
         success: bool = True,
         quality_score: float | None = None,
     ) -> None:
+        pass
+
+    def record_quality(self, model: Any, quality_score: float) -> None:
         pass
 
 

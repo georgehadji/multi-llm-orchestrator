@@ -1,5 +1,5 @@
 """
-Model health tracking — circuit breaker and telemetry recording.
+Model health tracking — circuit breaker.
 
 P3-2 of REFACTORING_PLAN_V7.md — extracted from engine._record_success/_record_failure.
 """
@@ -17,7 +17,9 @@ logger = logging.getLogger(__name__)
 
 
 class ModelHealthTracker:
-    """Tracks per-model health via a circuit breaker and telemetry recording.
+    """Tracks per-model health via a circuit breaker.
+
+    The LLM client records the calls themselves, so nothing is recorded here.
 
     Owns its own copies of ``consecutive_failures`` and ``api_health``.
     Callers read back the current state via the read-only properties below.
@@ -38,7 +40,6 @@ class ModelHealthTracker:
 
     def __init__(
         self,
-        telemetry: Any,
         dashboard: Any,
         adaptive_router: Any,
         state_mgr: Any,
@@ -46,7 +47,6 @@ class ModelHealthTracker:
         initial_consecutive_failures: dict[Model, int] | None = None,
         initial_api_health: dict[Model, bool] | None = None,
     ) -> None:
-        self._telemetry = telemetry
         self._consecutive_failures: dict[Model, int] = dict(initial_consecutive_failures or {})
         self._api_health: dict[Model, bool] = dict(initial_api_health or {})
         self._tripped_at: dict[Model, float] = {}
@@ -156,13 +156,6 @@ class ModelHealthTracker:
             except Exception as exc:
                 logger.debug("Dashboard notification failed: %s", exc)
 
-        self._telemetry.record_call(
-            model,
-            latency_ms=response.latency_ms,
-            cost_usd=response.cost_usd,
-            success=True,
-        )
-
     async def record_failure(self, model: Model, error: Exception | None = None) -> None:
         """Record a failed API call.
 
@@ -196,7 +189,6 @@ class ModelHealthTracker:
                 "401" in error_str or "invalid_authentication" in error_str.lower()
             ):
                 await self._adaptive_router.record_auth_failure(model)
-            self._telemetry.record_call(model, latency_ms=0.0, cost_usd=0.0, success=False)
             return
 
         # Transient failure path
@@ -210,8 +202,6 @@ class ModelHealthTracker:
 
         if self._adaptive_router is not None and self._is_timeout(error_str, error):
             await self._adaptive_router.record_timeout(model)
-
-        self._telemetry.record_call(model, latency_ms=0.0, cost_usd=0.0, success=False)
 
         if self._consecutive_failures[model] >= self._threshold:
             self._tripped_at[model] = time.monotonic()

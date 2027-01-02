@@ -789,7 +789,6 @@ class ServiceContainer:
             # real bridges later. Construct with the actual signature here
             # (policy_engine is NOT a ModelHealthTracker arg).
             health_tracker = ModelHealthTracker(
-                telemetry=telemetry,
                 dashboard=None,
                 adaptive_router=None,
                 state_mgr=state_manager,

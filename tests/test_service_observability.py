@@ -217,11 +217,8 @@ async def test_evaluator_telemetry_recorded():
 
     await svc.evaluate(_task(), "output")
 
-    telemetry.record_call.assert_called_once()
-    call_kwargs = telemetry.record_call.call_args.kwargs
-    assert call_kwargs["model"] == Model.GPT_4O_MINI
-    assert call_kwargs["success"] is True
-    assert call_kwargs["quality_score"] == 0.85
+    telemetry.record_quality.assert_called_once_with(Model.GPT_4O_MINI, 0.85)
+    telemetry.record_call.assert_not_called()
 
 
 @pytest.mark.asyncio

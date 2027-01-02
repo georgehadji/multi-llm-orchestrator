@@ -41,7 +41,6 @@ logger = logging.getLogger("orchestrator.engine_slimming")
 
 def build_health_tracker(
     container: Any,
-    telemetry: Any,
     dashboard: Any,
     adaptive_router: Any,
     state_mgr: Any,
@@ -49,11 +48,10 @@ def build_health_tracker(
     initial_consecutive_failures: dict,
     initial_api_health: dict,
 ) -> Any:
-    """Factory for ModelHealthTracker — wraps circuit breaker + telemetry recording."""
+    """Factory for ModelHealthTracker — wraps the circuit breaker."""
     from .application.model_health_tracker import ModelHealthTracker as _ModelHealthTracker
 
     return _ModelHealthTracker(
-        telemetry=telemetry,
         dashboard=dashboard,
         adaptive_router=adaptive_router,
         state_mgr=state_mgr,
