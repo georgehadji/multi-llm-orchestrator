@@ -1482,9 +1482,10 @@ python -m orchestrator --project "very long description..."
 **Tests first.** Project files have `tdd_first: true` by default (`--tdd-first` does the same for
 `--project`). For each Python source file, a model then writes pytest tests before the code; the
 code is run against them and repaired up to `--tdd-max-iterations` times. `tdd_quality` picks the
-model that writes the tests. The generated code runs on your machine: in Docker when it is running
-with an image that has pytest (`ORCH_SANDBOX_IMAGE`), otherwise in a subprocess that hides API keys
-but can use the network and your files. If pytest cannot run, the step is skipped with a warning.
+model that writes the tests. The step runs only in Docker, with an image that has pytest (build
+`docker/sandbox.Dockerfile` and name it in `ORCH_SANDBOX_IMAGE`). Without that it is skipped, the
+log says so, and the code is never run directly on your machine for it; `ORCH_SANDBOX_TIER` does not
+change this. Libraries the code imports must be in the image, or its tests cannot run.
 A file that imports other files of the project cannot be tested alone, so only reviews judge it.
 Set `tdd_first: false` to switch the step off.
 
