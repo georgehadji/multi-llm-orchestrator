@@ -404,7 +404,9 @@ raise RuntimeError(
             created_files = assembler.assemble()
             logger.info("Project Assembler: created %d integrated files", len(created_files))
         except Exception as e:
-            logger.warning(f"Project Assembler failed: {e}. Continuing with task files only.")
+            logger.error(
+                "Project Assembler failed: %s. Continuing with task files only.", e, exc_info=True
+            )
     else:
         logger.info(
             "Skipping Python ProjectAssembler — detected %d non-Python files vs %d Python files",

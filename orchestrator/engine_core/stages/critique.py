@@ -126,7 +126,9 @@ class CritiqueStage:
                 ctx.critique = response.text[:2000]
                 ctx.cost_usd += getattr(response, "cost_usd", 0.0) or 0.0
                 if self._budget is not None:
-                    await self._budget.charge(getattr(response, "cost_usd", 0.0) or 0.0, "critique")
+                    await self._budget.charge(
+                        getattr(response, "cost_usd", 0.0) or 0.0, "cross_review"
+                    )
         except Exception as e:
             logger.warning("Critique failed for task %s: %s", ctx.task.id, e)
 

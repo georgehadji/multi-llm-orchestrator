@@ -19,7 +19,7 @@ import asyncio
 import json
 import logging
 import re
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from ..domain.verification import DeterministicResult
 from ..domain.ports import LLMClient, TelemetryPort, TracingPort
@@ -33,6 +33,11 @@ if TYPE_CHECKING:
     from .verification_gate import VerificationGate
 
 logger = logging.getLogger("orchestrator.services.evaluator")
+
+# The answer is a score and the issues behind it; 300 cut the issues off.
+_SCORE_MAX_TOKENS = 1500
+# When a model gives no score, the next one in the list is asked.
+_MAX_SCORERS = 2
 
 
 class EvaluatorService:
@@ -156,10 +161,7 @@ class EvaluatorService:
         eval_models = self._get_models(TaskType.EVALUATE)
         if not eval_models:
             logger.debug("  %s: no eval models available, returning 0.5", task.id)
-            return CritiqueReport(task_id=task.id, score=0.5, passed_validators=True)
-
-        eval_model = eval_models[0]
-        logger.debug("  %s: evaluating with %s", task.id, eval_model.value)
+            return CritiqueReport(task_id=task.id, score=0.5, passed_validators=True, scored=False)
 
         eval_prompt = (
             f"Score this output on a scale of 0.0 to 1.0.\n"
@@ -178,41 +180,17 @@ class EvaluatorService:
         )
 
         scores: list[float] = []
-        for run in range(self._consistency_runs):
-            try:
-                logger.debug(
-                    "  %s: eval run %d/%d starting…", task.id, run + 1, self._consistency_runs
-                )
-                response = await self._client.call(
-                    eval_model,
-                    eval_prompt,
-                    system=self._SYSTEM_PROMPT,
-                    max_tokens=300,
-                    temperature=0.1,
-                    timeout=60,
-                    policy=policy,
-                )
-                parsed = self.parse_score(response.text)
-                logger.debug(
-                    "  %s: eval run %d/%d complete, score=%.3f",
-                    task.id,
-                    run + 1,
-                    self._consistency_runs,
-                    parsed,
-                )
-                await self._budget.charge(response.cost_usd, "evaluation")
-                scores.append(parsed)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.warning(
-                    "Evaluation run %d/%d failed: %s", run + 1, self._consistency_runs, exc
-                )
-                scores.append(0.5)
+        response: Any = None
+        for eval_model in eval_models[:_MAX_SCORERS]:
+            logger.debug("  %s: evaluating with %s", task.id, eval_model.value)
+            scores, response = await self._score_with(eval_model, eval_prompt, task.id, policy)
+            if scores:
+                break
+            logger.warning("  %s: %s gave no usable score", task.id, eval_model.value)
 
         final_score = self._aggregate(scores, task.id)
 
-        if self._telemetry is not None:
+        if scores and self._telemetry is not None:
             try:
                 # The client has recorded the calls themselves.
                 self._telemetry.record_quality(eval_model, final_score)
@@ -221,10 +199,11 @@ class EvaluatorService:
 
         # Build CritiqueReport with parsed items from the first run
         items: list[CritiqueItem] = []
-        last_response = response if "response" in dir() else None
+        last_response = response
         if scores and last_response:
             try:
-                json_data = json.loads(last_response.text)
+                text = last_response.text
+                json_data = json.loads(text[text.find("{") : text.rfind("}") + 1])
                 for issue in json_data.get("issues", []):
                     try:
                         severity = CritiqueSeverity(issue.get("severity", "minor"))
@@ -257,6 +236,7 @@ class EvaluatorService:
         return CritiqueReport(
             task_id=task.id,
             score=final_score,
+            scored=bool(scores),
             items=items,
             passed_validators=True,
             model_used=eval_model.value if eval_model else None,
@@ -270,6 +250,41 @@ class EvaluatorService:
         )
 
     # -- Helpers -------------------------------------------------------------
+
+    async def _score_with(
+        self, model: Model, prompt: str, task_id: str, policy: _ResiliencePolicy | None
+    ) -> tuple[list[float], Any]:
+        """Ask *model* for its scores; also return its last response.
+
+        A run that fails, or whose answer holds no score, adds none: a made-up number
+        would look like a verdict.
+        """
+        scores: list[float] = []
+        response: Any = None
+        for run in range(self._consistency_runs):
+            try:
+                answer = await self._client.call(
+                    model,
+                    prompt,
+                    system=self._SYSTEM_PROMPT,
+                    max_tokens=_SCORE_MAX_TOKENS,
+                    temperature=0.1,
+                    timeout=60,
+                    policy=policy,
+                )
+                response = answer
+                await self._budget.charge(answer.cost_usd, "evaluation")
+                score = self.read_score(answer.text)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "Evaluation run %d/%d failed: %s", run + 1, self._consistency_runs, exc
+                )
+                continue
+            if score is not None:
+                scores.append(score)
+        return scores, response
 
     def _aggregate(self, scores: list[float], task_id: str) -> float:
         """Apply self-consistency aggregation across N scoring runs.
@@ -322,6 +337,12 @@ class EvaluatorService:
 
     @staticmethod
     def parse_score(text: str) -> float:
+        """Like ``read_score``, with 0.5 for a text that holds no score."""
+        score = EvaluatorService.read_score(text)
+        return 0.5 if score is None else score
+
+    @staticmethod
+    def read_score(text: str) -> float | None:
         """
         Normalise raw LLM evaluation text to a float in [0.0, 1.0].
 
@@ -329,7 +350,7 @@ class EvaluatorService:
           1. Direct JSON / json5 parse (handles markdown fences)
           2. Regex patterns for common human-readable formats
           3. Any bare float between 0 and 1 in the text
-          4. Returns 0.5 as a safe default fallback
+          4. Returns None: the text holds no score
         """
         text = text.strip()
 
@@ -355,12 +376,17 @@ class EvaluatorService:
                 data = json.loads(text)
 
             if isinstance(data, dict):
-                score = float(data.get("score", data.get("Score", 0.5)))
+                found = data.get("score", data.get("Score"))
+                if found is None:
+                    return None
+                score = float(found)
             elif isinstance(data, (int, float)):
                 score = float(data)
             else:
                 match = re.search(r"([0-9]*\.?[0-9]+)", str(data))
-                score = float(match.group(1)) if match else 0.5
+                if match is None:
+                    return None
+                score = float(match.group(1))
             # Same scale rules as the text patterns: >10 is out of 100, >1 out of 10.
             if score > 10:
                 score = score / 100.0
@@ -412,4 +438,4 @@ class EvaluatorService:
             return max(0.0, min(1.0, score))
 
         logger.warning("parse_score: could not parse from: %s\u2026", text[:150])
-        return 0.5
+        return None

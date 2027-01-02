@@ -42,6 +42,10 @@ class EvaluateStage:
             # the previous `/ 10.0` double-normalized it, collapsing real scores
             # (0.85 -> 0.085, the 0.5 default -> 0.05) and degrading every task.
             ctx.score = critique_report.score
+            ctx.gate_rejected = not critique_report.passed_validators
+            if not critique_report.scored:
+                ctx.evaluation_failed = True
+                ctx.evaluation_error = "no model gave a score"
             # Keep the reviewer's critique: it is paid for, and a retry revises from it.
             report = critique_report.to_prompt_context(max_items=10)
             ctx.critique = "\n\n".join(filter(None, [ctx.critique, report]))

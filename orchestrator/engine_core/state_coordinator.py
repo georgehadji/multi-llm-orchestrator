@@ -42,10 +42,12 @@ class StateCoordinator:
         if not state.results:
             return ProjectStatus.SYSTEM_FAILURE
 
-        # COMPLETED or DEGRADED both count as "passed" for final status
+        # A DEGRADED task has an answer, but one below its bar: not a full success.
         all_passed = all(
             r.status in (TaskStatus.COMPLETED, TaskStatus.DEGRADED) for r in state.results.values()
         )
+
+        none_degraded = all(r.status != TaskStatus.DEGRADED for r in state.results.values())
 
         degraded_heavy = any(
             r.degraded_fallback_count > r.iterations * 0.5
@@ -57,9 +59,9 @@ class StateCoordinator:
 
         if any(stopped_by_budget(r) for r in state.results.values()):
             return ProjectStatus.PARTIAL_SUCCESS
-        if all_tasks_executed and all_passed and det_ok and not degraded_heavy:
+        if all_tasks_executed and all_passed and det_ok and none_degraded and not degraded_heavy:
             return ProjectStatus.SUCCESS
-        elif all_tasks_executed and all_passed and not det_ok:
+        elif all_tasks_executed and all_passed and not (det_ok and none_degraded):
             return ProjectStatus.COMPLETED_DEGRADED
         else:
             return ProjectStatus.PARTIAL_SUCCESS

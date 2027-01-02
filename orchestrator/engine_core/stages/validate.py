@@ -36,7 +36,7 @@ class ValidateStage:
         if not ctx.output:
             return ctx
 
-        ctx.deterministic_check_passed = True
+        ctx.deterministic_check_passed = not ctx.gate_rejected
         ctx.before_veto = None
         try:
             failures = await hard_validator_failures(ctx.task, ctx.output)

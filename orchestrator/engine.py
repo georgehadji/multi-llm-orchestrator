@@ -982,6 +982,7 @@ class Orchestrator:
         budget: Budget | None = None,
         policy_set: PolicySet | None = None,
         event_sink: Any = None,
+        quality_targets: dict[TaskType, float] | None = None,
     ) -> ProjectState:
         """
         Main entry point. Decomposes project → executes tasks → returns state.
@@ -998,6 +999,8 @@ class Orchestrator:
         the run keeps whatever budget is already set on ``_run_ctx``.
 
         ``policy_set``: only models these policies accept are called.
+
+        ``quality_targets``: score that tasks of a type must reach, instead of their own.
 
         ``event_sink``: receives this run's events through its ``publish()``.
         """
@@ -1020,6 +1023,7 @@ class Orchestrator:
                 budget=budget if budget is not None else self._run_ctx.budget,
                 analyze_on_complete=analyze_on_complete,
                 policies=policy_set,
+                quality_targets=quality_targets,
             )
             self._c.policy_guard.require_permitted_model()
             async with forward_events(self._event_bus, event_sink):
@@ -1110,6 +1114,7 @@ class Orchestrator:
         success_criteria: str,
         project_id: str = "",
         policy_set: PolicySet | None = None,
+        quality_targets: dict[TaskType, float] | None = None,
     ):
         """
         Streaming variant of run_project().
@@ -1134,6 +1139,7 @@ class Orchestrator:
                     success_criteria,
                     project_id,
                     policy_set=policy_set,
+                    quality_targets=quality_targets,
                     event_sink=event_bus,
                 )
             finally:

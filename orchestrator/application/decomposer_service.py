@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, Callable
 
+from ..domain.billing import billed_cost
 from ..models import Model, estimate_cost
 
 if TYPE_CHECKING:
@@ -82,6 +83,7 @@ async def decompose_project(
                 model = Model.CLAUDE_SONNET_5
             decomp_model = model.value
             logger.info("Using Instructor for structured decomposition with %s", decomp_model)
+            billed = None
             try:
                 result = await decomposer_inst.decompose(
                     project_description=enhanced_project,
@@ -90,18 +92,23 @@ async def decompose_project(
                     max_retries=1,
                     extra_body=client.openrouter_body(),
                 )
+                answer = getattr(result, "_raw_response", None)
+                billed = billed_cost(getattr(answer, "usage", None))
             finally:
                 # The Instructor fast path issues its own raw API call (TaskDecomposer
                 # builds a direct AsyncOpenAI client, bypassing UnifiedClient's cost
-                # tracking), so charge a token-count estimate. The call is paid for
+                # tracking), so charge what the answer says it cost, else an estimate. The call is paid for
                 # even when it fails, so charge on failure too.
                 # shortcut: one estimate even when max_retries made a second call.
                 try:
+                    if billed is not None:
+                        await charge_fn(billed)
                     est_input_tokens = (len(enhanced_project) + len(criteria)) // 4
                     est_output_tokens = decomposer_inst._calculate_decomposition_tokens(
                         enhanced_project
                     )
-                    await charge_fn(estimate_cost(model, est_input_tokens, est_output_tokens))
+                    if billed is None:
+                        await charge_fn(estimate_cost(model, est_input_tokens, est_output_tokens))
                 except Exception:
                     logger.debug("charge_fn failed for Instructor decomposition", exc_info=True)
             tasks = {task.id: task for task in result.to_tasks()}

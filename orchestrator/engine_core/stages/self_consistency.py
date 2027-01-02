@@ -129,6 +129,11 @@ class EnhancedSelfConsistencyStage:
         if ctx.score >= threshold:
             return ctx
 
+        if ctx.evaluation_failed and ctx.deterministic_check_passed:
+            # Writing it again would not mend the scorer.
+            logger.warning("Task %s has no score, so it is not retried", ctx.task.id)
+            return ctx
+
         if ctx.attempt >= self._max_attempts:
             logger.info(
                 "Max attempts (%d) reached for task %s, best score=%.3f",

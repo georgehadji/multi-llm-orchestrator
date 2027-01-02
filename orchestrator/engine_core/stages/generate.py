@@ -14,7 +14,7 @@ from ...budget import Budget
 from ...constants import DEFAULT_MAX_TOKENS
 from ...crosscutting.config import flags
 from ...model_selector import ModelSelector
-from ...models import FALLBACK_CHAIN, TaskType, estimate_cost
+from ...models import FALLBACK_CHAIN, Model, TaskType, estimate_cost
 from ...prompt_builder import SystemPrompt
 
 from ...domain.ports import VSSamplerPort
@@ -241,6 +241,9 @@ class GenerateStage:
                 await self._budget.release_reservation(reserved)
 
         await self._record_success(ctx.model, response)
+        if isinstance(response.model, Model):
+            # A retired model is answered by its replacement: name the one that wrote this.
+            ctx.model = response.model
         ctx.set_new_output(response.text)
         ctx.cost_usd += response.cost_usd
         # APIResponse carries the counts itself; it has no `.usage`.

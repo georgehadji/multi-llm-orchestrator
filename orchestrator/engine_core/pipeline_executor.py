@@ -73,6 +73,20 @@ class PipelineExecutor:
         task: Task,
         policy: ResiliencePolicy | None = None,
     ) -> TaskResult:
+        """Execute a single task; its cost is everything charged while it ran."""
+        from ..budget import meter_spend
+
+        with meter_spend() as meter:
+            result = await self._execute(task, policy)
+        # A stage without a budget only reports its cost on the context.
+        result.cost_usd = max(result.cost_usd, meter.usd)
+        return result
+
+    async def _execute(
+        self,
+        task: Task,
+        policy: ResiliencePolicy | None = None,
+    ) -> TaskResult:
         """
         Execute a single task via the TaskPipeline.
 
@@ -146,6 +160,9 @@ class PipelineExecutor:
         if ctx.should_abort and ctx.abort_reason:
             # The only record of why the task stopped; status alone says FAILED.
             result.metadata["stop_reason"] = ctx.abort_reason
+
+        if ctx.evaluation_failed:
+            result.metadata["not_scored"] = ctx.evaluation_error
 
         # taste-skill: soft anti-slop check (WARN only, never blocks)
         self._check_anti_slop(task, ctx)

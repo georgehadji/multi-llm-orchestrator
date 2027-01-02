@@ -59,6 +59,9 @@ class RunContext:
     active_policies: Any = None
     """PolicySet active for this run.  Set by ``run_job()``."""
 
+    quality_targets: dict[Any, float] = field(default_factory=dict)
+    """Score each TaskType must reach in this run, from the project file or JobSpec."""
+
     max_parallel_tasks: int = 3
     """Max parallel tasks for this run.  May be overridden by JobSpec."""
 
@@ -119,6 +122,7 @@ class RunContext:
         if self.budget is not None:
             self.budget.restart_clock()  # the spec may hold this very budget
         self.active_policies = spec.policy_set
+        self.quality_targets = dict(getattr(spec, "quality_targets", None) or {})
         self.quality_mode = getattr(spec, "quality_mode", "standard")
         if spec.max_parallel_tasks:
             self.max_parallel_tasks = spec.max_parallel_tasks
@@ -126,6 +130,7 @@ class RunContext:
             yield
         finally:
             self.active_policies = None
+            self.quality_targets = {}
             self.max_parallel_tasks = parallelism
 
     def reset(
@@ -135,6 +140,7 @@ class RunContext:
         budget: Any = None,
         analyze_on_complete: bool = False,
         policies: Any = None,
+        quality_targets: dict[Any, float] | None = None,
     ) -> None:
         """Reset all mutable state for a new run.
 
@@ -148,6 +154,7 @@ class RunContext:
         self.analyze_on_complete = analyze_on_complete
         # Policies belong to one run: a job's rules must not follow a later run.
         self.active_policies = policies
+        self.quality_targets = dict(quality_targets or {})
 
         self.apply_budget(budget)
         if self.budget is not None:

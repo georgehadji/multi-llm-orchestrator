@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 # ─────────────────────────────────────────────
@@ -25,6 +28,38 @@ BUDGET_PARTITIONS: dict[str, float] = {
     "evaluation": 0.15,
     "reserve": 0.10,
 }
+
+
+# ─────────────────────────────────────────────
+# Spend per task
+# ─────────────────────────────────────────────
+
+
+@dataclass
+class SpendMeter:
+    """Adds up what is charged to any Budget while ``meter_spend`` is open."""
+
+    usd: float = 0.0
+
+
+_METER: ContextVar[SpendMeter | None] = ContextVar("spend_meter", default=None)
+
+
+@contextmanager
+def meter_spend() -> Iterator[SpendMeter]:
+    """Measure the spend of this block only, also while other tasks run beside it."""
+    meter = SpendMeter()
+    token = _METER.set(meter)
+    try:
+        yield meter
+    finally:
+        _METER.reset(token)
+
+
+def _add_to_meter(amount: float) -> None:
+    meter = _METER.get()
+    if meter is not None:
+        meter.usd += amount
 
 
 # ─────────────────────────────────────────────
@@ -145,6 +180,7 @@ class Budget:
         """Charge actual spend to budget (thread-safe)."""
         async with self._lock:
             self.spent_usd += amount
+            _add_to_meter(amount)
             if phase in self.phase_spent:
                 self.phase_spent[phase] += amount
 
@@ -174,6 +210,7 @@ class Budget:
             self._reserved_usd = max(0.0, self._reserved_usd - reserved_amount)
             self._hold_ended.notify_all()
             self.spent_usd += actual_amount
+            _add_to_meter(actual_amount)
             if phase in self.phase_spent:
                 self.phase_spent[phase] += actual_amount
 
@@ -218,4 +255,4 @@ class Budget:
         }
 
 
-__all__ = ["Budget", "BUDGET_PARTITIONS"]
+__all__ = ["Budget", "BUDGET_PARTITIONS", "SpendMeter", "meter_spend"]

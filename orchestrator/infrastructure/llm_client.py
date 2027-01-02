@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
 
+from ..domain.billing import billed_cost
 from ..domain.model_registry import resolve_retired
 from ..domain.services.config_services import CostService
 from ..log_config import get_logger
@@ -445,11 +446,13 @@ class UnifiedClient:
                     prompt_tokens = response.usage.prompt_tokens if response.usage else 0
                     completion_tokens = response.usage.completion_tokens if response.usage else 0
 
-                    cost_rates = self._cost_service.get_cost(model_enum)
-                    cost = (
-                        prompt_tokens * cost_rates.get("input", 0.0)
-                        + completion_tokens * cost_rates.get("output", 0.0)
-                    ) / 1_000_000
+                    cost = billed_cost(response.usage)
+                    if cost is None:
+                        cost_rates = self._cost_service.get_cost(model_enum)
+                        cost = (
+                            prompt_tokens * cost_rates.get("input", 0.0)
+                            + completion_tokens * cost_rates.get("output", 0.0)
+                        ) / 1_000_000
 
                     api_response = APIResponse(
                         text=completion_text,
