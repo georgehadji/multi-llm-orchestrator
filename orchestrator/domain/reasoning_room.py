@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..models import TaskType
+
 REASONING_ROOM_TOKENS = 8192
 # The time critique_cycle already gives its reasoning models.
 REASONING_MIN_TIMEOUT_SECONDS = 240
@@ -85,13 +87,20 @@ THINKS_BY_DEFAULT: frozenset[str] = frozenset(
 
 
 # Models the catalogue does not mark, that were seen thinking all the same. MiniMax M3
-# spent its whole limit on thinking in 63 of 65 scoring calls (trial build, 2027-01-02).
-SEEN_THINKING: frozenset[str] = frozenset({"minimax/minimax-m3"})
+# spent its whole limit on thinking in 63 of 65 scoring calls, and Claude Haiku 5.5 did in
+# the one call that lists assumptions (trial builds, 2027-01-02).
+SEEN_THINKING: frozenset[str] = frozenset({"anthropic/claude-haiku-5.5", "minimax/minimax-m3"})
 
 # How hard a model should think, where its own default is a poor fit. MiniMax M4
 # defaults to "max", which took a median of 38 minutes per task:
 # https://artificialanalysis.ai/models/minimax-m4
 REASONING_EFFORT: dict[str, str] = {"minimax/minimax-m4": "low"}
+
+# The same, for scoring and checking claims only (TaskType.EVALUATE). At "low" Gemini Helium
+# found the same planted faults as at its default, for 28% of the cost
+# (scripts/compare_scorers.py, 2027-01-02). It writes code much worse at "low", so its
+# other jobs keep the default.
+JUDGING_EFFORT: dict[str, str] = {"google/gemini-helium": "low"}
 
 
 def thinks_by_default(model_id: str) -> bool:
@@ -114,9 +123,14 @@ def with_reasoning_time(model_id: str, timeout: float) -> float:
     return timeout
 
 
-def with_reasoning_effort(model_id: str, body: dict[str, Any] | None) -> dict[str, Any]:
-    """Return the extra OpenRouter fields in *body*, plus the effort set for the model."""
-    effort = REASONING_EFFORT.get(model_id.split(":", 1)[0])
+def with_reasoning_effort(
+    model_id: str, body: dict[str, Any] | None, task_type: TaskType | None = None
+) -> dict[str, Any]:
+    """Return the OpenRouter fields in *body*, plus the effort set for the model and job."""
+    base_id = model_id.split(":", 1)[0]
+    effort = REASONING_EFFORT.get(base_id)
+    if task_type is TaskType.EVALUATE:
+        effort = JUDGING_EFFORT.get(base_id, effort)
     if effort is None:
         return dict(body or {})
     return {"reasoning": {"effort": effort}, **(body or {})}

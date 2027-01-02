@@ -13,6 +13,7 @@ from orchestrator.domain import step_models
 from orchestrator.domain.model_registry import ModelRegistry
 from orchestrator.domain.no_train_models import NO_TRAIN_MODEL_IDS
 from orchestrator.domain.reasoning_room import (
+    JUDGING_EFFORT,
     REASONING_EFFORT,
     REASONING_MIN_TIMEOUT_SECONDS,
     REASONING_ROOM_TOKENS,
@@ -101,11 +102,41 @@ def test_room_is_added_only_for_models_that_think():
 
 def test_a_model_seen_thinking_gets_room_although_the_catalogue_is_silent():
     assert with_reasoning_room(Model.MINIMAX_M3.value, 300) == 300 + REASONING_ROOM_TOKENS
+    assert with_reasoning_room(Model.CLAUDE_HAIKU_5_5.value, 300) == 300 + REASONING_ROOM_TOKENS
     assert not SEEN_THINKING & THINKS_BY_DEFAULT
 
 
+async def test_scorer_and_claim_check_think_less_than_the_same_model_writing_code(monkeypatch):
+    from orchestrator.application.evaluator import EvaluatorService
+    from orchestrator.models import Budget, Task
+    from orchestrator.reasoning.ara_pipelines import PersuasionDefensePipeline
+
+    judge = Model.GEMINI_HELIUM
+    low = {"reasoning": {"effort": "low"}}
+    answer = (
+        '{"score": 0.9, "claims": ["a", "b"], "verdicts": '
+        '[{"claim": 1, "score": 1}, {"claim": 2, "score": 1}]}'
+    )
+    create = _raw_create(monkeypatch, answer)
+    task = Task(id="t", type=TaskType.EVALUATE, prompt="text")
+
+    await EvaluatorService(create.client, Budget(), lambda _t: [judge]).evaluate(task, "x = 1")
+    # The second run of the same prompt may come from the cache.
+    assert create.await_count
+    assert all(c.kwargs.get("extra_body") == low for c in create.await_args_list)
+
+    create.reset_mock()
+    pipeline = PersuasionDefensePipeline(client=create.client)
+    monkeypatch.setattr(pipeline, "_get_available_models", lambda _t: [judge])
+    await pipeline.execute(task)
+    assert [c.kwargs.get("extra_body") for c in create.await_args_list] == [low] * 3
+
+    await create.client.call(judge, "write code", bypass_cache=True)
+    assert "extra_body" not in create.await_args.kwargs
+
+
 def test_every_set_effort_is_one_the_model_supports(catalogue):
-    for model_id, effort in REASONING_EFFORT.items():
+    for model_id, effort in (*REASONING_EFFORT.items(), *JUDGING_EFFORT.items()):
         assert effort in catalogue[model_id]["reasoning"]["supported_efforts"], model_id
 
 
@@ -141,13 +172,13 @@ async def test_structured_call_sends_the_effort(monkeypatch):
     assert create.await_args.kwargs["extra_body"] == {"reasoning": {"effort": "low"}}
 
 
-def _raw_create(monkeypatch):
+def _raw_create(monkeypatch, text="hi"):
     """A client whose raw API call is a mock; the client is on ``.client``."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "k")
     client = UnifiedClient()
     create = AsyncMock(
         return_value=SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content="hi"))],
+            choices=[SimpleNamespace(message=SimpleNamespace(content=text))],
             usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1),
         )
     )

@@ -394,14 +394,14 @@ class UnifiedClient:
         # Pop other non-standard arguments from older client interface
         # Callers ask for retries by name; the SDK does the retrying.
         kwargs["max_retries"] = kwargs.pop("retries", _MAX_RETRIES)
-        kwargs.pop("task_type", None)
+        task_type = kwargs.pop("task_type", None)
         kwargs.pop("response_schema", None)
         kwargs.pop("fallback_models", None)
         kwargs.pop("policy", None)
         if use_openai_direct:
             kwargs["openai_direct"] = True
         elif not use_deepseek_direct:
-            body = with_reasoning_effort(model_id, kwargs.pop("extra_body", None))
+            body = with_reasoning_effort(model_id, kwargs.pop("extra_body", None), task_type)
             if required := self.openrouter_body():
                 body["provider"] = {**(body.get("provider") or {}), **required["provider"]}
             if body:

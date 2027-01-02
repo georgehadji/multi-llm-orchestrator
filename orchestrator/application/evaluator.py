@@ -271,6 +271,7 @@ class EvaluatorService:
                     temperature=0.1,
                     timeout=60,
                     policy=policy,
+                    task_type=TaskType.EVALUATE,
                 )
                 response = answer
                 await self._budget.charge(answer.cost_usd, "evaluation")
