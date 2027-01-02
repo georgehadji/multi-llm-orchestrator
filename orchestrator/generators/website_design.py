@@ -47,6 +47,15 @@ GRID_RULE = (
     "Backgrounds that fill the window go on the element around it; narrower text goes inside it."
 )
 
+TYPE_RULE = (
+    "Headings: styles.css gives h1 to h4 one weight, var(--weight-heading), and every h2 one size, "
+    "var(--text-heading). Do not set these again. Only the first section of the page has an h1, in "
+    "var(--text-display). Keep h3 and h4 smaller than an h2, and all other text except a single "
+    "planned showpiece too. Keep a time, a price or a phone number on one line with "
+    "white-space: nowrap. Leave figures in their normal width: tabular-nums pulls the colon of "
+    "10:00 apart in many fonts."
+)
+
 _COLOURS = (
     "primary",
     "on_primary",
@@ -73,10 +82,12 @@ class SiteDesign:
     signature: str = ""
     shape: str = ""
     motion: str = ""
+    picture: str = ""  # What the made pictures show
     colors: dict[str, str] = field(default_factory=dict)
     heading_font: str = ""
     body_font: str = ""
     font_kinds: tuple[str, str] = ("sans-serif", "sans-serif")
+    heading_weight: int = 700
     layouts: dict[str, str] = field(default_factory=dict)
     cost_usd: float = 0.0
 
@@ -100,12 +111,30 @@ class SiteDesign:
             ("The one memorable move of the site", self.signature),
             ("Corners, buttons and borders", self.shape),
             ("Motion", self.motion),
+            ("What the pictures show", self.picture),
             ("Layout of this section", layout),
         ]
         said = "\n".join(f"{name}: {text}" for name, text in lines if text)
         if not said:
             return ""
         return f"DESIGN OF THIS SITE (the same for every section, do not mix in another):\n{said}"
+
+
+def type_css(weight: int) -> str:
+    """One weight for all headings and one size for the headings of sections."""
+    return f"""\
+:root {{
+  --weight-heading: {weight};
+  --text-display: clamp(2.75rem, 7vw, 6rem);
+  --text-heading: clamp(1.75rem, 3.5vw, 3rem);
+}}
+h1, h2, h3, h4 {{ font-weight: var(--weight-heading) !important; }}
+h2 {{ font-size: var(--text-heading) !important; }}"""
+
+
+def nearest_weight(wanted: int, loaded: Sequence[str]) -> int:
+    """The loaded weight next to *wanted*, or *wanted* when the font is not loaded here."""
+    return min((int(w) for w in loaded), key=lambda w: abs(w - wanted), default=wanted)
 
 
 def is_open(design_system: DesignSystem) -> bool:
@@ -169,6 +198,7 @@ def read_answer(answer: str, sections: Sequence[str], start: SiteDesign) -> Site
     else:
         heading, body, font_kinds = start.heading_font, start.body_font, start.font_kinds
 
+    weight = data.get("heading_weight")
     layouts = data.get("sections")
     layouts = layouts if isinstance(layouts, dict) else {}
     return SiteDesign(
@@ -176,15 +206,28 @@ def read_answer(answer: str, sections: Sequence[str], start: SiteDesign) -> Site
         signature=_text(data.get("signature", "")),
         shape=_text(data.get("shape", "")),
         motion=_text(data.get("motion", "")),
+        picture=_text(data.get("picture", "")),
         colors=colors,
         heading_font=heading,
         body_font=body,
         font_kinds=font_kinds,
+        heading_weight=weight if weight in range(300, 901, 100) else start.heading_weight,
         layouts={s: _text(layouts[s]) for s in sections if s in layouts},
     )
 
 
-def _prompt(request: str, style: str, sections: Sequence[str], framework: str) -> str:
+def _prompt(
+    request: str, style: str, sections: Sequence[str], framework: str, pictures: Sequence[str]
+) -> str:
+    picture_rule = (
+        "An image model can make one picture for each of these sections: "
+        f"{', '.join(pictures)}. Plan a picture in at least one of them, unless the request wants "
+        "none, and say in its layout where it sits and how large it is. A picture shows material, "
+        "tools, light or a place that suits the trade: no text, no faces, and nothing that passes "
+        "for the real rooms, staff or work of this business."
+        if pictures
+        else "There are no pictures. Plan none."
+    )
     advice = design_advice(request) or "- No kind of business in the data fits. Decide yourself."
     return f"""Choose the visual design of one {framework} website. Write no code: later, other
 writers build one section each, and your answer is all that keeps their work together.
@@ -215,21 +258,29 @@ How to decide:
 6. The signature is one thing that plain HTML and CSS can show and that suits this business only.
 7. styles.css puts every section in one centred column of at most 1200px, so its left edge is the
    same everywhere. Plan full-width backgrounds if you like, but no section with other margins.
-8. Plan no quotes, figures, people, photos or features that the request does not give.
+8. {picture_rule}
+9. Plan no quotes, figures, people or features that the request does not give.
 
 Return only a JSON object:
 {{"direction": "its name and, in one sentence, why it fits",
  "signature": "one sentence",
  "shape": "corner radius in px, button style and borders, one sentence",
  "motion": "what moves and how, one sentence",
+ "picture": "what the pictures show and in which style, one sentence, or empty",
  "colors": {{{", ".join(f'"{name}": "#rrggbb"' for name in _COLOURS)}}},
  "heading_font": {{"family": "...", "kind": "one of {", ".join(_KINDS)}"}},
  "body_font": {{"family": "...", "kind": "..."}},
+ "heading_weight": 700,
  "sections": {{"<section name>": "its layout on a desktop and on a phone, one or two sentences"}}}}"""
 
 
 async def choose_design(
-    engine: Any, request: str, style: str, sections: Sequence[str], framework: str
+    engine: Any,
+    request: str,
+    style: str,
+    sections: Sequence[str],
+    framework: str,
+    pictures: Sequence[str] = (),
 ) -> SiteDesign:
     """Choose the design for a site. Falls back to the tables when no model can answer."""
     start = from_catalog(request)
@@ -241,7 +292,7 @@ async def choose_design(
             Task(
                 id="website_design_000",
                 type=TaskType.CODE_GEN,
-                prompt=_prompt(request, style, sections, framework),
+                prompt=_prompt(request, style, sections, framework, pictures),
                 max_output_tokens=4096,
                 acceptance_threshold=0.7,
                 max_iterations=1,
@@ -267,6 +318,30 @@ _OTHER_FONT = re.compile(
     re.I,
 )
 _SHOWN = re.compile(r"<(script|style)\b.*?</\1\s*>|<[^>]+>", re.S | re.I)
+
+
+_TABULAR = re.compile(r"\s*\btabular-nums\b")
+_TNUM = re.compile(r"""(["']tnum["'])(?:\s+(?:1|on)\b)?(?!\s*(?:0|off))""")
+_TIMES = re.compile(r"(\d{1,2}[:.]\d{2})(\s*)([-\u2013\u2014]|to)(\s*)(?=\d{1,2}[:.]\d{2})")
+_CODE_OR_TAG = re.compile(r"(<(?:script|style)\b.*?</(?:script|style)\s*>|<[^>]+>)", re.S | re.I)
+
+
+def set_times(html: str) -> str:
+    """Show times as they are written: no gaps around the colon, and a span of hours on one line."""
+    html = _TNUM.sub(r"\1 0", _TABULAR.sub("", html))
+    joined = [
+        # Odd parts are tags and code, in which nothing is shown.
+        part if i % 2 else _TIMES.sub(_join_times, part)
+        for i, part in enumerate(_CODE_OR_TAG.split(html))
+    ]
+    return "".join(joined)
+
+
+def _join_times(span: re.Match[str]) -> str:
+    start, before, dash, after = span.groups()
+    return (
+        f"{start}{chr(0xA0) if before else chr(0x2060)}{dash}{chr(0xA0) if after else chr(0x2060)}"
+    )
 
 
 def refused(html: str) -> list[str]:

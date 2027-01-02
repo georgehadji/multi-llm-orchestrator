@@ -201,6 +201,69 @@ async def test_sections_share_one_column(tmp_path):
     assert ".site-width {" in (tmp_path / "styles.css").read_text(encoding="utf-8")
 
 
+async def test_headings_share_one_weight_and_size(tmp_path):
+    engine = _Engine(design=json.dumps({**_DESIGN, "heading_weight": 800}))
+    await _build(tmp_path, engine)
+    assert "var(--weight-heading)" in engine.prompts["section_001_faq"][0]
+    css = (tmp_path / "styles.css").read_text(encoding="utf-8")
+    assert "--weight-heading: 800;" in css and "font-size: var(--text-heading) !important" in css
+
+
+@pytest.mark.parametrize("loaded, weight", [(["400", "700"], 700), (["400"], 400), ([], 800)])
+def test_headings_use_a_loaded_weight(loaded, weight):
+    assert website_design.nearest_weight(800, loaded) == weight
+
+
+@pytest.mark.parametrize(
+    "html, shown",
+    [
+        ("<p>10:00\u201315:30</p>", "<p>10:00\u2060\u2013\u206015:30</p>"),
+        ("<p>10:00 to 15:30</p>", "<p>10:00\xa0to\xa015:30</p>"),
+        ("<p>Open to all, 2 - 3 chairs</p>", "<p>Open to all, 2 - 3 chairs</p>"),
+        ("<script>x='10:00 - 15:30'</script>", "<script>x='10:00 - 15:30'</script>"),
+        ('<p title="10:00 - 15:30">A</p>', '<p title="10:00 - 15:30">A</p>'),
+        (
+            "<style>p{font-variant-numeric:lining-nums tabular-nums}</style>",
+            "<style>p{font-variant-numeric:lining-nums}</style>",
+        ),
+        (
+            "<style>p{font-feature-settings:'tnum' 1, 'kern'}</style>",
+            "<style>p{font-feature-settings:'tnum' 0, 'kern'}</style>",
+        ),
+    ],
+)
+def test_times_are_shown_as_written(html, shown):
+    assert website_design.set_times(html) == shown
+
+
+async def test_the_design_plans_the_pictures_and_says_what_they_show(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(WebsiteGenerator, "_generate_images", AsyncMock())
+    engine = _Engine(design=json.dumps({**_DESIGN, "picture": "Steel scissors in low light"}))
+    await _build(tmp_path, engine, image_model="auto")
+    assert (
+        "one picture for each of these sections: hero, faq"
+        in engine.prompts["website_design_000"][0]
+    )
+    assert "Steel scissors in low light" in engine.prompts["section_000_hero"][0]
+
+
+async def test_the_planned_picture_is_what_is_made(tmp_path):
+    asked = []
+
+    class _Images:
+        async def generate(self, prompt, **_):
+            asked.append(prompt)
+
+    (tmp_path / "components").mkdir()
+    (tmp_path / "components/hero.html").write_text('<img src="public/images/hero-bg.webp">')
+    config = WebsiteConfig(framework="html", sections=["hero"], image_model="any")
+    config.design.picture = "Steel scissors in low light"
+    await WebsiteGenerator()._generate_images_llm(tmp_path, config, DesignSystem(), _Images())
+    assert sum("Steel scissors" in prompt for prompt in asked) == 1
+
+
 def test_writers_are_told_which_weights_are_loaded():
     face = "@font-face {{ font-family: 'Lora'; font-style: normal; font-weight: {}; src: url(x) }}"
     css = "\n".join(face.format(w) for w in (700, 400, 400))
