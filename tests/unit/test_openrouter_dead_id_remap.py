@@ -22,6 +22,8 @@ from orchestrator.models import COST_TABLE, FALLBACK_CHAIN, ROUTING_TABLE, Model
 pytestmark = pytest.mark.unit
 
 APPROVED_REMAP = {
+    "moonshotai/kimi-k2.5": "moonshotai/kimi-k2.6",
+    "google/gemini-3.6-flash": "google/gemini-helium",
     "anthropic/claude-opus-4": "anthropic/claude-opus-5",
     "anthropic/claude-opus-4.1": "anthropic/claude-opus-5",
     "microsoft/phi-4": "google/gemma-3-27b-it",

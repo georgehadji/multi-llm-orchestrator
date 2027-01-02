@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, ValidationInfo, field_validator
 from typing import Any, Literal
 
 # Import orchestrator models for type compatibility
+from .domain.reasoning_room import with_reasoning_room
 from .domain.task_factory import VALIDATOR_INSTRUCTION, max_output_tokens, offered_validators
 from .models import TaskType, Task
 
@@ -368,7 +369,7 @@ class TaskDecomposer(StructuredClient):
                     },
                     {"role": "user", "content": prompt},
                 ],
-                max_tokens=required_tokens,
+                max_tokens=with_reasoning_room(model, required_tokens),
                 max_retries=max_retries,
                 # This call bypasses UnifiedClient, so the policies' fields are added here.
                 **({"extra_body": extra_body} if extra_body else {}),

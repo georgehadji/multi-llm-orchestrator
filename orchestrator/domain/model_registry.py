@@ -29,6 +29,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, Optional
 
+from ..models import COST_TABLE as _MODEL_PRICES
 from ..models import ROUTING_TABLE, Model, TaskType
 
 
@@ -181,6 +182,9 @@ class ModelRegistry:
         # Same vendor where one fits; no other Microsoft model is live, so phi-4
         # uses the fallback it was already paired with.
         "anthropic/claude-opus-4.1": "anthropic/claude-opus-5",
+        # Retired later this month: 2027-01-26 and 2027-01-28.
+        "moonshotai/kimi-k2.5": "moonshotai/kimi-k2.6",
+        "google/gemini-3.6-flash": "google/gemini-helium",
         "microsoft/phi-4": "google/gemma-3-27b-it",
         "mistralai/codestral-2508": "mistralai/mistral-large-2512",
         # Dead on the live catalogue 2026-12-27 (CI "OpenRouter Model Audit"),
@@ -355,82 +359,13 @@ class ModelRegistry:
 
     # ═══════════════════════════════════════════════════════
     # COST TABLE (per 1M tokens, USD)
-    # Updated 2026-04-01 with verified OpenRouter pricing
     # ═══════════════════════════════════════════════════════
 
+    # Prices live in COST_TABLE in models.py. Only ids that are not in Model are added.
     COST_TABLE: Dict[str, dict] = {  # type: ignore[type-arg]
-        # Qwen Models (VERIFIED)
-        QWEN_3_6_FLASH: {"input": 0.12, "output": 0.50},
-        QWEN_3_7_FLASH: {"input": 0.03, "output": 0.13},
-        QWEN_3_CODER: {"input": 0.20, "output": 0.80},
-        QWEN_3_CODER_NEXT: {"input": 0.50, "output": 2.00},
-        QWEN_3_5_397B: {"input": 1.20, "output": 4.80},
-        QWEN_3_235B_THINKING: {"input": 2.50, "output": 10.00},
-        QWEN_3_MAX_THINKING: {"input": 3.50, "output": 14.00},
-        # DeepSeek Models (VERIFIED)
-        DEEPSEEK_V4_FLASH: {"input": 0.14, "output": 0.28},
-        DEEPSEEK_V4_PRO: {"input": 1.50, "output": 6.00},
-        # Anthropic Models (VERIFIED)
-        CLAUDE_SONNET_5: {"input": 3.00, "output": 15.00},
-        CLAUDE_OPUS_4_8: {"input": 6.00, "output": 30.00},
-        CLAUDE_HAIKU_4_5: {"input": 1.00, "output": 5.00},
-        CLAUDE_OPUS_5: {"input": 10.00, "output": 50.00},
-        CLAUDE_OPUS_5_FAST: {"input": 20.00, "output": 100.00},
-        # OpenAI Models (VERIFIED)
-        GPT_5: {"input": 1.25, "output": 10.00},
-        GPT_5_CODEX: {"input": 1.25, "output": 10.00},
-        GPT_5_4: {"input": 2.50, "output": 15.00},
-        GPT_5_4_MINI: {"input": 0.75, "output": 4.50},
-        GPT_5_4_CODEX: {"input": 1.75, "output": 14.00},
-        GPT_5_4_PRO: {"input": 30.00, "output": 180.00},
-        GPT_4O: {"input": 2.50, "output": 10.00},
-        GPT_4O_MINI: {"input": 0.15, "output": 0.60},
-        # Google Gemini Models (VERIFIED)
-        GEMINI_FLASH: {"input": 0.15, "output": 0.60},  # DEPRECATED
-        # xAI Grok Models (VERIFIED)
+        **{model.value: dict(cost) for model, cost in _MODEL_PRICES.items()},
         GROK_4_20: {"input": 2.00, "output": 6.00},
-        GROK_4_MINI: {"input": 0.30, "output": 0.60},
-        # Moonshot Kimi Models (VERIFIED)
-        KIMI_K2_7_CODE: {"input": 1.10, "output": 4.50},
-        KIMI_K2: {"input": 0.50, "output": 1.50},
-        KIMI_K2_6: {"input": 0.95, "output": 4.00},
-        # Kimi K3
-        KIMI_K3: {"input": 3.00, "output": 15.00},
-        # Inkling
-        INKLING: {"input": 1.00, "output": 4.05},
-        INKLING_SMALL: {"input": 0.50, "output": 1.20},
-        # LongCat 2.0
-        LONGCAT_2_0: {"input": 0.30, "output": 1.20},
-        # Muse Spark 1.1
-        MUSE_SPARK_1_1: {"input": 1.25, "output": 4.25},
-        GEMINI_3_6_FLASH: {"input": 1.50, "output": 7.50},
-        GEMINI_3_5_FLASH_LITE: {"input": 0.30, "output": 2.50},
-        LAGUNA_S_2_1: {"input": 0.10, "output": 0.20},
-        # Xiaomi MiMo Models (VERIFIED)
-        MIMO_V2_FLASH: {"input": 0.14, "output": 0.28},
-        MIMO_V2_PRO: {"input": 0.44, "output": 0.87},
-        # StepFun Models (VERIFIED)
-        STEP_3_5_FLASH: {"input": 0.10, "output": 0.30},  # ⭐ BEST VALUE
-        STEP_3_5: {"input": 0.15, "output": 0.45},  # stepfun/step-3.7-flash
-        # Z-AI GLM Models (VERIFIED)
-        GLM_5_TURBO: {"input": 1.20, "output": 4.00},  # z-ai/glm-5-turbo
-        GLM_5_2: {"input": 0.50, "output": 2.00},  # z-ai/glm-5.2
-        # Minimax Models (VERIFIED)
-        MINIMAX_M2_7: {"input": 0.30, "output": 1.20},
-        GLM_5_1: {"input": 0.97, "output": 3.04},
-        # New Models
-        GPT_5_6_SOL: {"input": 5.00, "output": 30.00},
-        GPT_5_6_SOL_PRO: {"input": 5.00, "output": 30.00},
-        GPT_5_6_TERRA: {"input": 1.00, "output": 6.00},
-        GPT_5_6_TERRA_PRO: {"input": 1.00, "output": 6.00},
-        GPT_5_6_LUNA: {"input": 0.10, "output": 0.60},
-        GPT_5_6_LUNA_PRO: {"input": 0.10, "output": 0.60},
-        GPT_5_1_CODEX_MAX: {"input": 1.25, "output": 10.00},
-        QWEN_3_7_PLUS: {"input": 0.32, "output": 1.28},
-        QWEN_3_7_MAX: {"input": 1.48, "output": 4.42},
-        GEMINI_3_1_PRO_PREVIEW: {"input": 2.00, "output": 12.00},
         CLAUDE_SONNET_4_6: {"input": 3.00, "output": 15.00},
-        DEEPSEEK_V3_2: {"input": 0.27, "output": 0.40},
         GEMINI_2_5_PRO: {"input": 1.25, "output": 10.00},
         O3_PRO: {"input": 20.00, "output": 80.00},
         DEEPSEEK_R1_0528: {"input": 0.50, "output": 2.15},

@@ -107,5 +107,10 @@ class TestsFirstService:
                 )
             except Exception as exc:
                 self._unavailable = True
-                logger.warning("Tests-first is off for this run: pytest cannot run (%s)", exc)
+                logger.warning(
+                    "Tests-first is skipped for this run: it only runs in Docker, with an image "
+                    "that has pytest (%s). Build docker/sandbox.Dockerfile and name the "
+                    "result in ORCH_SANDBOX_IMAGE.",
+                    exc,
+                )
         return self._generator is not None
