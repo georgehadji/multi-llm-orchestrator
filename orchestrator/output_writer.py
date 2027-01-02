@@ -711,6 +711,14 @@ def _write_summary_json(
                 "score": round(result.score, 4),
                 "scored": was_scored(result),
                 "stop_reason": result.metadata.get("stop_reason"),
+                # The state database also keeps the code of each attempt.
+                "requirement_checks": [
+                    {
+                        **{key: value for key, value in check.items() if key != "output"},
+                        "delivered": check["output"] == result.output,
+                    }
+                    for check in result.metadata.get("requirement_checks") or []
+                ],
                 "model_used": (
                     result.model_used.value
                     if hasattr(result.model_used, "value")

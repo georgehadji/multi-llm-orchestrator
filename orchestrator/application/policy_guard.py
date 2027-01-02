@@ -24,9 +24,12 @@ _current_task_id: ContextVar[str] = ContextVar("policy_guard_task_id", default="
 class PolicyGuard:
     """Applies the run's policies, including per-task ones, to a model."""
 
-    def __init__(self, engine: PolicyEngine, profiles: dict[Any, Any]) -> None:
+    def __init__(
+        self, engine: PolicyEngine, profiles: dict[Any, Any], unrouted: dict[Any, Any] | None = None
+    ) -> None:
         self._engine = engine
         self._profiles = profiles
+        self._unrouted = unrouted or {}  # models that no task can be given to
         # The engine binds this to the run context, which owns the active PolicySet.
         self.get_policy_set: Callable[[], Any] = lambda: None
 
@@ -69,7 +72,7 @@ class PolicyGuard:
         policies = policy_set.policies_for(task_id) if policy_set is not None else []
         if not policies:
             return
-        profile = self._profiles.get(model)
+        profile = self._profiles.get(model) or self._unrouted.get(model)
         if profile is None and all(p.enforcement_mode == EnforcementMode.MONITOR for p in policies):
             return
         if profile is None:

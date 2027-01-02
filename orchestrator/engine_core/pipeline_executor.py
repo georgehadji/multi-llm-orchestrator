@@ -53,6 +53,7 @@ class PipelineExecutor:
         taste_skill_service: Any = None,
         client: Any = None,
         background_tasks: set[asyncio.Task] | None = None,
+        requirement_check: Any = None,
     ) -> None:
         self._pipeline = pipeline
         self._selector = selector
@@ -63,6 +64,7 @@ class PipelineExecutor:
             background_tasks if background_tasks is not None else set()
         )
         self._ctx_enricher: Any = None
+        self._requirement_check = requirement_check
 
     # ------------------------------------------------------------------
     # Public API
@@ -127,6 +129,8 @@ class PipelineExecutor:
         best: dict[str, Any] = {}
         while True:
             ctx = await self._pipeline.run(ctx)
+            if self._requirement_check is not None:  # only records
+                await self._requirement_check.record(ctx)
             if ctx.rank > best_rank:
                 best_rank, best = ctx.rank, ctx.snapshot()
             if ctx.abort_reason not in RETRY_REASONS:
