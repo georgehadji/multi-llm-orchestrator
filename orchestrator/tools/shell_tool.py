@@ -31,12 +31,11 @@ from pathlib import Path
 from orchestrator.safety.secure_execution import PathTraversalError, SecurePath
 
 from .base import Tool, ToolPermission, ToolResult
+from ..crosscutting.env import env_enabled
 
 logger = logging.getLogger("orchestrator.tools.shell_tool")
 
 ENABLED_ENV = "ORCHESTRATOR_SHELL_TOOL_ENABLED"
-
-_TRUTHY = frozenset({"1", "true", "yes", "on"})
 
 #: Build and test tooling only. Deliberately excludes shells (`bash`, `sh`,
 #: `cmd`, `powershell`), network clients (`curl`, `wget`, `nc`, `ssh`) and
@@ -73,7 +72,7 @@ _MAX_OUTPUT_BYTES = 256 * 1024
 
 def tool_enabled() -> bool:
     """Whether shell execution is switched on. Public so `safety.posture` can report it."""
-    return os.getenv(ENABLED_ENV, "").strip().lower() in _TRUTHY
+    return env_enabled(ENABLED_ENV)
 
 
 def _deny(reason: str, message: str) -> ToolResult:

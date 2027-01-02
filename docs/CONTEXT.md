@@ -7,7 +7,8 @@
 |---|---|
 | `CODEBASE_MINDMAP.md` | Master architecture map. Read before architectural decisions |
 | `DEV_GUIDE.md` | Setup, commands, workflow, TDD, worktrees (former `CLAUDE.md`) |
-| `CI_AND_CONTRACTS.md` | CI order, import contracts, style, gotchas (former `AGENTS.md`). Its contract count is stale: `.importlinter` is authoritative |
+| `CI_AND_CONTRACTS.md` | CI order, import contracts, style, gotchas (former `AGENTS.md`). `.importlinter` is authoritative for contracts |
+| `SINGLE_SOURCE_OF_TRUTH.md` | Where each shared fact is defined, and the check that keeps it there |
 | `DEPENDENCY_POLICY.md`, `security/PRODUCTION_PROFILE.md` | Policy |
 | Debugging | `docs/debugging/DEBUGGING_GUIDE.md` is cited by old docs but does not exist. Use skill `orchestrator-debugging-playbook` |
 

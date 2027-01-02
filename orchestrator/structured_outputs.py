@@ -23,6 +23,7 @@ from typing import Any, Literal
 # Import orchestrator models for type compatibility
 from .domain.task_factory import VALIDATOR_INSTRUCTION, max_output_tokens, offered_validators
 from .models import TaskType, Task
+from .constants import OPENROUTER_API_BASE
 
 # ═══════════════════════════════════════════════════════════════════
 # PYDANTIC MODELS FOR STRUCTURED OUTPUTS
@@ -217,7 +218,7 @@ class StructuredClient:
 
             self._client = instructor.from_openai(
                 openai.AsyncOpenAI(
-                    base_url="https://openrouter.ai/api/v1",
+                    base_url=OPENROUTER_API_BASE,
                     api_key=self._get_api_key(),
                 ),
                 mode=self._mode,
@@ -237,9 +238,7 @@ class StructuredClient:
                 import openai
 
                 self._client = instructor.from_openai(
-                    openai.AsyncOpenAI(
-                        base_url="https://openrouter.ai/api/v1", api_key=self._get_api_key()
-                    ),
+                    openai.AsyncOpenAI(base_url=OPENROUTER_API_BASE, api_key=self._get_api_key()),
                     mode=self._mode,
                 )
 

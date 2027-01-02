@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from typing import Any
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.infrastructure.skill_store_adapter")
 
@@ -27,8 +28,8 @@ class SkillDbAdapter:
         traj_path: Path | None = None,
         skill_path: Path | None = None,
     ) -> None:
-        self._traj_path = traj_path or Path.home() / ".orchestrator_cache" / "trajectories.db"
-        self._skill_path = skill_path or Path.home() / ".orchestrator_cache" / "skills.db"
+        self._traj_path = traj_path or cache_root() / "trajectories.db"
+        self._skill_path = skill_path or cache_root() / "skills.db"
         self._traj_db: Any = None  # aiosqlite.Connection
         self._skill_db: Any = None  # aiosqlite.Connection
 

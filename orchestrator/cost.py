@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING
 
 from .budget import Budget
 from .models import Model, Task, TaskType, estimate_cost
+from .domain.token_estimates import TYPICAL_INPUT_TOKENS, TYPICAL_OUTPUT_TOKENS
 
 if TYPE_CHECKING:
     from .policy import ModelProfile
@@ -55,25 +56,6 @@ logger = logging.getLogger("orchestrator.cost")
 _CALLS_PER_TASK: float = 3.0
 _EVAL_OVERHEAD: float = 0.15  # 15% extra for evaluation passes
 
-# Typical token counts for cost estimation (mirrors planner._TYPICAL_*_TOKENS)
-_TYPICAL_INPUT_TOKENS: dict[TaskType, int] = {
-    TaskType.CODE_GEN: 800,
-    TaskType.CODE_REVIEW: 600,
-    TaskType.REASONING: 600,
-    TaskType.WRITING: 400,
-    TaskType.DATA_EXTRACT: 300,
-    TaskType.SUMMARIZE: 600,
-    TaskType.EVALUATE: 500,
-}
-_TYPICAL_OUTPUT_TOKENS: dict[TaskType, int] = {
-    TaskType.CODE_GEN: 1000,
-    TaskType.CODE_REVIEW: 600,
-    TaskType.REASONING: 800,
-    TaskType.WRITING: 600,
-    TaskType.DATA_EXTRACT: 200,
-    TaskType.SUMMARIZE: 300,
-    TaskType.EVALUATE: 400,
-}
 
 # Average task execution time in seconds (rough estimates for forecasting)
 _TYPICAL_TASK_SECONDS: dict[TaskType, float] = {
@@ -552,8 +534,8 @@ class CostPredictor:
 
     def _static_estimate(self, model: Model, task_type: TaskType) -> float:
         """Fallback: estimate cost from COST_TABLE + typical token counts."""
-        input_t = _TYPICAL_INPUT_TOKENS.get(task_type, 500)
-        output_t = _TYPICAL_OUTPUT_TOKENS.get(task_type, 500)
+        input_t = TYPICAL_INPUT_TOKENS.get(task_type, 500)
+        output_t = TYPICAL_OUTPUT_TOKENS.get(task_type, 500)
         try:
             return estimate_cost(model, input_t, output_t)
         except (KeyError, Exception):

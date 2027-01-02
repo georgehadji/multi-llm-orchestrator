@@ -12,6 +12,7 @@ from ..domain.model_registry import resolve_retired
 from ..domain.services.config_services import CostService
 from ..log_config import get_logger
 from ..models import ROUTING_TABLE, Model, Provider, TaskType, get_provider
+from ..constants import OPENROUTER_API_BASE, OPENROUTER_MODELS_URL
 
 if TYPE_CHECKING:
     from instructor.client import AsyncInstructor
@@ -21,7 +22,7 @@ logger = get_logger(__name__)
 # Constants
 _REQUEST_TIMEOUT_SECONDS = 300
 _MAX_RETRIES = 3
-_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/"
+_OPENROUTER_BASE_URL = f"{OPENROUTER_API_BASE}/"
 _DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 _OPENAI_BASE_URL = "https://api.openai.com/v1"
 
@@ -631,10 +632,9 @@ async def validate_model_available(model: Model) -> bool:
     """Check if a model is available on OpenRouter."""
     import aiohttp
 
-    url = "https://openrouter.ai/api/v1/models"
     async with aiohttp.ClientSession() as session:
         try:
-            async with session.get(url) as response:
+            async with session.get(OPENROUTER_MODELS_URL) as response:
                 if response.status == 200:
                     data = await response.json()
                     available_models = [m["id"] for m in data.get("data", [])]

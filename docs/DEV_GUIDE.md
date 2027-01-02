@@ -180,7 +180,7 @@ python start_dashboard.py
 ## Testing Strategy
 
 - **Test markers:** `unit`, `integration`, `slow`, `requires_api`, `e2e`, `load`, `stress`, `benchmark`
-- **Coverage:** Configured in `pyproject.toml`; `fail_under = 0` (temporarily relaxed)
+- **Coverage:** Configured in `pyproject.toml` (`fail_under`)
 - **Pytest config:** See `[tool.pytest.ini_options]` in `pyproject.toml`
 - **Stress tests:** No pytest-based stress suite is committed. `projects/stress_test/*.yaml` are 8 manually-run stress scenarios (`python -m orchestrator --file <yaml>`); see `projects/stress_test/README.md`. The `load`/`stress` markers below are registered for that future work and currently unused.
 

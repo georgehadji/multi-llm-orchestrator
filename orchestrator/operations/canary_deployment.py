@@ -41,6 +41,7 @@ from typing import Any
 
 # FIXED: from ..openrouter_ab_testing import OpenRouterABTester, OptimizationType
 from ..openrouter_ab_testing import OpenRouterABTester, OptimizationType
+from .gradual_rollout import RolloutStatus
 
 logger = logging.getLogger("orchestrator.canary_deployment")
 
@@ -56,16 +57,6 @@ class RolloutStage(str, Enum):
     CANARY_50 = "canary_50"  # 50% traffic
     FULL_ROLLOUT = "full"  # 100% traffic
     ROLLED_BACK = "rolled_back"  # Reverted to 0%
-
-
-class RolloutStatus(str, Enum):
-    """Status of a rollout."""
-
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
-    ROLLED_BACK = "rolled_back"
-    PAUSED = "paused"
-    FAILED = "failed"
 
 
 @dataclass

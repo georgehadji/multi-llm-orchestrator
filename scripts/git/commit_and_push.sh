@@ -73,7 +73,7 @@ case $choice in
     git checkout -b release/v5.1
     git push -u origin release/v5.1
     echo -e "${GREEN}✅ Created and pushed release/v5.1 branch!${NC}"
-    echo "Create PR at: https://github.com/gchatz22/multi-llm-orchestrator/pull/new/release/v5.1"
+    echo "Create PR at: https://github.com/georgehadji/multi-llm-orchestrator/pull/new/release/v5.1"
     ;;
   3)
     echo "Skipped push. To push later run:"

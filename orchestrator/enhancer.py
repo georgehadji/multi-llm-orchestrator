@@ -17,21 +17,10 @@ import logging
 from dataclasses import dataclass
 
 from orchestrator.api_clients import UnifiedClient
+from orchestrator.architecture_advisor import _get_nexus_search
 from orchestrator.models import Model
 
 logger = logging.getLogger("orchestrator.enhancer")
-
-
-# Nexus Search integration (lazy import)
-def _get_nexus_search():
-    """Lazy import of Nexus Search to avoid circular dependencies."""
-    try:
-        from orchestrator.nexus_search import SearchSource
-        from orchestrator.nexus_search import search as nexus_search
-
-        return nexus_search, SearchSource
-    except ImportError:
-        return None, None
 
 
 # X Search integration (lazy import)

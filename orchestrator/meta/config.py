@@ -38,6 +38,7 @@ import logging
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.meta_config")
 
@@ -501,9 +502,7 @@ class MetaOptimizationConfig:
     monitoring: MonitoringConfig = field(default_factory=MonitoringConfig)
 
     # General settings
-    storage_path: Path = field(
-        default_factory=lambda: Path.home() / ".orchestrator_cache" / "meta_v2"
-    )
+    storage_path: Path = field(default_factory=lambda: cache_root() / "meta_v2")
     min_executions_for_optimization: int = 10
     max_proposals_per_cycle: int = 3
 
@@ -624,11 +623,7 @@ class MetaOptimizationConfig:
 
         # Handle storage path
         storage_path_str = data.get("storage_path")
-        storage_path = (
-            Path(storage_path_str)
-            if storage_path_str
-            else Path.home() / ".orchestrator_cache" / "meta_v2"
-        )
+        storage_path = Path(storage_path_str) if storage_path_str else cache_root() / "meta_v2"
 
         return cls(
             ab_testing=ab_testing,

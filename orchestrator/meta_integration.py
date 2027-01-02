@@ -28,6 +28,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from .crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.meta_integration")
 
@@ -65,9 +66,7 @@ def initialize_meta_optimization(
         from .meta_v2_integration import MetaOptimizationV2, MetaV2Config
 
         # Create archive from state manager
-        archive = ExecutionArchive(
-            archive_path=storage_path or (Path.home() / ".orchestrator_cache" / "meta_v2")
-        )
+        archive = ExecutionArchive(archive_path=storage_path or (cache_root() / "meta_v2"))
 
         # Configure meta-optimization
         config = MetaV2Config(

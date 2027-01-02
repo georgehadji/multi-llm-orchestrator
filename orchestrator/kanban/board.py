@@ -28,11 +28,12 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.kanban.board")
 
 # Default database path
-_DEFAULT_DB_PATH = Path.home() / ".orchestrator_cache" / "kanban.db"
+_DEFAULT_DB_PATH = cache_root() / "kanban.db"
 
 # Maximum consecutive failures before auto-blocking
 _FAILURE_LIMIT: int = 2

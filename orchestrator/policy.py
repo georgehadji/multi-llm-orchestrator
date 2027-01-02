@@ -31,9 +31,6 @@ if TYPE_CHECKING:
 VALID_QUALITY_MODES = ("standard", "production")
 
 
-VALID_QUALITY_MODES = ("standard", "production")
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # EnforcementMode — controls how violations are handled
 # ─────────────────────────────────────────────────────────────────────────────

@@ -71,50 +71,12 @@ pip install -e ".[dev,security,tracing]"                 # from CLAUDE.md exampl
 pip install -e ".[dev,security,tracing,dashboard,docs]"  # everything
 ```
 
-## 4. requirements.txt vs pyproject.toml — verify before trusting either
+## 4. Dependencies: pyproject.toml declares, requirements*.txt are generated
 
-There are **four** dependency manifests in this repo. They are not kept in
-lockstep and have drifted before. Know which one governs what:
-
-| File | Role | Installed by |
-|---|---|---|
-| `pyproject.toml` | Canonical. `dependencies` + `[project.optional-dependencies]` | `pip install -e ".[dev]"` — **this is what CI uses** |
-| `requirements.txt` | Pinned snapshot, "Generated: 2026-03-26" per its header comment | Nothing in CI installs it directly; legacy/manual reference |
-| `requirements-dev.txt` (root) | `-r requirements.txt` + pinned lint/test/security tool versions | Not referenced by CI or pre-commit |
-| `tests/requirements-dev.txt` | A **third, independent** dev-deps list (own pytest/black/mypy pins, includes `pytest-timeout`) | Not referenced by CI or pre-commit either |
-
-**Verified divergences as of 2026-07-08** (re-check with the commands in §8 —
-these are exactly the kind of thing that silently rots):
-
-- **`anthropic` pin**: `requirements.txt` pins `anthropic==0.42.0`, but
-  `pyproject.toml`'s `dependencies` list has **no `anthropic` entry at all**.
-  The orchestrator talks to Anthropic models through OpenRouter, not the
-  `anthropic` SDK directly, so this is likely a stale/unused pin in
-  `requirements.txt` rather than a missing pyproject dependency — but verify
-  with `grep -rn "^import anthropic\|^from anthropic" orchestrator/` before
-  assuming either file is "right".
-- **Bogus `asyncio==3.4.3`**: `requirements.txt` line 21 pins a PyPI package
-  called `asyncio` at `3.4.3`. `asyncio` is part of the Python **standard
-  library** since 3.4 — the PyPI package of the same name is an old Python
-  2 backport and pinning it is either a no-op (pip usually just installs the
-  useless backport alongside stdlib asyncio) or actively confusing. Do not
-  copy this line into a fresh manifest. `pyproject.toml` correctly has no
-  `asyncio` dependency at all.
-- **`instructor` added 2026-07-07**: both `pyproject.toml`
-  (`instructor>=1.0,<2.0`, base `dependencies`) and `requirements.txt`
-  (`instructor==1.14.4`) now declare it, and `orchestrator/infrastructure/llm_client.py`
-  imports it (lazily — see §6). This addition is what closed the incident
-  described in §7 ("undeclared runtime dependency").
-- **Tool version pins differ across all three dev-deps files** — see the
-  black divergence in §7; the same pattern (three different pins for one
-  tool) recurs for pytest, mypy, ruff across `requirements-dev.txt` and
-  `tests/requirements-dev.txt`. Don't assume they agree; grep before relying
-  on any one of them for "the" version.
-
-**Rule of thumb:** if `pyproject.toml` and `requirements.txt` disagree, trust
-`pyproject.toml` — it's what `pip install -e ".[dev]"` and CI actually use.
-Treat `requirements.txt` / `requirements-dev.txt` / `tests/requirements-dev.txt`
-as legacy references that need reconciling, not sources of truth.
+`pyproject.toml` is the only file to edit, and what CI installs. `requirements.txt`
+and `requirements-dev.txt` are exact-pin locks generated from it, as
+`docs/DEPENDENCY_POLICY.md` requires; the command is in the header of each.
+`tests/contracts/test_single_source_of_truth.py` fails if a lock no longer matches.
 
 ## 5. `.env` keys — required vs optional
 

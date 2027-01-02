@@ -225,7 +225,7 @@ async def _attempt_state_reconstruction(
     return ProjectState(
         project_description=f"Reconstructed project {project_id}",
         success_criteria="Unknown - reconstructed from output files",
-        budget=Budget(max_usd=8.0),  # Fresh budget
+        budget=Budget(),  # Fresh budget
         tasks=tasks,
         results=results,
         api_health={},

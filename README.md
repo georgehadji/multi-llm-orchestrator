@@ -2,7 +2,7 @@
 
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://python.org)
 [![License](https://img.shields.io/badge/license-proprietary-red)](LICENSE)
-[![Import Contracts](https://img.shields.io/badge/import--linter-5%20contracts-brightgreen)](.importlinter)
+[![Import Contracts](https://img.shields.io/badge/import--linter-enforced-brightgreen)](.importlinter)
 [![Tests](https://img.shields.io/badge/tests-91%20passing-brightgreen)](tests/)
 
 > **Autonomous Multi-Agent Software Development Platform**  
@@ -69,7 +69,7 @@ python -m orchestrator slash
 | **Dual Budget Enforcement** | Per-run `Budget` + cross-run `BudgetHierarchy` (org → team → job) |
 | **Self-Correcting Agents** | 3-attempt retry loops with error feedback and dynamic replanning |
 | **Human-in-the-Loop** | Approval gates for architecture, security, and deployment decisions |
-| **Import Boundary Enforcement** | `lint-imports` with 5 enforceable contracts (domain purity, application-no-infra, engine-core-no-infra, root-no-infra, application-no-engine) |
+| **Import Boundary Enforcement** | `lint-imports` with enforceable contracts (domain purity, application-no-infra, engine-core-no-infra, root-no-infra, application-no-engine) |
 | **Website Generator** | Design-system-driven site builder with 20 curated themes, 3D/WebGL support, LLM-powered content |
 | **Verification Receipts** | Structured execution receipts with timings, artifact hashes, and outcome classification (not_run/passed/failed/blocked) |
 | **Codebase-Aware Agent** | Scans codebases using `CodebaseReader`, analyses patterns, hunts bugs, and applies safe topological modifications with automatic rollback on validation failure. |
@@ -155,7 +155,7 @@ GenerateStage → PersuasionDefenseStage → CritiqueStage → EvaluateStage
 
 ### Import Boundaries
 
-The architecture enforces five strict contracts (enforced by `lint-imports`):
+`lint-imports` enforces these boundaries. [`.importlinter`](.importlinter) defines them:
 
 | Contract | Rule |
 |----------|------|
@@ -318,7 +318,6 @@ ORCH_MYPY_TIMEOUT=30             # Type check timeout in seconds (1-120)
 
 # Execution
 ORCH_MAX_CONCURRENCY=3           # Parallel API calls
-ORCH_DEFAULT_BUDGET_USD=10.0     # Default per-run budget
 
 # Skill optimization
 ORCH_SKILL_OPTIMIZATION_ENABLED=false
@@ -357,4 +356,4 @@ Proprietary, all rights reserved. See [LICENSE](LICENSE). Vendored third-party f
 ---
 
 **Author:** Georgios-Chrysovalantis Chatzivantsidis  
-**Version:** 6.2.0
+**Version:** see `orchestrator/__init__.py`

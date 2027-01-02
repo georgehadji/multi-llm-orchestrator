@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import aiosqlite
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.secure_cache")
 
@@ -92,7 +93,7 @@ class SecureCache:
             db_path: Path to SQLite database
         """
         if db_path is None:
-            db_path = Path.home() / ".orchestrator_cache" / "secure_cache.db"
+            db_path = cache_root() / "secure_cache.db"
 
         db_path.parent.mkdir(parents=True, exist_ok=True)
 

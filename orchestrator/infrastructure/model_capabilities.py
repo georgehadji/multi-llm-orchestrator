@@ -22,11 +22,12 @@ import time
 import urllib.request
 from pathlib import Path
 from typing import Iterable, Mapping
+from ..crosscutting.paths import cache_root
+from ..constants import OPENROUTER_MODELS_URL
 
 logger = logging.getLogger("orchestrator.api")
 
-OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
-_CACHE_PATH = Path.home() / ".orchestrator_cache" / "openrouter_capabilities.json"
+_CACHE_PATH = cache_root() / "openrouter_capabilities.json"
 _CACHE_TTL_SECONDS = 24 * 60 * 60  # refresh the catalogue at most once a day
 _STRUCTURED_OUTPUT_PARAM = "structured_outputs"
 

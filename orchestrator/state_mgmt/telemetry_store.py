@@ -33,6 +33,7 @@ import aiosqlite
 
 # FIXED: from .models import Model, TaskResult, TaskType
 from ..models import Model, TaskResult, TaskType
+from ..crosscutting.paths import cache_root
 
 if TYPE_CHECKING:
     # FIXED: from .policy import ModelProfile
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("orchestrator.telemetry_store")
 
-_DEFAULT_DB_PATH = Path.home() / ".orchestrator_cache" / "telemetry.db"
+_DEFAULT_DB_PATH = cache_root() / "telemetry.db"
 
 # Warm-start thresholds (plan: learn-and-show-design.md)
 _COLD_THRESHOLD = 10  # < 10: cold, use defaults

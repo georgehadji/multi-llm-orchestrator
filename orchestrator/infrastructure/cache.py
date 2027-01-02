@@ -20,10 +20,11 @@ from pathlib import Path
 import aiosqlite
 
 from ..models import prompt_hash
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.cache")
 
-DEFAULT_CACHE_PATH = Path.home() / ".orchestrator_cache" / "cache.db"
+DEFAULT_CACHE_PATH = cache_root() / "cache.db"
 
 
 class DiskCache:

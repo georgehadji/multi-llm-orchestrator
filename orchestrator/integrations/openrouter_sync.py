@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from ..constants import OPENROUTER_MODELS_URL
 
 logger = logging.getLogger(__name__)
-
-_OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 
 
 class OpenRouterSync:
@@ -52,7 +51,7 @@ class OpenRouterSync:
 
         headers = {"Authorization": f"Bearer {self._api_key}"}
         async with aiohttp.ClientSession() as session:
-            async with session.get(_OPENROUTER_MODELS_URL, headers=headers) as resp:
+            async with session.get(OPENROUTER_MODELS_URL, headers=headers) as resp:
                 if resp.status != 200:
                     text = await resp.text()
                     raise RuntimeError(

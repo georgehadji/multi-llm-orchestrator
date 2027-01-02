@@ -56,6 +56,7 @@ from typing import Any
 
 # FIXED: from ..meta.orchestrator import ExecutionArchive, StrategyProposal
 from ..meta.orchestrator import ExecutionArchive, StrategyProposal
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.rollout")
 
@@ -338,9 +339,7 @@ class GradualRolloutManager:
         self.archive = archive
         self.config = config or RolloutConfig()
 
-        self._storage_path = self.config.storage_path or (
-            Path.home() / ".orchestrator_cache" / "rollouts"
-        )
+        self._storage_path = self.config.storage_path or (cache_root() / "rollouts")
         self._storage_path.mkdir(parents=True, exist_ok=True)
 
         self._rollouts: dict[str, Rollout] = {}

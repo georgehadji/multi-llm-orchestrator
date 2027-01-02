@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 from pathlib import Path
+from ..crosscutting.paths import cache_root
 
 
 class CachePathProvider:
@@ -29,13 +30,10 @@ class CachePathProvider:
     """
 
     def __init__(self, root: str | Path | None = None) -> None:
-        import os
-
         if root is not None:
             self._root = Path(root)
         else:
-            env = os.environ.get("ORCH_CACHE_HOME", "")
-            self._root = Path(env) if env else Path.home() / ".orchestrator_cache"
+            self._root = cache_root()
 
     # ── root ────────────────────────────────────────────────────────────────
 
