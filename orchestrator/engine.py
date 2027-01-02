@@ -512,10 +512,10 @@ class Orchestrator:
         self._background_tasks: set[asyncio.Task] = set()
         self._cleanup_timer: asyncio.Task | None = None
         self.api_health: dict[Model, bool] = dict.fromkeys(Model, True)
-        for model in Model:
-            if not self.client.is_available(model):
-                self.api_health[model] = False
-                logger.warning(f"{model.value}: provider SDK/key not available")
+        unreachable = [m for m in Model if not self.client.is_available(m)]
+        self.api_health.update(dict.fromkeys(unreachable, False))
+        if unreachable:
+            logger.warning("%d models have no configured API key", len(unreachable))
         # P3-2: ModelHealthTracker wraps circuit breaker + telemetry recording.
         # P3-5: Thin bridges for optional dashboard / git integrations.
         # Created before health_tracker so the bridge can be passed in.

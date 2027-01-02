@@ -1528,7 +1528,7 @@ class ScientificPipeline(BasePipeline):
         state = PipelineState(task=task, method=self.get_method())
 
         # Phase 1: Generate hypotheses
-        await self._phase_scientific_hypothesize(state)
+        await self._phase_scientific_hypothesize(state, context)
 
         # Phase 2: Design tests
         await self._phase_scientific_test(state)
@@ -1541,7 +1541,7 @@ class ScientificPipeline(BasePipeline):
 
         return self._build_result(state)
 
-    async def _phase_scientific_hypothesize(self, state: PipelineState):
+    async def _phase_scientific_hypothesize(self, state: PipelineState, context: str):
         """Generate multiple hypotheses."""
         from ..phase_aware_models import PhaseType
 
@@ -1917,7 +1917,7 @@ class PreMortemPipeline(BasePipeline):
         state = PipelineState(task=task, method=self.get_method())
 
         # Phase 1: Imagine failure
-        await self._phase_pre_mortem_failure(state)
+        await self._phase_pre_mortem_failure(state, context)
 
         # Phase 2: Find root cause
         await self._phase_pre_mortem_backtrack(state)
@@ -1933,7 +1933,7 @@ class PreMortemPipeline(BasePipeline):
 
         return self._build_result(state)
 
-    async def _phase_pre_mortem_failure(self, state: PipelineState):
+    async def _phase_pre_mortem_failure(self, state: PipelineState, context: str):
         """Imagine the project has failed catastrophically."""
         models = self._get_available_models(state.task.type)
         primary = models[0] if models else Model.GPT_4O_MINI
@@ -2094,7 +2094,7 @@ class BayesianPipeline(BasePipeline):
         state = PipelineState(task=task, method=self.get_method())
 
         # Phase 1: Prior elicitation
-        await self._phase_bayesian_priors(state)
+        await self._phase_bayesian_priors(state, context)
 
         # Phase 2: Likelihood assessment
         await self._phase_bayesian_likelihood(state)
@@ -2110,7 +2110,7 @@ class BayesianPipeline(BasePipeline):
 
         return self._build_result(state)
 
-    async def _phase_bayesian_priors(self, state: PipelineState):
+    async def _phase_bayesian_priors(self, state: PipelineState, context: str):
         """Elicit prior probabilities for hypotheses."""
         models = self._get_available_models(TaskType.REASONING)
         primary = models[0] if models else Model.GPT_4O_MINI
@@ -2295,7 +2295,7 @@ class DialecticalPipeline(BasePipeline):
         state = PipelineState(task=task, method=self.get_method())
 
         # Phase 1: Thesis
-        await self._phase_dialectical_thesis(state)
+        await self._phase_dialectical_thesis(state, context)
 
         # Phase 2: Antithesis
         await self._phase_dialectical_antithesis(state)
@@ -2311,7 +2311,7 @@ class DialecticalPipeline(BasePipeline):
 
         return self._build_result(state)
 
-    async def _phase_dialectical_thesis(self, state: PipelineState):
+    async def _phase_dialectical_thesis(self, state: PipelineState, context: str):
         """Establish primary position (thesis)."""
         models = self._get_available_models(state.task.type)
         primary = models[0] if models else Model.GPT_4O_MINI
@@ -2473,7 +2473,7 @@ class AnalogicalPipeline(BasePipeline):
         state = PipelineState(task=task, method=self.get_method())
 
         # Phase 1: Extract abstract structure
-        await self._phase_analogical_abstraction(state)
+        await self._phase_analogical_abstraction(state, context)
 
         # Phase 2: Search source domains
         await self._phase_analogical_domain_search(state)
@@ -2488,7 +2488,7 @@ class AnalogicalPipeline(BasePipeline):
 
         return self._build_result(state)
 
-    async def _phase_analogical_abstraction(self, state: PipelineState):
+    async def _phase_analogical_abstraction(self, state: PipelineState, context: str):
         """Extract abstract structure from the problem."""
         models = self._get_available_models(TaskType.REASONING)
         primary = models[0] if models else Model.GPT_4O_MINI

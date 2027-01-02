@@ -11,6 +11,8 @@ layer where it can freely import from both models.py and policy.py.
 
 from __future__ import annotations
 
+from ..domain.model_registry import resolve_retired
+from ..domain.no_train_models import NO_TRAIN_MODEL_IDS
 from ..models import COST_TABLE, Model, ROUTING_TABLE, TaskType, get_provider
 from ..policy import ModelProfile
 
@@ -36,12 +38,16 @@ def build_default_profiles() -> dict[Model, ModelProfile]:
     for model in Model:
         costs = COST_TABLE.get(model, {"input": 5.0, "output": 20.0})
 
+        # A retired model is judged by the one that is called in its place.
+        sent_id, _ = resolve_retired(model.value, model)
+
         profiles[model] = ModelProfile(
             model=model,
             provider=get_provider(model),
             cost_per_1m_input=costs["input"],
             cost_per_1m_output=costs["output"],
             capable_task_types=capability_map.get(model, {}),
+            compliance_tags=["no_train"] if sent_id in NO_TRAIN_MODEL_IDS else [],
         )
 
     return profiles

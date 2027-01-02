@@ -14,7 +14,7 @@
 
 ```bash
 pip install -e ".[dev,security,tracing]"
-cp .env.example .env          # add at least one API key
+cp .env.example .env          # add OPENROUTER_API_KEY, or an OpenAI or DeepSeek key
 python -m orchestrator --project "Build a FastAPI todo app" --budget 2.0
 ```
 
@@ -307,11 +307,11 @@ python scripts/bandit_verification.py
 ## Configuration
 
 ```bash
-# Required (at least one provider key)
+# One of these is required. OpenRouter reaches every model; an OpenAI or DeepSeek key
+# alone reaches only that vendor's chat models. Claude, Gemini and Grok need OpenRouter.
+OPENROUTER_API_KEY=sk-or-...
 OPENAI_API_KEY=sk-...
 DEEPSEEK_API_KEY=sk-...
-GOOGLE_API_KEY=...
-ANTHROPIC_API_KEY=sk-ant-...
 
 # Verification gating
 ORCH_MYPY_TIMEOUT=30             # Type check timeout in seconds (1-120)

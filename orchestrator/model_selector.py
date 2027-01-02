@@ -134,6 +134,8 @@ _RELIABLE_DECOMPOSITION_MODELS: list[Model] = [
     Model.GEMINI_3_6_FLASH,  # coding/agentic
 ]
 
+_MEDIA_TASKS = (TaskType.IMAGE_GEN, TaskType.VIDEO_GEN)
+
 
 class ModelSelector:
     """
@@ -159,8 +161,15 @@ class ModelSelector:
 
     def available_models(self, task_type: TaskType) -> list[Model]:
         """Get priority-ordered list of healthy, policy-compliant models for a task."""
-        candidates = self._routing.get_models_for_task(task_type)
-        return [m for m in candidates if self.is_healthy(m) and self.allows(m)]
+        return [m for m in self._permitted(task_type) if self.is_healthy(m)]
+
+    def _permitted(self, task_type: TaskType) -> list[Model]:
+        """The task's permitted models, or permitted general ones when it has none."""
+        permitted = [m for m in self._routing.get_models_for_task(task_type) if self.allows(m)]
+        if permitted or task_type in _MEDIA_TASKS:
+            return permitted
+        # With a single vendor's key, some task types have no model of that vendor.
+        return [m for m in dict.fromkeys(_RELIABLE_DECOMPOSITION_MODELS) if self.allows(m)]
 
     def decomposition_model(self, project_description: str) -> Model:
         """Select best model for project decomposition."""
@@ -193,7 +202,7 @@ class ModelSelector:
         if not models:
             # A tripped model never recovers on its own within a run, so with every
             # model down the top permitted one is still worth trying.
-            models = [m for m in self._routing.get_models_for_task(task_type) if self.allows(m)]
+            models = self._permitted(task_type)
         return models[0] if models else None
 
     def reviewer(self, generator: Model, task_type: TaskType) -> Model | None:

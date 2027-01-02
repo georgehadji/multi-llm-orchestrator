@@ -157,9 +157,10 @@ Extra trap: `engine_core/engine_deps.py:19` does `from .config import OPENROUTER
 
 | Key | Role | Wiring |
 |-----|------|--------|
-| `OPENROUTER_API_KEY` | **The** key. All providers are reached through OpenRouter. | Validated **eagerly at `UnifiedClient` construction** — `orchestrator/infrastructure/llm_client.py:180-184` raises `AuthenticationError("OpenRouter API key not found...")` if neither the constructor arg nor the env var is set. This eager check landed with the feat/response-healing remediation (commit `ab17b5f4`, 2026-07-07). |
-| `XAI_API_KEY` (fallback alias `GROK_API_KEY`) | Optional direct xAI client (`llm_client.py:416`); without it, xAI models fall back to OpenRouter. Also used by `knowledge/xai_search.py`, `rate_limiter.py`. | Wired. |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEEY`... | **NOT in the LLM call path.** Appear only in `operations/diagnostics.py` (health checks), `generators/secrets_manager.py`, `slash_integrations.py`, and example files. Don't tell users they're required for runs. | Peripheral. |
+| `OPENROUTER_API_KEY` | **The** key. It reaches every provider, and is used for OpenAI models too when it is set. | `UnifiedClient.__init__` (`orchestrator/infrastructure/llm_client.py`) raises `AuthenticationError` **eagerly** when this, `OPENAI_API_KEY` and `DEEPSEEK_API_KEY` are all unset. |
+| `XAI_API_KEY` (fallback alias `GROK_API_KEY`) | Used by `knowledge/xai_search.py` and `rate_limiter.py`. Not in the LLM call path: Grok models go through OpenRouter. | Peripheral. |
+| `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` | Enough on their own, for that vendor's models only. OpenAI is called directly only when there is no OpenRouter key; its codex, pro and gpt-oss models stay unreachable that way. | `UnifiedClient.is_available` decides what can be reached; `ModelSelector` skips the rest. |
+| `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`... | **NOT in the LLM call path.** Appear only in `generators/secrets_manager.py`, `slash_integrations.py`, and example files. Don't tell users they're required for runs. | Peripheral. |
 
 ### Tests and CI
 

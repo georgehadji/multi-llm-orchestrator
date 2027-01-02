@@ -53,6 +53,15 @@ class PolicyGuard:
         if not any(self.allows(model) for model in Model):
             self.enforce(Model.GPT_4O_MINI)
 
+    def forbids_training(self) -> bool:
+        """True when an enforced policy of this run or task rules out training on its data."""
+        policy_set = self.get_policy_set()
+        policies = policy_set.policies_for(_current_task_id.get()) if policy_set is not None else []
+        return any(
+            not p.allow_training_on_output and p.enforcement_mode != EnforcementMode.MONITOR
+            for p in policies
+        )
+
     def enforce(self, model: Any) -> None:
         """Raise PolicyViolationError when an active policy refuses *model*."""
         policy_set = self.get_policy_set()

@@ -131,14 +131,14 @@ class SystemDiagnostic:
         logger.debug("Checking environment variables...")
 
         # Must match what infrastructure/llm_client.py::UnifiedClient actually
-        # reads — OPENAI/GOOGLE/ANTHROPIC keys are never read there (branded
-        # models route through OpenRouter); checking for them here reported a
+        # reads — GOOGLE/ANTHROPIC/XAI keys are never read there (those models
+        # route through OpenRouter); checking for them here reported a
         # false CRITICAL for a correctly-configured OPENROUTER_API_KEY-only
         # setup and a false HEALTHY for one missing it (hunt T8, C6).
         required_vars = [
             "OPENROUTER_API_KEY",
+            "OPENAI_API_KEY",
             "DEEPSEEK_API_KEY",
-            "XAI_API_KEY",
         ]
 
         found_keys = []
@@ -198,16 +198,18 @@ class SystemDiagnostic:
         # message matched "authentication"/"api key"/"rate limit", so this
         # check always failed with zero explanation regardless of real key
         # validity.
-        if not (os.getenv("OPENROUTER_API_KEY") or os.getenv("DEEPSEEK_API_KEY")):
+        if not any(
+            os.getenv(k) for k in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY")
+        ):
             self.issues.append(
                 Issue(
                     component="api:openrouter",
                     description=(
-                        "Neither OPENROUTER_API_KEY nor DEEPSEEK_API_KEY is set "
-                        "(UnifiedClient requires one of the two)."
+                        "None of OPENROUTER_API_KEY, OPENAI_API_KEY and DEEPSEEK_API_KEY is set "
+                        "(UnifiedClient requires one of them)."
                     ),
                     severity=Severity.ERROR,
-                    suggested_fix="Set OPENROUTER_API_KEY (recommended) or DEEPSEEK_API_KEY.",
+                    suggested_fix="Set OPENROUTER_API_KEY (recommended), OPENAI_API_KEY or DEEPSEEK_API_KEY.",
                     error_code="API001",
                 )
             )

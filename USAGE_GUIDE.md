@@ -34,10 +34,9 @@ pip install openai google-genai aiosqlite pyyaml python-dotenv
 ### Environment Setup
 
 ```bash
-# Create .env file with at least one provider key
-echo 'OPENAI_API_KEY=sk-...' > .env
-echo 'DEEPSEEK_API_KEY=sk-...' >> .env
-echo 'GOOGLE_API_KEY=AIzaSy...' >> .env
+# Create .env file. OpenRouter reaches every model; OPENAI_API_KEY or DEEPSEEK_API_KEY
+# also works on its own, for that vendor's models only
+echo 'OPENROUTER_API_KEY=sk-or-...' > .env
 
 # Load environment
 source .env  # or export individually
@@ -773,6 +772,12 @@ job:
       min_quality_score: 0.90
 ```
 
+**What `allow_training_on_output: false` does:** only models listed in
+`orchestrator/domain/no_train_models.py` are used, every OpenRouter request asks for
+providers that do not collect data, and DeepSeek's own API is not called even when
+`DEEPSEEK_API_KEY` is set. It needs `OPENROUTER_API_KEY` or `OPENAI_API_KEY`. The image and
+video clients of the `website` command do not read policies.
+
 ### Example 12: OTEL Tracing
 
 ```python
@@ -1374,12 +1379,11 @@ asyncio.run(main())
 ### Environment Variables
 
 ```bash
-# Required (at least one)
+# One of these is required. OpenRouter reaches every model; an OpenAI or DeepSeek key
+# alone reaches only that vendor's chat models. Claude, Gemini and Grok need OpenRouter.
+export OPENROUTER_API_KEY="sk-or-..."
 export OPENAI_API_KEY="sk-..."
 export DEEPSEEK_API_KEY="sk-..."
-export GOOGLE_API_KEY="AIzaSy..."
-export ANTHROPIC_API_KEY="sk-ant-..."
-export MINIMAX_API_KEY="..."
 
 # Optional
 export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318"
@@ -1406,7 +1410,7 @@ export ORCHESTRATOR_LOG_LEVEL="INFO"
 
 **A:** Ensure environment variable is set correctly:
 ```bash
-echo $OPENAI_API_KEY  # should print your key (not empty)
+echo $OPENROUTER_API_KEY  # should print your key (not empty)
 ```
 
 ### Q: Budget exceeded but I set a limit
@@ -2255,7 +2259,7 @@ asyncio.run(check())
 python -c "from orchestrator import Orchestrator; print('✓ OK')"
 
 # Check API keys
-echo $OPENAI_API_KEY
+echo $OPENROUTER_API_KEY
 
 # View recent errors
 tail -50 logs/orchestrator.log | grep ERROR
