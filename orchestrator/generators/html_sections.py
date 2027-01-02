@@ -137,7 +137,19 @@ def page_description(text: str, limit: int = 160) -> str:
     return text[: limit - 1].rsplit(" ", 1)[0] + "…"
 
 
-def write_not_found_page(output_dir: Path, name: str, site_url: str, page: str) -> None:
+def load_first_image_early(parts: list[str]) -> list[str]:
+    """Drop loading="lazy" from the page's first image: visitors wait for that one."""
+    for i, html in enumerate(parts):
+        image = re.search(r"<img\b[^>]*>", html, re.IGNORECASE)
+        if image:
+            eager = re.sub(r"""\s+loading=["']lazy["']""", "", image.group(0), flags=re.IGNORECASE)
+            return [*parts[:i], html.replace(image.group(0), eager, 1), *parts[i + 1 :]]
+    return parts
+
+
+def write_not_found_page(
+    output_dir: Path, name: str, site_url: str, page: str, icons: list[str]
+) -> None:
     """A 404.html that leads back to the site and repeats its contact links."""
     base = urlparse(site_url).path.rstrip("/")  # it is served at any address, so no relative links
     contacts = []
@@ -146,6 +158,7 @@ def write_not_found_page(output_dir: Path, name: str, site_url: str, page: str) 
         if link:
             label = re.sub(r"<[^>]+>", "", link.group(2)).strip()
             contacts.append(f'    <p><a href="{link.group(1)}">{label}</a></p>\n')
+    icon_links = "\n".join(icons).replace('href="public/', f'href="{base}/public/')
     title = f"Page not found — {escape(name)}"
     (output_dir / "404.html").write_text(
         "<!DOCTYPE html>\n"
@@ -157,7 +170,13 @@ def write_not_found_page(output_dir: Path, name: str, site_url: str, page: str) 
         f"  <title>{title}</title>\n"
         '  <meta name="description" content="This page could not be found.">\n'
         f'  <link rel="stylesheet" href="{base}/styles.css">\n'
-        "  <style>main { padding-block: 96px; } p { margin-top: 16px; }</style>\n"
+        f"{icon_links}\n"
+        "  <style>\n"
+        "    header { padding-block: 24px; border-bottom: 1px solid var(--color-border); }\n"
+        "    main { padding-block: 96px; }\n"
+        "    p { margin-top: 16px; }\n"
+        "    a { color: var(--color-primary); text-underline-offset: 4px; }\n"
+        "  </style>\n"
         "</head>\n"
         "<body>\n"
         f'  <header><div class="site-width"><a href="{base}/">{escape(name)}</a></div></header>\n'

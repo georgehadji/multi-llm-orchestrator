@@ -13,6 +13,7 @@ import asyncio
 import html as html_lib
 import logging
 from dataclasses import dataclass, field
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +64,7 @@ from ..design_system import DesignSystem, QualityReport
 from .html_sections import (
     add_main_landmark,
     image_names,
+    load_first_image_early,
     looks_cut_off,
     namespace_ids,
     needs_server,
@@ -73,6 +75,7 @@ from .html_sections import (
     write_discovery_files,
     write_not_found_page,
 )
+from .site_images import color_word, fit_exact_sizes
 from .site_facts import DEFAULT_SECTIONS, FACTS_RULE, invented_facts
 from .web_fonts import loaded_weights, save_fonts
 from .website_design import (
@@ -2131,8 +2134,7 @@ OUTPUT: {_output_contract(config.framework)}
             "black-forest-labs/flux.2-klein-4b",  # $0.014/img — cheapest
             "sourceful/riverflow-v2-fast",  # $0.02/img — fast
         ],
-        "apple-touch-icon": [
-            "recraft/recraft-v4-vector",  # $0.08/img — SVG native
+        "apple-touch-icon": [  # a bitmap: phones do not take SVG here
             "black-forest-labs/flux.2-klein-4b",  # $0.014/img — cheapest
             "sourceful/riverflow-v2-fast",  # $0.02/img — fast
         ],
@@ -2339,7 +2341,11 @@ OUTPUT: {_output_contract(config.framework)}
         # Description-aware image prompts
         desc_hint = f" — {desc_short}" if desc_short else ""
         planned = config.design.picture.rstrip(".")
-        limits = f"colours that go with {primary} and {accent}, no text, no letters, no faces"
+        colors_in_words = f"{color_word(primary)} and {color_word(accent)}"
+        limits = (
+            f"colours that go with {colors_in_words}, one single picture and not a collage, "
+            "no text, no letters, no logos, no faces"
+        )
         images = [
             {
                 "name": "hero-bg",
@@ -2347,7 +2353,7 @@ OUTPUT: {_output_contract(config.framework)}
                     f"{planned}. Wide picture for the top of a web page, {limits}"
                     if planned
                     else f"Premium {page_type} website hero background for {site_name}{desc_hint}, "
-                    f"abstract geometric composition with {accent} and {primary} tones, "
+                    f"abstract geometric composition in {colors_in_words}, "
                     "cinematic lighting, subtle grain texture, no text, no letters"
                 ),
                 "width": 1440,
@@ -2356,9 +2362,10 @@ OUTPUT: {_output_contract(config.framework)}
             {
                 "name": "og-image",
                 "prompt": (
-                    f"Social sharing card for {site_name}{desc_hint}, "
-                    f"professional {page_type} brand image with {primary} and {accent} color scheme, "
-                    "clean premium design, no text, no letters"
+                    f"{planned}. Wide picture, {limits}"
+                    if planned
+                    else f"Abstract geometric composition in {colors_in_words}, clean premium "
+                    "design, no text, no letters"
                 ),
                 "width": 1200,
                 "height": 630,
@@ -2379,9 +2386,8 @@ OUTPUT: {_output_contract(config.framework)}
             {
                 "name": "apple-touch-icon",
                 "prompt": (
-                    f"iOS home screen icon for {site_name}. "
-                    f"Rounded-square icon with {primary} and {accent} gradient background. "
-                    "Clean geometric symbol in the center — same shape as the favicon. "
+                    f"Square app icon, plain {color_word(primary)} background to every edge, "
+                    f"one simple geometric symbol in {color_word(accent)} or white in the center. "
                     "NO text, NO letters, premium app-icon quality."
                 ),
                 "width": 180,
@@ -2413,18 +2419,23 @@ OUTPUT: {_output_contract(config.framework)}
                         f"another view than the others, {limits}"
                         if planned
                         else f"{section_name} section visual for {site_name} {page_type} website{desc_hint}, "
-                        f"abstract representation, {primary} and {accent} color palette, no text"
+                        f"abstract representation in {colors_in_words}, no text"
                     ),
                     "width": 600,
                     "height": 400,
                 }
             )
 
+        page_picture = ""
         if config.framework == "html":
             # Buy only the pictures that the sections show, and the ones in the page head.
-            used = {"favicon", "apple-touch-icon", "og-image"}
+            head = {"favicon", "apple-touch-icon", "og-image"}
+            used = set(head)
             for component in (output_dir / "components").glob("*.html"):
                 used |= image_names(component.read_text(encoding="utf-8"))
+            page_picture = next((i["name"] for i in images if i["name"] in used - head), "")
+            if page_picture and find_spec("PIL"):
+                used.remove("og-image")  # it is cut from the page's own picture
             images = [image for image in images if image["name"] in used]
 
         success_count = 0
@@ -2436,8 +2447,7 @@ OUTPUT: {_output_contract(config.framework)}
 
         async def _gen_one(img):
             nonlocal model
-            img_type = img["name"].split("-")[0]
-            img_type = img_type if img_type in self._IMAGE_MODEL_MAP else "section"
+            img_type = img["name"] if img["name"] in self._IMAGE_MODEL_MAP else "section"
             img_model = model if model != "auto" else self._select_image_model(img_type, "auto")
             models_used.add(img_model)
             ext = ".svg" if "recraft" in img_model and "vector" in img_model.lower() else ".png"
@@ -2470,6 +2480,8 @@ OUTPUT: {_output_contract(config.framework)}
             elif result:
                 logger.warning("Failed to generate %s: %s", name, result.error)
 
+        fit_exact_sizes(img_dir, page_picture)
+
         # ── Optional WebP conversion (requires Pillow) ─────────────────────
         try:
             from PIL import Image as _PIL
@@ -2477,8 +2489,7 @@ OUTPUT: {_output_contract(config.framework)}
 
             for img in images:
                 # Determine extension same way _gen_one does
-                img_type = img["name"].split("-")[0]
-                img_type = img_type if img_type in self._IMAGE_MODEL_MAP else "section"
+                img_type = img["name"] if img["name"] in self._IMAGE_MODEL_MAP else "section"
                 img_model = model if model != "auto" else self._select_image_model(img_type, "auto")
                 img_ext = (
                     ".svg" if "recraft" in img_model and "vector" in img_model.lower() else ".png"
@@ -2721,9 +2732,9 @@ OUTPUT: {_output_contract(config.framework)}
 
         favicon_href = _asset_href("favicon", (".svg", ".png", ".ico", ".webp"))
         apple_icon_href = _asset_href("apple-touch-icon", (".png", ".webp"))
-        og_href = _asset_href("og-image", (".webp", ".png", ".jpg"))
+        og_href = _asset_href("og-image", (".jpg", ".png", ".webp"))
         if og_href:
-            og_image = og_href
+            og_image = f"{site_url}/{og_href}" if site_url else og_href  # apps want a full address
 
         icon_lines: list[str] = []
         if favicon_href:
@@ -2879,7 +2890,7 @@ OUTPUT: {_output_contract(config.framework)}
         page_lines.append("<body>")
 
         # ── Body: section markup ──
-        page_lines.extend(add_main_landmark(body_parts))
+        page_lines.extend(load_first_image_early(add_main_landmark(body_parts)))
 
         # ── Section scripts (modules) at end of body, after the importmap ──
         for script in collected_scripts:
@@ -2909,7 +2920,7 @@ OUTPUT: {_output_contract(config.framework)}
         js_path.write_text("\n".join(js_lines) + "\n", encoding="utf-8")
         if site_url:
             write_discovery_files(output_dir, site_url)
-        write_not_found_page(output_dir, site_name, site_url, index_html)
+        write_not_found_page(output_dir, site_name, site_url, index_html, icon_lines)
 
         # ── Post-assembly structural validation ──
         # The Python AST validator only covers code_generation tasks; assembled

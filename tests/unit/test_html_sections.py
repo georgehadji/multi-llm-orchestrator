@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from importlib.util import find_spec
 from types import SimpleNamespace
 
 import pytest
@@ -152,9 +153,11 @@ async def test_only_used_images_are_bought_and_their_cost_counts(tmp_path, monke
     hero = _HERO.replace("<h1>", '<img src="public/images/hero-bg.webp" alt="Chair"><h1>')
     engine = _Engine(hero=[hero], services=[_SERVICES])
     result = await _build(tmp_path, engine, image_model="auto")
-    assert sorted(made) == ["apple-touch-icon", "favicon", "hero-bg", "og-image"]
+    # Pillow is optional; with it, the share preview is cut from the hero picture.
+    preview = [] if find_spec("PIL") else ["og-image"]
+    assert sorted(made) == ["apple-touch-icon", "favicon", "hero-bg", *preview]
     assert "public/images/hero-bg.webp" in engine.prompts["hero"][0]
-    assert result.total_cost == pytest.approx(0.52 + 0.4)
+    assert result.total_cost == pytest.approx(0.52 + 0.1 * len(made))
     assert "public/images/hero-bg." in (tmp_path / "index.html").read_text(encoding="utf-8")
 
 
@@ -297,3 +300,17 @@ def test_the_design_reviewer_gets_the_whole_brief():
     from orchestrator.design.design_rubric import DefaultDesignRubric
 
     assert "BRIEF-END" in DefaultDesignRubric().build("x" * 2000 + "BRIEF-END", "<p></p>")
+
+
+def test_only_the_first_image_loads_early():
+    lazy = '<img src="a" loading="lazy">'
+    assert hs.load_first_image_early(["<p>x</p>", lazy + lazy]) == [
+        "<p>x</p>",
+        '<img src="a">' + lazy,
+    ]
+
+
+def test_the_not_found_page_has_the_icon(tmp_path):
+    icon = '  <link rel="icon" href="public/images/favicon.svg">'
+    hs.write_not_found_page(tmp_path, "Shop", "https://x.example/sub", "", [icon])
+    assert 'href="/sub/public/images/favicon.svg"' in (tmp_path / "404.html").read_text("utf-8")
