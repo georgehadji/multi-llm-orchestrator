@@ -372,6 +372,7 @@ These apply to `website` and `website-batch`.
 - **Contact details.** Put the phone, e-mail, address and opening hours in `--description`. They
   are never invented, and the audit refuses a site that gives visitors no way to get in touch.
   With `--site-url`, the site also gets `robots.txt` and `sitemap.xml`.
+  Every HTML site also gets a `404.html` that repeats the page's phone and e-mail links.
 - **Images.** Each section writer knows its image, and only images the page uses are bought.
 - **Testimonials are not a default section.** Add `testimonials` to the sections when the
   description holds real quotes.

@@ -30,6 +30,7 @@ _HIDDEN = re.compile(r"<(script|style)\b.*?</\1\s*>|<!--.*?-->", re.DOTALL | re.
 _QUOTE = re.compile(r"<(blockquote|q)\b[^>]*>(.*?)</\1\s*>", re.DOTALL | re.IGNORECASE)
 _TEL = re.compile(r"""href\s*=\s*["']tel:([^"']+)""", re.IGNORECASE)
 _MAILTO = re.compile(r"""href\s*=\s*["']mailto:([^"'?]+)""", re.IGNORECASE)
+_DATA_TEL = re.compile(r'"telephone"\s*:\s*"([^"]+)"', re.IGNORECASE)  # JSON-LD
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]*\w")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _CLAIM = re.compile(
@@ -70,7 +71,7 @@ def invented_facts(markup: str, known: str) -> list[str]:
             found.append(f"e-mail address {email.strip()}")
 
     known_digits = re.sub(r"\D", "", known)
-    for phone in _TEL.findall(visible):
+    for phone in _TEL.findall(visible) + _DATA_TEL.findall(markup):
         if re.sub(r"\D", "", phone)[-_PHONE_DIGITS:] not in known_digits:
             found.append(f"phone number {phone}")
 

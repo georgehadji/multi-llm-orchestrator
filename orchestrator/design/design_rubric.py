@@ -16,6 +16,7 @@ from __future__ import annotations
 
 # Shorter than a whole section, this made reviewers report finished code as cut off.
 _MAX_OUTPUT_CHARS = 30_000
+_MAX_BRIEF_CHARS = 6_000
 
 
 class DefaultDesignRubric:
@@ -42,7 +43,7 @@ class DefaultDesignRubric:
         return (
             "## Design Review Request\n\n"
             "Original brief:\n"
-            f"{task_prompt[:500]}\n\n"
+            f"{task_prompt[:_MAX_BRIEF_CHARS]}\n\n"
             f"Generated output{cut}:\n"
             "```\n"
             f"{shown}\n"
