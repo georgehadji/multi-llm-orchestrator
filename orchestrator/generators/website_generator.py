@@ -76,10 +76,14 @@ from .web_fonts import loaded_weights, save_fonts
 from .website_design import (
     GRID_CSS,
     GRID_RULE,
+    TYPE_RULE,
     SiteDesign,
     choose_design,
     is_open,
+    nearest_weight,
     refused,
+    set_times,
+    type_css,
 )
 
 _COMPONENT_EXTENSIONS = {"react": ".tsx", "svelte": ".svelte", "html": ".html"}
@@ -1180,12 +1184,17 @@ class WebsiteGenerator:
                     str(getattr(design_system.tone, "value", design_system.tone)),
                     config.sections,
                     config.framework,
+                    [s for s in config.sections if self._section_image(s, config)],
                 )
                 result.total_cost += config.design.cost_usd
                 config.design.apply(design_system)
                 if config.framework == "html" and self._engine and config.design.heading_font:
                     config.font_css = await save_fonts(
                         [config.design.heading_font, config.design.body_font], output_dir
+                    )
+                    config.design.heading_weight = nearest_weight(
+                        config.design.heading_weight,
+                        loaded_weights(config.font_css).get(config.design.heading_font, []),
                     )
 
             # Step 2: Select components
@@ -1272,6 +1281,8 @@ class WebsiteGenerator:
 
                                 comp_path = output_dir / "components" / f"{section_name}{ext}"
                                 comp_path.parent.mkdir(parents=True, exist_ok=True)
+                                if ext == ".html":
+                                    cleaned = set_times(cleaned)
                                 comp_path.write_text(cleaned, encoding="utf-8")
 
                                 if warnings_list:
@@ -1809,7 +1820,7 @@ OUTPUT: {_output_contract(config.framework)}
             f"such as var(--color-primary), and do not define them again.\n{tokens}\n{loaded}"
             "Text on --color-primary has the colour --color-on-primary."
             # A copied site keeps the measures of its source.
-            + ("" if config.source_url else f"\n{GRID_RULE}")
+            + ("" if config.source_url else f"\n{GRID_RULE}\n{TYPE_RULE}")
         )
 
     @staticmethod
@@ -1826,8 +1837,10 @@ OUTPUT: {_output_contract(config.framework)}
         """Rules for a page that is only files: what exists, and what cannot work."""
         image = cls._section_image(section, config)
         image_rule = (
-            f'The only image file is "public/images/{image}.webp", an abstract picture without '
-            "text. Use it if it suits the section. Use no other image file; draw icons as inline SVG."
+            f'The only image file is "public/images/{image}.webp", a picture of '
+            f"{config.design.picture or 'an abstract composition'}, without text. Use it where the "
+            "layout above plans a picture, or else if it suits the section. Never present it as a "
+            "photo of this business. Use no other image file; draw icons as inline SVG."
             if image
             else "There are no image files. Draw icons as inline SVG."
         )
@@ -2319,11 +2332,15 @@ OUTPUT: {_output_contract(config.framework)}
 
         # Description-aware image prompts
         desc_hint = f" — {desc_short}" if desc_short else ""
+        planned = config.design.picture.rstrip(".")
+        limits = f"colours that go with {primary} and {accent}, no text, no letters, no faces"
         images = [
             {
                 "name": "hero-bg",
                 "prompt": (
-                    f"Premium {page_type} website hero background for {site_name}{desc_hint}, "
+                    f"{planned}. Wide picture for the top of a web page, {limits}"
+                    if planned
+                    else f"Premium {page_type} website hero background for {site_name}{desc_hint}, "
                     f"abstract geometric composition with {accent} and {primary} tones, "
                     "cinematic lighting, subtle grain texture, no text, no letters"
                 ),
@@ -2386,7 +2403,10 @@ OUTPUT: {_output_contract(config.framework)}
                 {
                     "name": f"section-{section}",
                     "prompt": (
-                        f"{section_name} section visual for {site_name} {page_type} website{desc_hint}, "
+                        f"{planned}. Picture for the section {section_name} of a web page, "
+                        f"another view than the others, {limits}"
+                        if planned
+                        else f"{section_name} section visual for {site_name} {page_type} website{desc_hint}, "
                         f"abstract representation, {primary} and {accent} color palette, no text"
                     ),
                     "width": 600,
@@ -2657,6 +2677,7 @@ OUTPUT: {_output_contract(config.framework)}
             "}",
             "h1, h2, h3, h4 { font-family: var(--font-heading); text-wrap: balance; }",
             GRID_CSS,
+            *([] if config.source_url else [type_css(config.design.heading_weight)]),
         ]
         css_path.write_text("\n".join(css_lines) + "\n", encoding="utf-8")
 
