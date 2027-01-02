@@ -44,7 +44,8 @@ _DESIGN = {
 
 
 def _section(name, extra=""):
-    return f'<section id="{name}"><h2>Barber</h2>{extra}{_TEXT}</section>'
+    inner = f'<div class="site-width"><h2>Barber</h2>{extra}{_TEXT}</div>'
+    return f'<section id="{name}">{inner}</section>'
 
 
 class _Engine:
@@ -170,7 +171,42 @@ async def test_a_refused_habit_is_written_again_once_and_does_not_reject(tmp_pat
     ],
 )
 def test_refused_habits(html, count):
+    in_column = f'<div class="site-width">{html}</div>'
+    assert len(website_design.refused(in_column)) == count
+
+
+_MENU = '<header><div class="{}"><b>Gadini</b><nav>Prices</nav></div></header>'
+
+
+@pytest.mark.parametrize(
+    "html, count",
+    [
+        (_MENU.format("bar site-width") + _section("hero"), 0),
+        ("<section>" + _MENU.format("site-width") + "<div class='site-width'>A</div></section>", 0),
+        (_MENU.format("bar") + _section("hero"), 1),
+        (_MENU.format("site-width") + "<section><p>Text</p></section>", 1),
+        ("<section><div class='site-width-wide'>Text</div></section>", 1),
+    ],
+)
+def test_content_outside_the_shared_column_is_refused(html, count):
     assert len(website_design.refused(html)) == count
+
+
+async def test_sections_share_one_column(tmp_path):
+    engine = _Engine(hero=["<section id='hero'>" + _TEXT + "</section>", _section("hero")])
+    await _build(tmp_path, engine)
+    first, again = engine.prompts["section_000_hero"]
+    assert 'class="site-width"' in first and "space-between" in first
+    assert "outside the shared column" in again
+    assert ".site-width {" in (tmp_path / "styles.css").read_text(encoding="utf-8")
+
+
+def test_writers_are_told_which_weights_are_loaded():
+    face = "@font-face {{ font-family: 'Lora'; font-style: normal; font-weight: {}; src: url(x) }}"
+    css = "\n".join(face.format(w) for w in (700, 400, 400))
+    assert web_fonts.loaded_weights(css) == {"Lora": ["400", "700"]}
+    tokens = WebsiteGenerator._static_site_tokens(DesignSystem(), WebsiteConfig(font_css=css))
+    assert "Lora is loaded in the weights 400, 700." in tokens
 
 
 async def test_fonts_are_saved_beside_the_page(tmp_path, monkeypatch, real_fonts):

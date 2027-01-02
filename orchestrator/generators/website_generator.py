@@ -70,8 +70,15 @@ from .html_sections import (
     strip_comments,
 )
 from .site_facts import DEFAULT_SECTIONS, FACTS_RULE, invented_facts
-from .web_fonts import save_fonts
-from .website_design import SiteDesign, choose_design, is_open, refused
+from .web_fonts import loaded_weights, save_fonts
+from .website_design import (
+    GRID_CSS,
+    GRID_RULE,
+    SiteDesign,
+    choose_design,
+    is_open,
+    refused,
+)
 
 _COMPONENT_EXTENSIONS = {"react": ".tsx", "svelte": ".svelte", "html": ".html"}
 
@@ -1791,11 +1798,19 @@ OUTPUT: {_output_contract(config.framework)}
             "The page loads both fonts itself: add no font link, @import or @font-face.\n"
             if config.font_css
             else ""
+        ) + "".join(
+            f"{family} is loaded in the weights {', '.join(weights)}. Use no other weight.\n"
+            for family, weights in loaded_weights(config.font_css).items()
         )
         return (
             "DESIGN SYSTEM: styles.css of the page defines these CSS variables. Use them by name, "
             f"such as var(--color-primary), and do not define them again.\n{tokens}\n{loaded}"
-            "Text on --color-primary has the colour --color-on-primary."
+            "Text on --color-primary has the colour --color-on-primary.\n"
+            "styles.css sets the margin and padding of every element to 0. Set the space between "
+            "elements yourself, also between an introduction and the list or line that follows it "
+            "(at least 2rem)."
+            # A copied site keeps the measures of its source.
+            + ("" if config.source_url else f"\n{GRID_RULE}")
         )
 
     @staticmethod
@@ -1847,7 +1862,11 @@ OUTPUT: {_output_contract(config.framework)}
             return (
                 WebsiteGenerator._get_section_guidance(section, config.page_type)
                 + " Begin with a <header> that holds the brand name and a <nav> with links to the "
-                "other sections, usable on a phone."
+                "other sections, usable on a phone. Unless the layout of this section says otherwise, "
+                "the name sits at the left edge of the column and the menu at its right edge: make "
+                "them two children with justify-content: space-between, and put a button for the "
+                "phone menu or a call to action inside the second one, because a third child would "
+                "push the menu to the middle."
             )
         return ""
 
@@ -2640,6 +2659,7 @@ OUTPUT: {_output_contract(config.framework)}
             "  line-height: 1.6;",
             "}",
             "h1, h2, h3, h4 { font-family: var(--font-heading); text-wrap: balance; }",
+            GRID_CSS,
         ]
         css_path.write_text("\n".join(css_lines) + "\n", encoding="utf-8")
 
