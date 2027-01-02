@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import logging
 import sys
+from collections.abc import AsyncIterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -339,13 +341,27 @@ def run() -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+@contextlib.asynccontextmanager
+async def _closing(orch: Any) -> AsyncIterator[None]:
+    """Close the engine's databases after the block, however it ends.
+
+    Their worker threads are non-daemon, so one left open keeps the process alive.
+    """
+    try:
+        yield
+    finally:
+        await orch.state_mgr.close()
+        await orch.cache.close()
+
+
 async def _stream_run(orch: Any, renderer: ProgressRenderer, **run: Any) -> str:
     """Run a project, show its progress and return the status it ended with."""
     status = ""
-    async for event in orch.run_project_streaming(**run):
-        renderer.handle(event)
-        if isinstance(event, ProjectCompletedEvent):
-            status = event.metadata["status"]
+    async with _closing(orch):
+        async for event in orch.run_project_streaming(**run):
+            renderer.handle(event)
+            if isinstance(event, ProjectCompletedEvent):
+                status = event.metadata["status"]
     return status
 
 
@@ -426,11 +442,12 @@ async def _async_resume(args: Any) -> None:
         print(f"Project {args.resume} not found.")
         sys.exit(1)
     print(f"Resuming project {args.resume}...")
-    state = await orch.run_project(
-        existing.project_description,
-        existing.success_criteria,
-        project_id=args.resume,
-    )
+    async with _closing(orch):
+        state = await orch.run_project(
+            existing.project_description,
+            existing.success_criteria,
+            project_id=args.resume,
+        )
     _print_results(state, orch)
     output_dir = args.output_dir or _default_output_dir(args.resume)
     path = write_output_dir(state, output_dir, project_id=args.resume)
@@ -583,10 +600,9 @@ async def _async_dry_run(args: Any) -> None:
     print(f"Criteria: {args.criteria}")
     print("-" * 60)
 
-    plan = await orch.dry_run(args.project, args.criteria)
+    async with _closing(orch):
+        plan = await orch.dry_run(args.project, args.criteria)
     print(plan.render())
-    await orch.state_mgr.close()
-    await orch.cache.close()
 
 
 async def _async_new_project(args: Any) -> None:
@@ -794,7 +810,8 @@ async def _async_visualize(args: Any) -> None:
     orch = Orchestrator(
         budget=budget, max_concurrency=args.concurrency, tracing_cfg=_build_tracing_cfg(args)
     )
-    tasks = await orch._decompose(project_description, success_criteria)
+    async with _closing(orch):
+        tasks = await orch._decompose(project_description, success_criteria)
 
     renderer = DagRenderer(tasks)
     if args.visualize == "mermaid":
@@ -865,13 +882,14 @@ async def _async_speckit_project(args: Any) -> None:
 
     print(f"Starting execution (budget: ${args.budget})...")
     try:
-        state = await orch.run_project_with_tasks(
-            project_description=description,
-            success_criteria=criteria,
-            tasks=tasks,
-            project_id=project_id,
-            constitution=constitution,
-        )
+        async with _closing(orch):
+            state = await orch.run_project_with_tasks(
+                project_description=description,
+                success_criteria=criteria,
+                tasks=tasks,
+                project_id=project_id,
+                constitution=constitution,
+            )
     except Exception as e:
         safe_print(f"\n❌ Error during execution: {e}")
         import traceback
