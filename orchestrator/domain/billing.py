@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 
@@ -18,6 +19,8 @@ def billed_cost(usage: Any) -> float | None:
     OpenRouter puts what it charged in ``usage.cost``. With the user's own provider
     key that is only OpenRouter's fee, and the provider's bill is given next to it.
     """
+    if isinstance(usage, dict):  # read from JSON, not from the SDK
+        usage = SimpleNamespace(**usage)
     cost = _number(getattr(usage, "cost", None))
     if cost is None:
         return None

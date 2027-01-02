@@ -320,7 +320,9 @@ class PreflightValidator:
 
         # Code generation should have code blocks
         if task_type == "code_gen" or task_type == "code_generation":
-            if not any(mark in response for mark in ("```", "def ", "class ", "function ")):
+            # "</" is markup, and a first { or [ is JSON: both are asked for as code.
+            marks = ("```", "def ", "class ", "function ", "</")
+            if not any(m in response for m in marks) and response.strip()[:1] not in ("{", "["):
                 return CheckResult(
                     check_type=CheckType.FORMAT,
                     passed=False,

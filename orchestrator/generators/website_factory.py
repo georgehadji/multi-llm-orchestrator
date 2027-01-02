@@ -414,13 +414,16 @@ async def _build_site_with_generator(spec: SiteSpec, output_dir: Path):
         min_quality=spec.min_quality,
         require_all_checks=spec.require_all_checks,
     )
-    return await generator.generate(
-        design_system=DesignSystem(tone=spec.preset),
-        client_info=ClientInfo(
-            name=spec.company_name or spec.slug,
-            industry=spec.industry,
-            description=spec.description,
-        ),
-        config=config,
-        output_dir=output_dir,
-    )
+    try:
+        return await generator.generate(
+            design_system=DesignSystem(tone=spec.preset),
+            client_info=ClientInfo(
+                name=spec.company_name or spec.slug,
+                industry=spec.industry,
+                description=spec.description,
+            ),
+            config=config,
+            output_dir=output_dir,
+        )
+    finally:
+        await generator.aclose()

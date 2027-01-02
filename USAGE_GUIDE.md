@@ -366,6 +366,10 @@ These apply to `website` and `website-batch`.
   percentages, "500+" counts and ratings that you did not give. A section that has one is written
   again once; if it is still there, the site is rejected (exit `2`) and the claim is printed.
   Other wording is not checked, so read the text before you publish it.
+- **Only parts that work.** An HTML site has no server, so sections get no contact form or
+  newsletter signup unless your description gives an e-mail address for a `mailto:` form. A form
+  without a receiver, or a link to a section that does not exist, also gets the site rejected.
+- **Images.** Each section writer knows its image, and only images the page uses are bought.
 - **Testimonials are not a default section.** Add `testimonials` to the sections when the
   description holds real quotes.
 - **Site address.** Give `--site-url` (`site_url` in a manifest) to get canonical and social

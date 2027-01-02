@@ -60,6 +60,15 @@ def _get_registry():
 
 
 from ..design_system import DesignSystem, QualityReport
+from .html_sections import (
+    image_names,
+    looks_cut_off,
+    namespace_ids,
+    needs_server,
+    rename_id,
+    resolve_images,
+    strip_comments,
+)
 from .site_facts import DEFAULT_SECTIONS, FACTS_RULE, invented_facts
 
 _COMPONENT_EXTENSIONS = {"react": ".tsx", "svelte": ".svelte", "html": ".html"}
@@ -76,7 +85,8 @@ _OUTPUT_CONTRACTS = {
     ),
     "html": (
         "Complete HTML section with inlined CSS. Use semantic HTML5 elements. "
-        "Return a plain HTML + CSS <style> block. No JavaScript framework, no JSX, no React."
+        "Return plain HTML and a CSS <style> block, and vanilla JavaScript in one <script> only "
+        "where it is needed. No JavaScript framework, no JSX, no React."
     ),
 }
 
@@ -94,6 +104,13 @@ def _output_contract(framework: str) -> str:
 
     return _OUTPUT_CONTRACTS[normalize_framework(framework)]
 
+
+_BACKEND_RULES = """9. NEVER embed API keys, secrets, or tokens in client-side code. All API calls
+   requiring credentials MUST route through a backend API handler.
+10. All contact forms and registration endpoints MUST include rate limiting by
+    client IP. Include a rate-limit error state (429 Too Many Requests).
+11. If the page contains auth/registration, include email verification flow:
+    send a verification token after signup before allowing login."""
 
 # Stubs for symbols removed from design_system
 
@@ -196,6 +213,8 @@ class WebsiteConfig:
     allow_training_on_output: bool = False  # True also allows providers that may train on it
     # ── Awwwards design reference (set by WebsiteGenerator.generate, already untrusted-wrapped) ──
     design_reference: str = ""
+    # ── Brand tagline from the content brief (set by WebsiteGenerator.generate) ──
+    tagline: str = ""
     # ── Hero video background ──
     hero_video: bool = False  # Generate an MP4 hero background (image used as poster)
     hero_video_model: str = ""  # OpenRouter video model ID; empty = per-tier auto-select
@@ -262,6 +281,8 @@ class WebsiteBuildResult:
     gate_failures: list[str] = field(default_factory=list)
     # Claims the given description does not support ("section: claim"); they fail the gate.
     invented_facts: list[str] = field(default_factory=list)
+    # Links, forms and requests that cannot work on the built site; they fail the gate too.
+    broken_parts: list[str] = field(default_factory=list)
     min_quality: float = 0.0  # threshold the gate was evaluated against
 
 
@@ -270,6 +291,7 @@ class ContentResearcher:
 
     def __init__(self, nexus_search=None):
         self.nexus_search = nexus_search
+        self.cost_usd = 0.0  # spent on briefs, also on one that could not be read
 
     async def generate_content_brief(
         self,
@@ -346,6 +368,7 @@ Return ONLY valid JSON, no markdown fences."""
                 max_iterations=1,
             )
             result = await engine._execute_task(task)
+            self.cost_usd += getattr(result, "cost_usd", 0) or 0
             if result and result.output:
                 import json
 
@@ -764,6 +787,7 @@ class WebsiteGenerator:
 
         self._registry = _get_registry()()
         self._researcher = ContentResearcher()
+        self._media_cost = 0.0  # images and video
 
     @staticmethod
     def _sanitize_output(raw: str, section_name: str = "") -> tuple[str, list[str]]:
@@ -847,8 +871,12 @@ class WebsiteGenerator:
         if fixed_tls > 0:
             warnings.append(f"converted {fixed_tls} template literal(s) to string concat")
 
-        # 4. Detect truncation: check balanced braces (string/comment-aware)
-        unbalanced = _count_unbalanced_braces(cleaned)
+        # 4. Detect truncation. An HTML answer ends with a short closing tag, and holds
+        #    apostrophes that the brace counter would read as strings.
+        is_html = cleaned.startswith("<")
+        if is_html and looks_cut_off(cleaned):
+            warnings.append("output appears truncated (unfinished markup)")
+        unbalanced = 0 if is_html else _count_unbalanced_braces(cleaned)
         if unbalanced != 0:
             warnings.append(f"unbalanced braces (net {unbalanced:+d}) — output may be truncated")
 
@@ -861,7 +889,7 @@ class WebsiteGenerator:
             last_line == "exit",
             len(last_line) < 10 and ("<" in last_line or "{" in last_line),
         ]
-        if any(truncation_signs):
+        if not is_html and any(truncation_signs):
             warnings.append("output appears truncated (incomplete last line)")
 
         # Check for minimum viable output
@@ -956,7 +984,7 @@ class WebsiteGenerator:
                     id_counts[el_id] = id_counts.get(el_id, 0) + 1
                     seen_ids.add(el_id)
                 href = d.get("href") or ""
-                if href.startswith("#") and len(href) > 1:
+                if href.startswith("#") and href.lower() not in ("#", "#top"):  # browsers know #top
                     anchor_refs.append((href[1:], self.getpos()[0]))
 
             def handle_starttag(self, tag: str, attrs: list) -> None:
@@ -1068,6 +1096,10 @@ class WebsiteGenerator:
             content_brief = await self._researcher.generate_content_brief(
                 client_info, engine=self._engine, config=config
             )
+
+            tagline = getattr(content_brief, "tagline", "") or ""
+            if not invented_facts(tagline, self._known_facts(client_info, config, None)):
+                config.tagline = tagline
 
             # ── Step 1.4: Awwwards design reference (flag-gated, never fatal) ──
             config.design_reference = await self._design_reference(client_info, config)
@@ -1181,20 +1213,25 @@ class WebsiteGenerator:
 
                                 ext = _component_extension(config.framework)
                                 # Checked in HTML only: in TSX, text and code cannot be told apart.
-                                invented = (
-                                    invented_facts(cleaned, known_facts) if ext == ".html" else []
-                                )
-                                if invented and attempt == 0:
+                                invented: list[str] = []
+                                broken: list[str] = []
+                                if ext == ".html":
+                                    cleaned = strip_comments(cleaned)
+                                    invented = invented_facts(cleaned, known_facts)
+                                    broken = needs_server(cleaned)
+                                if (invented or broken) and attempt == 0:
                                     logger.info(
-                                        f"  ↻ {section_name}: retrying without {'; '.join(invented)}"
+                                        f"  ↻ {section_name}: retrying without {'; '.join(invented + broken)}"
                                     )
                                     task.prompt += (
-                                        "\n\nYour last answer stated these things, which nobody "
-                                        "provided. Write the section again without them:\n- "
-                                        + "\n- ".join(invented)
+                                        "\n\nYour last answer held these things, which nobody "
+                                        "provided or which cannot work on a static site. Write the "
+                                        "section again without them:\n- "
+                                        + "\n- ".join(invented + broken)
                                     )
                                     continue
                                 result.invented_facts += [f"{section_name}: {f}" for f in invented]
+                                result.broken_parts += [f"{section_name}: {b}" for b in broken]
 
                                 comp_path = output_dir / "components" / f"{section_name}{ext}"
                                 comp_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1266,6 +1303,22 @@ class WebsiteGenerator:
                 config=config,
             )
 
+            index_path = output_dir / "index.html"
+            if config.framework == "html" and self._engine:
+                result.broken_parts += [
+                    issue
+                    for issue in self._validate_html_structure(index_path.read_text("utf-8"))
+                    if "dead anchor" in issue
+                ]
+                if not missing:
+                    # The page holds every section now. Left beside it, the pieces would be
+                    # published, and audited as pages of their own.
+                    components_dir = output_dir / "components"
+                    for section in set(config.sections):
+                        (components_dir / f"{section}.html").unlink(missing_ok=True)
+                    if not any(components_dir.iterdir()):
+                        components_dir.rmdir()
+
             # Step 6.5: Install deps + build-verify + auto-fix errors (needs the
             # assembled project from Step 6).
             if config.framework in ("next.js", "react"):
@@ -1291,8 +1344,9 @@ class WebsiteGenerator:
                     "WebsiteQualityValidator not available — skipping quality validation"
                 )
                 quality_report = None
-            if result.invented_facts:
+            if result.invented_facts or result.broken_parts:
                 result.gate_failures += [f"Invented fact in {f}" for f in result.invented_facts]
+                result.gate_failures += [f"Cannot work: {b}" for b in result.broken_parts]
                 result.quality_gate_passed = False
 
             # Step 6.7: Format generated assets (prettier for web, black/ruff
@@ -1342,7 +1396,16 @@ class WebsiteGenerator:
             except Exception as fallback_err:
                 logger.warning(f"Fallback write also failed: {fallback_err}")
 
+        # Sections were added as they came in; the brief and the media are paid for too.
+        result.total_cost += self._researcher.cost_usd + self._media_cost
         return result
+
+    async def aclose(self) -> None:
+        """Close the engine and the caches. An open one keeps the finished process alive."""
+        for resource in (self._engine, getattr(self, "_img_cache", None)):
+            close = getattr(resource, "close", None)
+            if close is not None:
+                await close()
 
     @staticmethod
     def _known_facts(client_info, config, extraction_data) -> str:
@@ -1516,6 +1579,9 @@ class WebsiteGenerator:
 
         # ── SECTION-TYPE GUIDANCE — tells LLM what each section should be ──
         section_guidance = self._get_section_guidance(section, config.page_type)
+        is_html = config.framework == "html"
+        if is_html:
+            section_guidance = self._static_site_guidance(section, config) or section_guidance
 
         # ── LIBRARY AWARENESS — tells LLM what 3D/animation libraries are available ──
         library_context = ""
@@ -1626,18 +1692,66 @@ RULES:
 6. Animations must respect prefers-reduced-motion.
 7. Mobile-first responsive design.
 8. All <img> tags MUST include loading="lazy" and decoding="async".
-9. NEVER embed API keys, secrets, or tokens in client-side code. All API calls
-   requiring credentials MUST route through a backend API handler.
-10. All contact forms and registration endpoints MUST include rate limiting by
-    client IP. Include a rate-limit error state (429 Too Many Requests).
-11. If the page contains auth/registration, include email verification flow:
-    send a verification token after signup before allowing login.
+{self._static_site_rules(section, config) if is_html else _BACKEND_RULES}
 
 {FACTS_RULE}
 
 OUTPUT: {_output_contract(config.framework)}
 {'Only the HTML content (no ``` fences).' if config.framework == 'html' else 'Export as default export. Include TypeScript types.'}
 """
+
+    @staticmethod
+    def _section_image(section: str, config: WebsiteConfig) -> str | None:
+        """Name of the image made for a section, or None when it gets none."""
+        if config.image_model == "none":
+            return None
+        if "hero" in section.lower():
+            return "hero-bg"
+        return f"section-{section}" if section in config.sections[:4] else None
+
+    @classmethod
+    def _static_site_rules(cls, section: str, config: WebsiteConfig) -> str:
+        """Rules for a page that is only files: what exists, and what cannot work."""
+        image = cls._section_image(section, config)
+        image_rule = (
+            f'The only image file is "public/images/{image}.webp", an abstract picture without '
+            "text. Use it if it suits the section. Use no other image file; draw icons as inline SVG."
+            if image
+            else "There are no image files. Draw icons as inline SVG."
+        )
+        links = ", ".join(f"#{name}" for name in config.sections)
+        return (
+            "9. This is a static site: HTML, CSS and vanilla JavaScript files, with no server. Write "
+            "no server code, in comments either. Write no form, newsletter signup or request to an "
+            "API, unless the project description gives an e-mail address to use in a mailto: "
+            "action.\n"
+            f'10. The sections of the page are {links}. Give this one id="{section}". Link only to '
+            "these, or to an id inside this section.\n"
+            f"11. {image_rule}"
+        )
+
+    @staticmethod
+    def _static_site_guidance(section: str, config: WebsiteConfig) -> str:
+        """Guidance for the sections that differ on a static site, or ""."""
+        name = section.lower()
+        if "contact" in name:
+            return (
+                "CONTACT SECTION: Show the address, phone, e-mail, opening hours and social links "
+                "that the brief gives, with tel: and mailto: links. If it gives no way to get in "
+                "touch, say where the business is and do not promise a reply."
+            )
+        if "footer" in name:
+            return (
+                "FOOTER SECTION: Brand name, links to the sections of the page, and copyright. "
+                "Use multi-column layout. Include a back-to-top link to #top."
+            )
+        if config.sections and section == config.sections[0]:
+            return (
+                WebsiteGenerator._get_section_guidance(section, config.page_type)
+                + " Begin with a <header> that holds the brand name and a <nav> with links to the "
+                "other sections, usable on a phone."
+            )
+        return ""
 
     @staticmethod
     def _get_section_guidance(section: str, page_type: str) -> str:
@@ -2001,6 +2115,7 @@ OUTPUT: {_output_contract(config.framework)}
                 ),
                 timeout=self._HERO_VIDEO_TIMEOUT_S,
             )
+            self._media_cost += getattr(result, "cost_usd", 0) or 0
             if result.success:
                 logger.info("WebsiteGenerator: hero video generated via %s", model)
                 return True
@@ -2166,6 +2281,13 @@ OUTPUT: {_output_contract(config.framework)}
                 }
             )
 
+        if config.framework == "html":
+            # Buy only the pictures that the sections show, and the ones in the page head.
+            used = {"favicon", "apple-touch-icon", "og-image"}
+            for component in (output_dir / "components").glob("*.html"):
+                used |= image_names(component.read_text(encoding="utf-8"))
+            images = [image for image in images if image["name"] in used]
+
         success_count = 0
         total = len(images)
         models_used = set()
@@ -2202,6 +2324,7 @@ OUTPUT: {_output_contract(config.framework)}
 
         gen_results = await asyncio.gather(*[_gen_one(img) for img in images])
         for result, name, img_model in gen_results:
+            self._media_cost += getattr(result, "cost_usd", 0) or 0
             if result and result.success:
                 success_count += 1
                 logger.debug("Generated: %s (%s via %s)", name, result.mime_type, img_model)
@@ -2327,63 +2450,7 @@ OUTPUT: {_output_contract(config.framework)}
             "body_inner": body_inner.strip(),
         }
 
-    @staticmethod
-    def _namespace_colliding_ids(components: list[tuple[str, str]]) -> list[tuple[str, str]]:
-        """Prefix ids that collide *across* section components with their section.
-
-        Each section is generated as a standalone document whose ids (e.g.
-        ``three-canvas``) are unique within itself but collide once merged into
-        one page. ``getElementById`` then returns only the first match, silently
-        breaking every later section's canvas/3D init. This rewrites only the
-        colliding ids, per-section, across every reference form within that same
-        component (``id=``, CSS/anchor ``#id``, ``getElementById('id')``) so
-        intra-component wiring stays correct.
-
-        Args:
-            components: list of ``(section_stem, html)`` pairs.
-
-        Returns:
-            New list of ``(section_stem, html)`` with collisions namespaced.
-            Returned unchanged (same objects) when there are no collisions.
-        """
-        import re
-
-        id_pat = re.compile(r'id=["\']([A-Za-z][\w-]*)["\']')
-
-        # Which components contain each id?
-        ids_per: list[set[str]] = []
-        presence: dict[str, set[int]] = {}
-        for i, (_stem, html) in enumerate(components):
-            ids = set(id_pat.findall(html))
-            ids_per.append(ids)
-            for el_id in ids:
-                presence.setdefault(el_id, set()).add(i)
-
-        colliding = {el_id for el_id, idxs in presence.items() if len(idxs) > 1}
-        if not colliding:
-            return components
-
-        out: list[tuple[str, str]] = []
-        for i, (stem, html) in enumerate(components):
-            local = ids_per[i] & colliding
-            new_html = html
-            # Longest ids first so a shorter id never rewrites a longer one that
-            # shares its prefix (e.g. three-canvas vs three-canvas-bg).
-            for el_id in sorted(local, key=len, reverse=True):
-                new_id = f"{stem}-{el_id}"
-                esc = re.escape(el_id)
-                # id="x" / id='x' (quote-bounded → exact match)
-                new_html = re.sub(rf'(id=["\']){esc}(["\'])', rf"\g<1>{new_id}\g<2>", new_html)
-                # #x in CSS / href / querySelector — not followed by word char or hyphen
-                new_html = re.sub(rf"#{esc}(?![\w-])", f"#{new_id}", new_html)
-                # getElementById('x') / ("x")
-                new_html = re.sub(
-                    rf'(getElementById\(\s*["\']){esc}(["\']\s*\))',
-                    rf"\g<1>{new_id}\g<2>",
-                    new_html,
-                )
-            out.append((stem, new_html))
-        return out
+    _namespace_colliding_ids = staticmethod(namespace_ids)
 
     @staticmethod
     def _inject_section_id(body_inner: str, stem: str) -> str:
@@ -2414,6 +2481,19 @@ OUTPUT: {_output_contract(config.framework)}
             injected = f'<{tag}{attrs} id="{stem}">'
             return body_inner[: m.start()] + injected + body_inner[m.end() :]
         return body_inner
+
+    @staticmethod
+    def _name_section(html: str, stem: str) -> str:
+        """Give the wrapper the id other sections link to, in place of one the writer chose."""
+        import re
+
+        if re.search(rf"""\bid=["']{re.escape(stem)}["']""", html):
+            return html
+        wrapper = re.search(r"""<section\b[^>]*\bid=["']([\w-]+)["']""", html, re.IGNORECASE)
+        first = re.search(r"<section\b", html, re.IGNORECASE)
+        if wrapper is None or first is None or wrapper.start() != first.start():
+            return html  # no id on the wrapper yet: _inject_section_id adds it
+        return rename_id(html, wrapper.group(1), stem)
 
     def _assemble_page(
         self,
@@ -2523,7 +2603,8 @@ OUTPUT: {_output_contract(config.framework)}
 
         # page_type-aware JSON-LD
         json_ld_type, json_ld_category = _page_type_schema(page_type, site_name)
-        page_title = f"{name_attr} — {page_type.title()}"
+        tagline = getattr(config, "tagline", "") or page_type.title()
+        page_title = f"{name_attr} — {html_lib.escape(tagline)}"
 
         # Only SoftwareApplication carries applicationCategory / operatingSystem /
         # offers — emitting them on Organization/WebSite/etc. is invalid schema.
@@ -2615,7 +2696,16 @@ OUTPUT: {_output_contract(config.framework)}
             # sections (e.g. every section's id="three-canvas") so each section's
             # getElementById/canvas init targets its own element.
             raw_components = [(sf.stem, sf.read_text(encoding="utf-8")) for sf in ordered]
+            raw_components = [
+                (stem, self._name_section(strip_comments(html), stem))
+                for stem, html in raw_components
+            ]
             namespaced = self._namespace_colliding_ids(raw_components)
+
+            def _image_href(stem: str) -> str | None:
+                return _asset_href(stem, (".webp", ".png", ".jpg", ".svg"))
+
+            namespaced = [(stem, resolve_images(html, _image_href)) for stem, html in namespaced]
 
             for stem, html in namespaced:
                 parts = self._extract_html_component_parts(html)
