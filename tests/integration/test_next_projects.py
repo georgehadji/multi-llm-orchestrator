@@ -13,6 +13,7 @@ from orchestrator.application.plan_check import plan_gaps
 from orchestrator.application.project_finisher import ProjectFinisher
 from orchestrator.application.project_layout import share_layout
 from orchestrator.application.project_runner import _detect_primary_language
+from orchestrator.application.web_kinds import web_kind
 from orchestrator.budget import Budget
 from orchestrator.cache import DiskCache
 from orchestrator.domain.ports import ProjectProbeResult
@@ -157,8 +158,8 @@ def _check(**changes: str) -> list[str]:
 
 
 def test_which_requests_are_next_projects():
-    assert web.is_next_request(REQUEST)
-    assert not web.is_next_request("FastAPI backend with a Next.js frontend")
+    assert web_kind(REQUEST) == OLD
+    assert web_kind("FastAPI backend with a Next.js frontend") is None
     assert _detect_primary_language(f"{REQUEST}, responsive layout") == "typescript"
 
 
@@ -183,12 +184,12 @@ def test_a_plan_without_its_pages_is_incomplete_and_paths_get_their_place():
         p: Task(id=p, type=TaskType.CODE_GEN, prompt="x", target_path=p)
         for p in ("app/layout.tsx", "./components/cart.tsx", "tests/cart.test.ts", "package.json")
     }
-    web.place_under_src(tasks)
+    OLD.place(tasks)
     paths = [task.target_path for task in tasks.values()]
     assert paths[:3] == ["src/app/layout.tsx", "src/components/cart.tsx", "tests/cart.test.ts"]
-    (gap,) = plan_gaps(tasks, REQUEST, web=True)
+    (gap,) = plan_gaps(tasks, REQUEST, OLD)
     assert "src/app/page.tsx" in gap
-    assert share_layout(tasks) and "package.json" not in tasks
+    assert share_layout(tasks, REQUEST) and "package.json" not in tasks
     assert "next/font/google" in str(tasks["app/layout.tsx"].context)
     assert "app.database" not in str(tasks["app/layout.tsx"].context)
 

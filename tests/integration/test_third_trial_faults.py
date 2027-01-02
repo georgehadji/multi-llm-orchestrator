@@ -16,7 +16,7 @@ import pytest
 from orchestrator.analysis.assumption_gate import surface_assumptions
 from orchestrator.application.decomposer import Decomposer
 from orchestrator.application.decomposer_service import decompose_project
-from orchestrator.application.plan_check import missing_parts
+from orchestrator.application.plan_check import missing_parts, save_plan_answer
 from orchestrator.application.project_finisher import ProjectFinisher
 from orchestrator.application.project_layout import share_layout
 from orchestrator.budget import Budget
@@ -102,6 +102,16 @@ async def test_a_plan_that_was_cut_off_is_not_used(tmp_path):
     saved = sorted((tmp_path / "cache" / "plans").glob("*.txt"))
     assert len(saved) == 2
     assert "finish_reason: length" in saved[0].read_text() and cut in saved[0].read_text()
+
+
+def test_saved_answers_sort_by_time_when_the_second_changes(tmp_path, monkeypatch):
+    """The second and its fraction came from two looks at the clock."""
+    second = 1_800_000_000 * 10**9
+    for text, moment in (("first", second - 1), ("second", second + 1)):
+        monkeypatch.setattr("time.time_ns", lambda moment=moment: moment)
+        save_plan_answer(text, "m")
+    saved = sorted((tmp_path / "cache" / "plans").glob("*.txt"))
+    assert [path.read_text().split()[-1] for path in saved] == ["first", "second"]
 
 
 async def test_an_incomplete_plan_is_asked_for_again_with_the_reason():

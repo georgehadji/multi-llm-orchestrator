@@ -14,8 +14,9 @@ from ..application.project_layout import (
     web_entry,
 )
 from ..application.project_settings import settings_of
-from ..application.web_project import is_web, settings_files, test_files, web_stack
-from ..domain.project_commands import MIGRATE
+from ..application.static_site import StaticSite
+from ..application.web_kinds import WebKind, kind_of_files
+from ..domain.project_commands import MIGRATE, PAGE_SCRIPT, SERVE_SITE, TEST_SITE
 from ..models import ProjectState
 from ..safety.secure_execution import SecurePath
 from .assembler import emit_docker_files
@@ -29,9 +30,10 @@ def write_planned_project(out: Path, state: ProjectState, delivery: Any = None) 
     *delivery* is the run's DeliveryReport; the README repeats what it found.
     """
     files, entry = project_files(state), ""
-    if is_web(files):
-        files = {**settings_files(files, web_stack(state.project_description)), **files}
-        files["README.md"] = _web_readme(state, files, delivery)
+    web = kind_of_files(files, state.project_description)
+    if web is not None:
+        files = {**web.settings(files), **getattr(delivery, "made", {}), **files}
+        files["README.md"] = _web_readme(state, files, delivery, web)
     else:
         run, dev = requirements(files)
         entry = web_entry(files)
@@ -68,12 +70,28 @@ def _ending(state: ProjectState, delivery: Any) -> list[str]:
     return [*lines, f"Build status: {state.status.value}. Details are in summary.json.", ""]
 
 
-def _web_readme(state: ProjectState, files: dict[str, str], delivery: Any) -> str:
+def _web_readme(state: ProjectState, files: dict[str, str], delivery: Any, web: WebKind) -> str:
+    if isinstance(web, StaticSite):
+        lines = [*_heading(state, delivery), "## Run", "", "```", SERVE_SITE, "```", ""]
+        lines += ["The website is then on http://localhost:8000. Opening the files directly does"]
+        lines += ["not work, because browsers load its scripts only from a web server.", ""]
+        lines += ["To publish it, copy the folder to any web host. There is nothing to build.", ""]
+        if PAGE_SCRIPT in files:
+            lines += [
+                "## Change the data",
+                "",
+                "Edit the files in data/, then run this to write the",
+            ]
+            lines += ["pages again. It needs Node.js 22 or later.", ""]
+            lines += ["```", f"node {PAGE_SCRIPT}", "```", ""]
+        if web.has_tests(files):
+            lines += ["## Test", "", "Needs Node.js 22 or later.", "", "```", TEST_SITE, "```", ""]
+        return "\n".join([*lines, *_ending(state, delivery)])
     lines = [*_heading(state, delivery), "Needs Node.js 20.9 or later.", "", "## Run", ""]
     lines += ["```", "npm install", "npm run dev", "```", ""]
     lines += ["The website is then on http://localhost:3000.", ""]
     lines += ["## Run in production", "", "```", "npm run build", "npm start", "```", ""]
-    if test_files(files):
+    if web.has_tests(files):
         lines += ["## Test", "", "```", "npm test", "```", ""]
     return "\n".join([*lines, *_ending(state, delivery)])
 

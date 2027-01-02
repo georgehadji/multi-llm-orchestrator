@@ -13,6 +13,7 @@ from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from ..domain.ports import ProjectProbePort, ProjectProbeResult
 from ..models import Task, TaskType
 from ..scaffold.templates.nextjs import FILES as _SCAFFOLD
 from .project_layout import LayoutKind, Problem, unwritten
@@ -96,6 +97,71 @@ class WebStack:
         """What the authors of the files must know."""
         return LayoutKind(_GENERATED, self._fill(_WRITING_RULES), python=False)
 
+    def place(self, tasks: Mapping[str, Task]) -> None:
+        """Move planned files to where the settings files expect them."""
+        for task in tasks.values():
+            if task.type == TaskType.CODE_GEN and task.target_path:
+                task.target_path = under_src(task.target_path.removeprefix("./"))
+
+    def missing(self, paths: Collection[str]) -> list[str]:
+        """Return the files that no Next.js project can do without."""
+        return [
+            f"no file is {path}, which every Next.js project needs"
+            for path in ("src/app/layout.tsx", "src/app/page.tsx")
+            if path not in paths
+        ]
+
+    def settings(self, files: Mapping[str, str]) -> dict[str, str]:
+        """Return the settings files that *files* lack, package.json included."""
+        return settings_files(files, self)
+
+    def has_tests(self, files: Collection[str]) -> bool:
+        """True when Jest has tests to run."""
+        return any(re.search(r"\.(?:test|spec)\.[jt]sx?$", path) for path in files)
+
+    def exports(self, files: Mapping[str, str]) -> str:
+        """List what each file exports, for the author of a repair."""
+        return "\n".join(
+            f"- {path}: {', '.join(sorted(exported_names(text) or ()))}"
+            for path, text in files.items()
+            if path.endswith(_CODE) and _top(path) == "src"
+        )
+
+    def check(self, files: Mapping[str, str], planned: Mapping[str, Task]) -> list[Problem]:
+        """Return what does not fit together. Nothing is run."""
+        return check_web_files(files, planned, self)
+
+    async def try_out(
+        self, probe: ProjectProbePort, files: Mapping[str, str]
+    ) -> tuple[list[Problem], ProjectProbeResult | None]:
+        """Install, build, start and test the project."""
+        whole = {**self.settings(files), **files}
+        result = await probe.try_out_web(whole, pages(files), self.has_tests(files))
+        if result is None or result.installed is None:
+            return [], result
+        said = ""
+        if not result.installed:
+            wrong = lost_packages(result.error, files)
+            if wrong:
+                return wrong, result
+            said = "the packages cannot be installed"
+        elif result.built is False:
+            wrong = type_errors(result.error, files)
+            if wrong:
+                return wrong, result
+            said = "the project does not build"
+        elif result.started is False:
+            said = "the server does not show every page"
+        elif result.tests_ok is False:
+            said = f"tests fail ({result.tests_summary})"
+        if not said:
+            return [], result
+        return [Problem(blame(result.error, files), f"{said}:\n{result.error}")], result
+
+    def verdict(self, probe: ProjectProbeResult | None, whole: bool) -> list[str]:
+        """Return no lines of its own: the usual ones fit."""
+        return []
+
 
 _NEXT_VERSIONS = {14: "^14.2.35", 15: "^15.5.31", 16: "^16.5.3"}
 _USUAL_NEXT = max(_NEXT_VERSIONS)
@@ -178,14 +244,6 @@ _REMOTE_IMAGE = re.compile(
 )
 
 
-def is_next_request(description: str) -> bool:
-    """True when *description* asks for a Next.js project and for no Python one."""
-    text = description.lower()
-    return bool(re.search(r"\bnext\.?js\b", text)) and not re.search(
-        r"\b(?:python|fastapi|django|flask)\b", text
-    )
-
-
 def is_web(paths: Collection[str]) -> bool:
     """True when these are the files of a Next.js project."""
     return any(path.startswith("src/app/") and path.endswith(_CODE) for path in paths)
@@ -198,15 +256,6 @@ def under_src(path: str) -> str:
 
 def _top(path: str) -> str:
     return PurePosixPath(path).parts[0]
-
-
-def missing_pages(paths: Collection[str]) -> list[str]:
-    """Return the files that no Next.js project can do without."""
-    return [
-        f"no file is {path}, which every Next.js project needs"
-        for path in ("src/app/layout.tsx", "src/app/page.tsx")
-        if path not in paths
-    ]
 
 
 # ── The files that are the same for every project ────────────────────────────
@@ -307,11 +356,6 @@ def _is_test(path: str) -> bool:
     return _top(path) in ("tests", "__tests__") or ".test." in path or ".spec." in path
 
 
-def test_files(files: Collection[str]) -> list[str]:
-    """Return the files that Jest runs."""
-    return [path for path in files if re.search(r"\.(?:test|spec)\.[jt]sx?$", path)]
-
-
 def pages(files: Collection[str]) -> list[str]:
     """Return the address of every page without a parameter in it."""
     found = []
@@ -327,9 +371,14 @@ def pages(files: Collection[str]) -> list[str]:
 # ── Checking the files against each other ────────────────────────────────────
 
 
+def without_comments(text: str) -> str:
+    """Return JavaScript or TypeScript code without its comments."""
+    return _COMMENT.sub("", text)
+
+
 def imports_of(text: str) -> Iterator[tuple[str, list[str]]]:
     """Yield (source, imported names) of every import. "default" is the default export."""
-    for match in _IMPORT.finditer(_COMMENT.sub("", text)):
+    for match in _IMPORT.finditer(without_comments(text)):
         source = match["source"] or match["bare"] or match["call"]
         names: list[str] = []
         clause = match["names"] or ""
@@ -347,7 +396,7 @@ def imports_of(text: str) -> Iterator[tuple[str, list[str]]]:
 
 def exported_names(text: str) -> set[str] | None:
     """Return what a TypeScript file exports, or None when that cannot be known."""
-    code = _COMMENT.sub("", text)
+    code = without_comments(text)
     if _UNKNOWN_EXPORTS.search(code):
         return None
     names = set(_EXPORT.findall(code))
@@ -447,15 +496,6 @@ def _blocked_images(files: Mapping[str, str]) -> list[Problem]:
     return [Problem(config or user, message, "" if config else "next.config.mjs")]
 
 
-def exports_list(files: Mapping[str, str]) -> str:
-    """List what each file exports, for the author of a repair."""
-    return "\n".join(
-        f"- {path}: {', '.join(sorted(exported_names(text) or ()))}"
-        for path, text in files.items()
-        if path.endswith(_CODE) and _top(path) == "src"
-    )
-
-
 # ── What a failed step says ──────────────────────────────────────────────────
 
 _TYPE_ERROR = re.compile(r"^([\w./@()\[\]-]+\.[jt]sx?)\((\d+),\d+\): error (.+(?:\n  .+)*)", re.M)
@@ -490,10 +530,3 @@ def lost_packages(log: str, files: Mapping[str, str]) -> list[Problem]:
         if path.endswith(_CODE)
         for package in sorted({_package(source) for source, _ in imports_of(text)} & lost)
     ]
-
-
-def place_under_src(tasks: Mapping[str, Task]) -> None:
-    """Move planned files to where the settings files expect them."""
-    for task in tasks.values():
-        if task.type == TaskType.CODE_GEN and task.target_path:
-            task.target_path = under_src(task.target_path.removeprefix("./"))

@@ -884,6 +884,7 @@ class ProjectProbeResult:
     tests_failed: int = 0
     tests_summary: str = ""
     error: str = ""
+    tests_error: str = ""  # only when it is told apart from *error*
 
 
 @dataclass(frozen=True)
@@ -919,6 +920,14 @@ class ProjectProbePort(Protocol):
         entry: str,
         test_requirements: list[str],
     ) -> ProjectProbeResult | None: ...
+
+    async def try_out_site(
+        self, files: Mapping[str, str], pages: list[str], others: list[str], has_tests: bool
+    ) -> ProjectProbeResult | None: ...
+
+    async def run_page_script(
+        self, files: Mapping[str, str], script: str
+    ) -> tuple[dict[str, str] | None, str]: ...
 
     async def try_out_web(
         self, files: Mapping[str, str], pages: list[str], has_tests: bool

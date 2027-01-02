@@ -18,7 +18,7 @@ from ..domain.exceptions import OrchestratorError
 from ..models import Model, estimate_cost
 from .plan_check import plan_gaps, save_plan_answer
 from .project_layout import LAYOUT_RULES
-from .web_project import is_next_request, place_under_src, web_stack
+from .web_kinds import web_kind
 
 if TYPE_CHECKING:
     from ..models import Task
@@ -64,7 +64,8 @@ async def decompose_project(
     """
     # ── Inject language hint from project_context into description ──────
     enhanced_project = project
-    if project_context is not None:
+    web = web_kind(project) if app_profile is None else None
+    if project_context is not None and web is None:
         try:
             tech_stack = getattr(project_context, "tech_stack", None) or []
             if tech_stack:
@@ -80,9 +81,9 @@ async def decompose_project(
         except Exception:
             pass
 
-    request, web = "", app_profile is None and is_next_request(project)
-    if web or (app_profile is None and _is_python(project_context)):
-        rules = web_stack(project).planning_rules if web else LAYOUT_RULES
+    request = ""
+    if web is not None or (app_profile is None and _is_python(project_context)):
+        rules = web.planning_rules if web is not None else LAYOUT_RULES
         enhanced_project = f"{enhanced_project}\n\n{rules}"
         request = f"{project}\n{criteria}"
 
@@ -90,8 +91,8 @@ async def decompose_project(
         tasks = await _structured_plan(description, criteria, model, client, charge_fn)
         if not tasks:
             tasks = await ask_decomposer(description)
-        if web:
-            place_under_src(tasks)
+        if web is not None:
+            web.place(tasks)
         return tasks
 
     async def ask_decomposer(description: str) -> dict[str, Task]:
@@ -108,14 +109,14 @@ async def decompose_project(
         return fallback_tasks
 
     tasks = await plan(enhanced_project)
-    gaps = plan_gaps(tasks, request, web=web)
+    gaps = plan_gaps(tasks, request, web)
     if gaps:
         logger.warning("The plan is incomplete, so it is asked for again: %s", "; ".join(gaps))
         told = "\n".join(f"- {gap}" for gap in gaps)
         tasks = await plan(
             f"{enhanced_project}\n\nAn earlier plan was refused:\n{told}\nReturn a complete plan."
         )
-        gaps = plan_gaps(tasks, request, web=web)
+        gaps = plan_gaps(tasks, request, web)
     if gaps:
         raise OrchestratorError(f"The plan is incomplete, so nothing was built: {'; '.join(gaps)}")
     return tasks
