@@ -26,19 +26,25 @@ _WANTS_TESTS = re.compile(
 _NO_TESTS = re.compile(r"\b(?:no|without|skip)(?: \w+)? tests?\b")
 
 
-def missing_parts(paths: Collection[str], request: str) -> list[str]:
+def missing_parts(paths: Collection[str], request: str, web: WebKind | None = None) -> list[str]:
     """Return what the project asks for by name and no file in *paths* provides."""
     text = request.lower()
+    no_tests = "no file holds the tests that the project asks for"
+    wants_tests = _WANTS_TESTS.search(text) and not _NO_TESTS.search(text)
+    if web is not None:
+        # Each kind knows how its test files are named.
+        return [
+            *web.missing(paths),
+            *([no_tests] if wants_tests and not web.has_tests(paths) else []),
+        ]
     names = [PurePosixPath(path) for path in paths]
     missing = []
     if "fastapi" in text and not any(path.name == "main.py" for path in names):
         missing.append("no file creates the server (app/main.py)")
-    if (
-        _WANTS_TESTS.search(text)
-        and not _NO_TESTS.search(text)
-        and not any(is_test(str(path)) and path.name.startswith("test_") for path in names)
+    if wants_tests and not any(
+        is_test(str(path)) and path.name.startswith("test_") for path in names
     ):
-        missing.append("no file holds the tests that the project asks for")
+        missing.append(no_tests)
     if "alembic" in text and not any(
         path.suffix == ".py" and "versions" in path.parts for path in names
     ):
@@ -58,7 +64,7 @@ def plan_gaps(
     ]
     paths = [task.target_path for task in tasks.values() if task.target_path]
     if web is not None:
-        gaps += web.missing(paths)
+        gaps += missing_parts(paths, request, web)
     elif request and any(path.endswith(".py") for path in paths):
         gaps += missing_parts(paths, request)
     return gaps

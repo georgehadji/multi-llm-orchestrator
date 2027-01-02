@@ -44,7 +44,8 @@ def write_planned_project(out: Path, state: ProjectState, delivery: Any = None) 
         SecurePath(out, path)  # raises for a path outside the project
         target = out / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        # The same line endings on every computer, as the project's own scripts write them.
+        target.write_text(text, encoding="utf-8", newline="\n")
     written = list(files)
     if entry:
         serve = f"uvicorn {entry} --host 0.0.0.0 --port 8000"

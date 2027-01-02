@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -25,10 +26,11 @@ from orchestrator.engine import Orchestrator
 from orchestrator.entrypoints.cli_dispatch import _closing, _finish_planned
 from orchestrator.infrastructure.llm_client import APIResponse
 from orchestrator.infrastructure.sandboxes.docker_sandbox import _docker_available
-from orchestrator.infrastructure.sandboxes.project_probe import DockerProjectProbe
+from orchestrator.infrastructure.sandboxes.project_probe import DockerProjectProbe, _write
 from orchestrator.infrastructure.state import StateManager
 from orchestrator.models import Model, ProjectStatus, Task, TaskType
 from orchestrator.output_writer import write_output_dir
+from orchestrator.project_mgmt.planned import write_planned_project
 
 from .test_third_trial_faults import _plan, _result, _state
 
@@ -58,7 +60,8 @@ def _page(title: str, body: str, script: str) -> str:
 
 
 SHOP = {
-    "css/styles.css": "body { margin: 0; background: url('../images/shirt.svg') no-repeat; }",
+    "css/styles.css": "body { margin: 0; background: url('../images/shirt.svg') no-repeat; } "
+    "#products { min-height: 20rem; }",
     "images/shirt.svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>',
     "data/products.json": '[{"id": "1", "name": "Shirt", "price": 20, "image": "images/shirt.svg"}]',
     "js/cart.js": "export const total = (lines) => lines.reduce((sum, l) => sum + l.price * l.count, 0);",
@@ -119,16 +122,19 @@ def test_which_requests_are_plain_sites(request_text, kind):
     assert type(web_kind(request_text)) is kind
 
 
-def test_the_plan_writes_styles_and_scripts_before_pages():
+def test_the_plan_writes_scripts_then_pages_then_styles():
     assert _detect_primary_language(REQUEST) == "html"
     tasks = {
         path: Task(id=path, type=TaskType.CODE_GEN, prompt="x", target_path=f"./{path}")
         for path in [*reversed(SHOP), "package.json"]
     }
+    tasks["index.html"].dependencies = ["css/styles.css"]  # the plan may say the opposite
     SITE.place(tasks)
     assert plan_gaps(tasks, REQUEST, SITE) == []
     assert share_layout(tasks, REQUEST) and "package.json" not in tasks
-    assert {"css/styles.css", "js/home.js"} <= set(tasks["index.html"].dependencies)
+    assert "js/home.js" in tasks["index.html"].dependencies
+    assert "css/styles.css" not in tasks["index.html"].dependencies
+    assert {"index.html", "product.html", "js/home.js"} <= set(tasks["css/styles.css"].dependencies)
     assert "css/styles.css" not in tasks["tests/cart.test.js"].dependencies
     assert "no CDN" in str(tasks["index.html"].context)
     del tasks["index.html"]
@@ -178,6 +184,74 @@ def test_the_report_says_what_was_not_tested():
     assert [line.count("not tested") for line in skipped] == [1, 1]
     opened = DeliveryReport(web=SITE, probe=ProjectProbeResult(installed=True, started=True))
     assert "not tested, the project has none" in " ".join(opened.lines())
+
+
+@pytest.mark.parametrize("wanted", ["Unit tests cover the cart", "Nothing else"])
+async def test_tests_for_node_count_as_tests(wanted):
+    state = _state(SHOP)
+    state.success_criteria = wanted
+    report = await ProjectFinisher(AsyncMock(), Budget()).finish(state)
+    assert report.ok, report.lines()
+    untested = {path: text for path, text in SHOP.items() if "test" not in path}
+    state = _state(untested)
+    state.success_criteria = wanted
+    report = await ProjectFinisher(AsyncMock(), Budget()).finish(state)
+    assert report.ok is (wanted == "Nothing else")
+    tasks = {p: Task(id=p, type=TaskType.CODE_GEN, prompt="x", target_path=p) for p in untested}
+    assert bool(plan_gaps(tasks, wanted, SITE)) is not report.ok
+
+
+def test_data_planned_as_another_type_can_be_repaired():
+    tasks = {p: Task(id=p, type=TaskType.CODE_GEN, prompt="x", target_path=p) for p in SHOP}
+    tasks["data/products.json"].type = TaskType.DATA_EXTRACT
+    tasks["check"] = Task(id="check", type=TaskType.EVALUATE, prompt="x", target_path="js/cart.js")
+    assert share_layout(tasks, REQUEST)
+    assert tasks["data/products.json"].type == TaskType.CODE_GEN
+    assert tasks["check"].type == TaskType.EVALUATE
+    assert "You write data/products.json" in str(tasks["data/products.json"].context)
+    assert "index.html" in tasks["product.html"].dependencies
+
+
+def test_written_files_have_the_same_line_endings_everywhere(tmp_path, monkeypatch):
+    """Windows turned each line ending into two characters, and then into three."""
+    ends = []
+    write = Path.write_text
+
+    def note(self, text, *args, newline=None, **kwargs):
+        ends.append(newline)
+        return write(self, text, *args, newline=newline, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", note)
+    write_planned_project(tmp_path, _state(SHOP))
+    _write(tmp_path, {"a.html": "x"})
+    assert set(ends) == {"\n"}
+
+
+@pytest.mark.skipif(not _docker_available(), reason="needs a running Docker")
+async def test_the_browser_finds_what_jumps_and_what_is_out_of_view():
+    tall = '<nav><ol><li>Home</li></ol></nav><img src="images/shirt.svg" alt="" style="width:100%">'
+    state = _state(
+        {
+            **SHOP,
+            "css/styles.css": "body { margin: 0; }",
+            "js/home.js": """
+const list = document.querySelector('#products');
+await new Promise((done) => setTimeout(done, 100));
+for (let n = 0; n < 30; n += 1) list.append(Object.assign(document.createElement('li'), { textContent: n }));""",
+            "index.html": SHOP["index.html"].replace(
+                '<img src="images/shirt.svg" alt="">', "<p>More</p>" * 20
+            ),
+            "product.html": _page("Product", f"{tall}<button>Add to cart</button>", "cart.js"),
+        }
+    )
+    problems, _ = await ProjectFinisher(AsyncMock(), Budget(), DockerProjectProbe())._look(state)
+    (problem,) = problems
+    assert problem.path == "css/styles.css"
+    assert "index.html: at 1440 pixels wide: the content moves" in problem.message
+    assert "fill in: ul#products" in problem.message
+    assert "product.html: at 1440 pixels wide: the buy button is" in problem.message
+    assert "375 pixels wide: the buy button" not in problem.message
+    assert "shows list numbers" in problem.message
 
 
 @pytest.mark.skipif(not _docker_available(), reason="needs a running Docker")
@@ -237,7 +311,8 @@ def test_the_page_script_is_planned_like_a_page():
     assert "scripts/build-pages.js" in SITE.planning_rules
     tasks = {p: Task(id=p, type=TaskType.CODE_GEN, prompt="x", target_path=p) for p in PAGED}
     assert share_layout(tasks, REQUEST)
-    assert "css/styles.css" in tasks["scripts/build-pages.js"].dependencies
+    assert "index.html" in tasks["scripts/build-pages.js"].dependencies
+    assert "scripts/build-pages.js" in tasks["css/styles.css"].dependencies
     # The pages are not there yet, so a link to one is no fault.
     assert SITE.check(PAGED, tasks) == []
 

@@ -42,3 +42,7 @@ def test_truncated_think_with_score_phrase_does_not_grab_reasoning_number():
 def test_plain_json_and_text_still_work():
     assert _score('{"score": 0.7}') == pytest.approx(0.7)
     assert _score("Overall score: 0.8") == pytest.approx(0.8)
+
+
+def test_a_null_score_gives_the_default():
+    assert _score('{"score": null}') == pytest.approx(0.5)

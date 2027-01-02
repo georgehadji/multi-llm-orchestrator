@@ -54,3 +54,7 @@ class TestDefaultDesignRubric:
 
     def test_system_prompt_non_empty(self):
         assert "design reviewer" in DefaultDesignRubric.SYSTEM_PROMPT.lower()
+
+    def test_parse_score_null_defaults_half(self):
+        """A null score lost the whole critique."""
+        assert DefaultDesignRubric().parse_score('{"score": null, "top_fixes": ["x"]}') == 0.5
