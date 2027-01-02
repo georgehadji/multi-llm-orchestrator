@@ -4,10 +4,14 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 if sys.version_info >= (3, 11):
     import tomllib
 else:
     import tomli as tomllib
+
+pytestmark = pytest.mark.unit
 
 _PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
 
