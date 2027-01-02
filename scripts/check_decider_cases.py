@@ -1,6 +1,11 @@
 """Checks every label of decider_cases.py by running the code. Needs node."""
 
-import json, subprocess, tempfile, sqlite3, re, sys
+import json
+import subprocess
+import tempfile
+import sqlite3
+import re
+import sys
 from pathlib import Path
 from decimal import Decimal as D
 from html.parser import HTMLParser
@@ -190,7 +195,10 @@ def contact(c):
             tags.append((tag, dict(a)))
 
     H().feed(c)
-    g = lambda n: [a for x, a in tags if x == n]
+
+    def g(n):
+        return [a for x, a in tags if x == n]
+
     fs = g("input") + g("textarea")
     fo = {a["for"] for a in g("label")}
     em = [a for a in fs if a["name"] == "email"][0]
@@ -205,15 +213,15 @@ def contact(c):
     ]
 
 
-V = dict(
-    slug=slug,
-    limiter=limiter,
-    tasks=tasks,
-    invoice=invoice,
-    cart=cart,
-    filter=filt,
-    contact=contact,
-)
+V = {
+    "slug": slug,
+    "limiter": limiter,
+    "tasks": tasks,
+    "invoice": invoice,
+    "cart": cart,
+    "filter": filt,
+    "contact": contact,
+}
 V["import"] = imp
 bad = n = q = 0
 for case in CASES:
