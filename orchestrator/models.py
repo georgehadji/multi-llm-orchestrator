@@ -241,6 +241,7 @@ class Model(Enum):
     GPT_5_4_CODEX = "openai/gpt-5.3-codex"
     RING_2_6_1T = "inclusionai/ring-2.6-1t"
     MINIMAX_M3 = "minimax/minimax-m3"
+    MINIMAX_M4 = "minimax/minimax-m4"
     QWEN_3_7_PLUS = "qwen/qwen3.7-plus"
     GPT_5_4_NANO = "openai/gpt-5.4-nano"
     GEMMA_4_31B = "google/gemma-4-31b-it"
@@ -488,6 +489,7 @@ COST_TABLE: dict[Model, CostDict] = {
     Model.GPT_5_4_CODEX: {"input": 1.75, "output": 14.00},
     Model.RING_2_6_1T: {"input": 0.075, "output": 0.625},
     Model.MINIMAX_M3: {"input": 0.30, "output": 1.20},
+    Model.MINIMAX_M4: {"input": 0.80, "output": 3.10},
     Model.QWEN_3_7_PLUS: {"input": 0.32, "output": 1.28},
     Model.GPT_5_4_NANO: {"input": 0.20, "output": 1.25},
     Model.GEMMA_4_31B: {"input": 0.059, "output": 0.098},
@@ -676,6 +678,7 @@ CONTEXT_WINDOWS: dict[Model, int] = {
     Model.GPT_5_4_CODEX: 131072,
     Model.RING_2_6_1T: 1048576,
     Model.MINIMAX_M3: 200000,
+    Model.MINIMAX_M4: 1000000,
     Model.QWEN_3_7_PLUS: 65536,
     Model.GPT_5_4_NANO: 131072,
     Model.GEMMA_4_31B: 8192,
@@ -1029,6 +1032,7 @@ _MODEL_MAX_TOKENS_RAW = {
     "XIAOMI_MIMO_V2_5_PRO": 8192,
     # MiniMax M3
     "MINIMAX_M3": 8192,
+    "MINIMAX_M4": 8192,
     # Qwen 3.7 Plus
     "QWEN_3_7_PLUS": 8192,
     "QWEN_3_7_FLASH": 8192,

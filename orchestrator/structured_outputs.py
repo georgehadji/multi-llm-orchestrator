@@ -22,7 +22,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 # Import orchestrator models for type compatibility
-from .domain.reasoning_room import with_reasoning_room
+from .domain.reasoning_room import with_reasoning_effort, with_reasoning_room
 from .domain.task_factory import VALIDATOR_INSTRUCTION, max_output_tokens, offered_validators
 from .models import TaskType, Task
 from .constants import OPENROUTER_API_BASE
@@ -373,6 +373,7 @@ class TaskDecomposer(StructuredClient):
             f"Decomposition token budget: {required_tokens} (complexity: {complexity_score:.2f})"
         )
 
+        body = with_reasoning_effort(model, extra_body)
         try:
             # Call with Instructor (automatic validation + retries)
             result = await client.chat.completions.create(
@@ -388,7 +389,7 @@ class TaskDecomposer(StructuredClient):
                 max_tokens=with_reasoning_room(model, required_tokens),
                 max_retries=max_retries,
                 # This call bypasses UnifiedClient, so the policies' fields are added here.
-                **({"extra_body": extra_body} if extra_body else {}),
+                **({"extra_body": body} if body else {}),
             )
             return result
         except AssertionError as e:

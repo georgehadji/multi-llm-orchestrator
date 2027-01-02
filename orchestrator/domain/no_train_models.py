@@ -63,6 +63,7 @@ NO_TRAIN_MODEL_IDS: frozenset[str] = frozenset(
         "minimax/minimax-m2.5",
         "minimax/minimax-m2.7",
         "minimax/minimax-m3",
+        "minimax/minimax-m4",
         "mistralai/mistral-large-2512",
         "moonshotai/kimi-k2.5",
         "moonshotai/kimi-k2.6",

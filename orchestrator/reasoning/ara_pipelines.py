@@ -3396,6 +3396,7 @@ class PersuasionDefensePipeline(BasePipeline):
             prompt=user,
             max_tokens=2000,
             temperature=0.2,
+            task_type=TaskType.EVALUATE,
         )
         claims = []
         for claim in self._entries(response.text, "claims"):
@@ -3437,6 +3438,7 @@ class PersuasionDefensePipeline(BasePipeline):
             prompt=user,
             max_tokens=2000,
             temperature=0.1,
+            task_type=TaskType.EVALUATE,
         )
         scores: dict[int, float] = {}
         for verdict in self._entries(response.text, "verdicts"):
@@ -3485,6 +3487,7 @@ class PersuasionDefensePipeline(BasePipeline):
             prompt=user,
             max_tokens=1000,
             temperature=0.2,
+            task_type=TaskType.EVALUATE,
         )
         data = self._extract_json(response.text) or {}
         conflicts = data.get("conflicts")

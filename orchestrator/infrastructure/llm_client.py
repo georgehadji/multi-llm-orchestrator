@@ -10,7 +10,11 @@ from openai.types.chat import ChatCompletion
 
 from ..domain.billing import billed_cost
 from ..domain.model_registry import resolve_retired
-from ..domain.reasoning_room import with_reasoning_room, with_reasoning_time
+from ..domain.reasoning_room import (
+    with_reasoning_effort,
+    with_reasoning_room,
+    with_reasoning_time,
+)
 from ..domain.services.config_services import CostService
 from ..log_config import get_logger
 from ..models import ROUTING_TABLE, Model, Provider, TaskType, get_provider
@@ -390,16 +394,18 @@ class UnifiedClient:
         # Pop other non-standard arguments from older client interface
         # Callers ask for retries by name; the SDK does the retrying.
         kwargs["max_retries"] = kwargs.pop("retries", _MAX_RETRIES)
-        kwargs.pop("task_type", None)
+        task_type = kwargs.pop("task_type", None)
         kwargs.pop("response_schema", None)
         kwargs.pop("fallback_models", None)
         kwargs.pop("policy", None)
         if use_openai_direct:
             kwargs["openai_direct"] = True
-        elif not use_deepseek_direct and (required := self.openrouter_body()):
-            body = dict(kwargs.get("extra_body") or {})
-            body["provider"] = {**(body.get("provider") or {}), **required["provider"]}
-            kwargs["extra_body"] = body
+        elif not use_deepseek_direct:
+            body = with_reasoning_effort(model_id, kwargs.pop("extra_body", None), task_type)
+            if required := self.openrouter_body():
+                body["provider"] = {**(body.get("provider") or {}), **required["provider"]}
+            if body:
+                kwargs["extra_body"] = body
 
         try:
             async with (await self.circuit_breakers.get(model_id)).context():
