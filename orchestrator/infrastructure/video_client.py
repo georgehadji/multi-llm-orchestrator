@@ -33,6 +33,7 @@ from typing import Any
 import httpx
 
 from ..domain.model_registry import ModelRegistry
+from ..domain.billing import billed_cost
 from ..domain.no_train_models import no_training_request
 from ..constants import OPENROUTER_API_BASE as OPENROUTER_BASE
 
@@ -170,12 +171,18 @@ class VideoGenClient:
                     logger.error("Video gen failed: %s", last_error)
                     continue
 
-                url, data_uri_bytes = self._find_video_url(response.json())
+                answer = response.json()
+                url, data_uri_bytes = self._find_video_url(answer)
                 if not url and data_uri_bytes is None:
                     last_error = "No video URL in response"
                     continue
 
-                result = VideoGenResult(success=True, model=model, output_path=output_path)
+                result = VideoGenResult(
+                    success=True,
+                    model=model,
+                    output_path=output_path,
+                    cost_usd=billed_cost(answer.get("usage")) or 0.0,
+                )
                 if data_uri_bytes is not None:
                     result.video_data = data_uri_bytes
                 else:

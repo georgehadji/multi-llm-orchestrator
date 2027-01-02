@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from ..domain.billing import billed_cost
 from ..domain.no_train_models import no_training_request
 from ..constants import OPENROUTER_API_BASE as OPENROUTER_BASE
 
@@ -323,7 +324,13 @@ class ImageGenClient:
 
         return None
 
-    def _parse_response(
+    def _parse_response(self, data: dict[str, Any], output_path: Path | None) -> ImageGenResult:
+        """Read the image, and what the call cost, from an OpenRouter response."""
+        result = self._find_image(data, output_path)
+        result.cost_usd = billed_cost(data.get("usage")) or 0.0
+        return result
+
+    def _find_image(
         self,
         data: dict[str, Any],
         output_path: Path | None,

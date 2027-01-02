@@ -1,0 +1,93 @@
+"""
+Making separately written HTML sections work as one static page.
+
+Each section is its own model answer, so nobody but this module sees that two of
+them use one id, that a link points at nothing, or that a form posts to a server
+which a plain HTML site does not have.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+
+_CODE_OR_COMMENT = re.compile(
+    r"(<(script|style)\b.*?</\2\s*>)|<!--.*?-->", re.DOTALL | re.IGNORECASE
+)
+_FORM = re.compile(r"<form\b[^>]*>", re.IGNORECASE)
+_WORKING_ACTION = re.compile(r"""\baction\s*=\s*["'](?:mailto:|https?://)""", re.IGNORECASE)
+_ID = re.compile(r"""\bid=["']([A-Za-z][\w-]*)["']""")
+_ID_REFERENCES = r"\b(?:for|form|list|headers|aria-[a-z]+)"
+_IMAGE = re.compile(r"(?:\.?/)?public/images/([\w-]+)\.\w+")
+_NO_IMAGE = "missing-image:"
+
+
+def strip_comments(html: str) -> str:
+    """Remove HTML comments, which every visitor can read, and leave scripts and styles."""
+    return _CODE_OR_COMMENT.sub(lambda m: m.group(1) or "", html)
+
+
+def looks_cut_off(html: str) -> bool:
+    """True when an HTML answer stops in the middle."""
+    low = html.lower()
+    return not low.rstrip().endswith(">") or any(
+        len(re.findall(rf"<{tag}\b", low)) > low.count(f"</{tag}")
+        for tag in ("section", "style", "script")
+    )
+
+
+def needs_server(html: str) -> list[str]:
+    """Parts of *html* that cannot work on a site without a server."""
+    faults = [
+        "a form that no server receives"
+        for form in _FORM.findall(html)
+        if not _WORKING_ACTION.search(form)
+    ]
+    if re.search(r"""["'`]/api/""", html):
+        faults.append("a request to /api/, which does not exist")
+    return list(dict.fromkeys(faults))
+
+
+def rename_id(html: str, old: str, new: str, *, links: bool = True) -> str:
+    """Rename an id wherever one section uses it; ``links=False`` leaves ``href="#old"``."""
+    esc = re.escape(old)
+    html = re.sub(rf"""(\bid=["']){esc}(["'])""", rf"\g<1>{new}\g<2>", html)
+    before = "" if links else r"""(?<!href=["'])"""
+    html = re.sub(rf"{before}#{esc}(?![\w-])", f"#{new}", html)
+    html = re.sub(rf"""(getElementById\(\s*["']){esc}(["']\s*\))""", rf"\g<1>{new}\g<2>", html)
+    return re.sub(
+        rf"""({_ID_REFERENCES}=["'])([^"']*)""",
+        lambda m: m.group(1) + " ".join(new if i == old else i for i in m.group(2).split(" ")),
+        html,
+    )
+
+
+def namespace_ids(components: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Give ids that several sections share a section prefix, so each keeps its own.
+
+    A section's own name is the address other sections link to. It stays with that
+    section, and links to it are left alone everywhere.
+    """
+    names = {stem for stem, _ in components}
+    ids = [set(_ID.findall(html)) for _, html in components]
+    shared = {i for own in ids for i in own if sum(i in other for other in ids) > 1}
+    out: list[tuple[str, str]] = []
+    for (stem, html), own in zip(components, ids):
+        # Longest first: a short id must not rewrite a longer one that starts with it.
+        for el_id in sorted(own, key=len, reverse=True):
+            if el_id != stem and (el_id in shared or el_id in names):
+                html = rename_id(html, el_id, f"{stem}-{el_id}", links=el_id not in names)
+        out.append((stem, html))
+    return out
+
+
+def image_names(html: str) -> set[str]:
+    """Names, without extension, of the site's own images that *html* uses."""
+    return set(_IMAGE.findall(html))
+
+
+def resolve_images(text: str, find: Callable[[str], str | None]) -> str:
+    """Point image references at the files that were made, and drop those that were not."""
+    text = _IMAGE.sub(lambda m: find(m.group(1)) or f"{_NO_IMAGE}{m.group(1)}", text)
+    text = re.sub(rf"<img\b[^>]*{_NO_IMAGE}[^>]*>", "", text, flags=re.IGNORECASE)
+    return re.sub(rf"""url\(\s*["']?{_NO_IMAGE}[\w-]+["']?\s*\)""", "none", text)

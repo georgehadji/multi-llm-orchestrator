@@ -154,12 +154,15 @@ def execute(args) -> None:
     )
 
     async def _run():
-        return await gen.generate(
-            design_system=design_system,
-            client_info=client_info,
-            config=config,
-            output_dir=output_dir,
-        )
+        try:
+            return await gen.generate(
+                design_system=design_system,
+                client_info=client_info,
+                config=config,
+                output_dir=output_dir,
+            )
+        finally:
+            await gen.aclose()
 
     result = asyncio.run(_run())
 
@@ -200,8 +203,8 @@ def _report(result, output_dir: Path) -> None:
             print(f"     - {failure}")
 
     if result.quality_gate_passed is False:
-        if result.invented_facts:
-            print("[GATE FAILED] the site states facts that the description does not give")
+        if result.invented_facts or result.broken_parts:
+            print("[GATE FAILED] the site has invented facts or parts that cannot work (see above)")
         elif report is not None:
             print(f"[GATE FAILED] score {report.score:.2f} < required {result.min_quality:.2f}")
         else:
