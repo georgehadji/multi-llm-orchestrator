@@ -17,6 +17,7 @@ import hashlib
 import logging
 import time
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from typing import Any, Awaitable, Callable, cast
 
 from ..domain.testing_models import CheckScope, Workspace
@@ -48,6 +49,8 @@ class VerificationCheck:
     """Optional shell command or label for audit receipts."""
     scope: CheckScope = CheckScope.ARTIFACT
     """Scope of the check — ARTIFACT (default) or WORKSPACE (needs materialized tree)."""
+    python_only: bool = False
+    """True for a check that reads the artifact as Python. It skips every other kind of file."""
 
 
 @dataclass
@@ -140,6 +143,7 @@ class VerificationGate:
         workspace: Workspace | None = None,
         *,
         non_blocking: set[str] | None = None,
+        target_path: str = "",
     ) -> GateResult:
         """Run all checks against *artifact*; return aggregated GateResult.
 
@@ -158,6 +162,7 @@ class VerificationGate:
                 receipts but excluded from the score computation (E-6 shadow
                 mode: the check runs and its outcome is visible, but it does
                 not floor the score yet).
+            target_path: The file the artifact is for, when known.
 
         Returns:
             GateResult with backward-compat checks/reasons/score plus
@@ -177,8 +182,23 @@ class VerificationGate:
             # The policy names the checks that veto; a recommended one is advice.
             non_blocking |= set(effective_policy.checks) - effective_policy.required_checks
 
+        suffix = PurePosixPath(target_path).suffix.lower()
+        other_file = suffix not in ("", ".py", ".pyi")
+
         # First, run all registered checks
         for check in self._checks:
+            if check.python_only and other_file:
+                passed_map[check.name] = True  # not failed, just not applicable
+                receipts.append(
+                    ExecutionReceipt(
+                        check_name=check.name,
+                        outcome=CheckOutcome.NOT_RUN,
+                        reason=f"{target_path} is not a Python file",
+                        artifact_hash=artifact_hash,
+                        command=check.command,
+                    )
+                )
+                continue
             # Skip WORKSPACE-scoped checks when no workspace is provided
             if check.scope == CheckScope.WORKSPACE and workspace is None:
                 passed_map[check.name] = True  # not failed, just not applicable

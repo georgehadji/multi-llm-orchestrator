@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from orchestrator.crosscutting.config import flags
 from orchestrator.budget import Budget
 from orchestrator.domain.exceptions import BudgetExceededError
 from orchestrator.engine import Orchestrator
@@ -84,7 +85,8 @@ def _is_verifier(system: str | None) -> bool:
 # ── DA-05: the verifier's calls are paid calls ───────────────────────────────
 
 
-async def test_every_paid_call_is_charged_to_the_budget(make):
+async def test_every_paid_call_is_charged_to_the_budget(make, monkeypatch):
+    monkeypatch.setattr(flags, "claim_check_enabled", True)
     paid: list = []
 
     async def call(model=None, prompt="", system="", **_k):

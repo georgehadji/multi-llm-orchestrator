@@ -46,7 +46,12 @@ def _readme(state: ProjectState, files: dict[str, str], entry: str, delivery: An
     ]
     if entry:
         steps.append(f"uvicorn {entry}")
-    lines = [f"# {title[:100]}", "", "## Run", "", "```", *steps, "```", ""]
+    lines = [f"# {title[:100]}", ""]
+    if delivery is not None and not delivery.ok:
+        lines += ["**This project is not finished.** See the checks at the end.", ""]
+    lines += ["## Run", "", "```", *steps, "```", ""]
+    if not entry and any("fastapi" in text for text in files.values()):
+        lines += ["There is no start command: the file that creates the server is missing.", ""]
     if entry:
         lines += ["The API is then on http://127.0.0.1:8000, its documentation on /docs.", ""]
     if any(is_test(path) for path in files):

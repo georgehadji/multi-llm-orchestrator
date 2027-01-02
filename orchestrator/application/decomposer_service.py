@@ -14,6 +14,7 @@ import logging
 from typing import TYPE_CHECKING, Any, Callable
 
 from ..domain.billing import billed_cost
+from ..domain.reasoning_room import with_reasoning_room
 from ..models import Model, estimate_cost
 from .project_layout import LAYOUT_RULES
 
@@ -87,7 +88,10 @@ async def decompose_project(
             decomposer_inst = TaskDecomposer(api_client=client)  # type: ignore[no-untyped-call]
             decomp_model = model.value
             logger.info("Using Instructor for structured decomposition with %s", decomp_model)
-            billed = None
+            # This call goes past the client, so its cost is charged here. Every answer
+            # counts, also one that could not be used and was asked for again. Instructor
+            # replaces `usage` afterwards, and the amount is lost with it.
+            bills: list[float | None] = []
             try:
                 result = await decomposer_inst.decompose(
                     project_description=enhanced_project,
@@ -95,26 +99,25 @@ async def decompose_project(
                     model=decomp_model,
                     max_retries=1,
                     extra_body=client.openrouter_body(),
+                    on_response=lambda answer: bills.append(
+                        billed_cost(getattr(answer, "usage", None))
+                    ),
                 )
-                answer = getattr(result, "_raw_response", None)
-                billed = billed_cost(getattr(answer, "usage", None))
             finally:
-                # The Instructor fast path issues its own raw API call (TaskDecomposer
-                # builds a direct AsyncOpenAI client, bypassing UnifiedClient's cost
-                # tracking), so charge what the answer says it cost, else an estimate. The call is paid for
-                # even when it fails, so charge on failure too.
-                # shortcut: one estimate even when max_retries made a second call.
+                estimate = estimate_cost(
+                    model,
+                    (len(enhanced_project) + len(criteria)) // 4,
+                    with_reasoning_room(
+                        decomp_model,
+                        decomposer_inst._calculate_decomposition_tokens(enhanced_project),
+                    ),
+                )
+                # A call that gave no answer may have been billed too.
+                cost = sum(estimate if b is None else b for b in bills or [None])
                 try:
-                    if billed is not None:
-                        await charge_fn(billed)
-                    est_input_tokens = (len(enhanced_project) + len(criteria)) // 4
-                    est_output_tokens = decomposer_inst._calculate_decomposition_tokens(
-                        enhanced_project
-                    )
-                    if billed is None:
-                        await charge_fn(estimate_cost(model, est_input_tokens, est_output_tokens))
+                    await charge_fn(cost)
                 except Exception:
-                    logger.debug("charge_fn failed for Instructor decomposition", exc_info=True)
+                    logger.warning("The planning call was not charged", exc_info=True)
             tasks = {task.id: task for task in result.to_tasks()}
             logger.info("Instructor decomposition succeeded: %d tasks", len(tasks))
             return tasks

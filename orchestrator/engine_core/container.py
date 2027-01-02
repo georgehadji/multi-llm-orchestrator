@@ -424,6 +424,8 @@ class ServiceContainer:
         ara_strategy: Any,
         validator: Any,
         tests_first: Any = None,
+        review_client: Any = None,
+        write_reserve: Any = None,
     ) -> Any:
         """
         Build a pipeline stage by class, using its ``build_kwargs`` classmethod.
@@ -447,6 +449,8 @@ class ServiceContainer:
             "ara_strategy": ara_strategy,
             "validator": validator,
             "tests_first": tests_first,
+            "review_client": review_client or client,
+            "write_reserve": write_reserve,
         }
         builder = getattr(cls, "build_kwargs", None)
         if builder is not None:
@@ -711,6 +715,10 @@ class ServiceContainer:
             guard=task_guard,
             telemetry=telemetry,
         )
+        from ..application.budgeted_client import BudgetedClient
+        from ..application.write_reserve import WriteReserve
+
+        write_reserve = WriteReserve(budget)
         evaluator = EvaluatorService(
             client=client,
             budget=budget,
@@ -718,14 +726,14 @@ class ServiceContainer:
             telemetry=telemetry,
             verification_gate=verification_gate,
             gate_non_blocking=gate_non_blocking,
+            write_reserve=write_reserve,
         )
         generator = GeneratorService(
             decompose_fn=None,  # assigned later
         )
 
         # Engine core components
-        from ..application.budgeted_client import BudgetedClient
-
+        review_client = BudgetedClient(client, budget, "cross_review")
         decomposer = Decomposer(client=client, selector=selector, tracer=tracer)
         architect = Architect(client=BudgetedClient(client, budget, "decomposition"))
 
@@ -862,6 +870,8 @@ class ServiceContainer:
                     ara_strategy,
                     validator,
                     tests_first,
+                    review_client,
+                    write_reserve,
                 )
                 for stage_cls in discovered
             ]
@@ -873,21 +883,22 @@ class ServiceContainer:
                     selector=selector,
                     vs_sampler=vs_sampler,
                     tests_first=tests_first,
-                ),
-                CritiqueStage(
-                    client=client,
-                    budget=budget,
-                    get_reviewer_fn=selector.reviewer,
-                    lsp_validator=lsp_validator,
-                    vs_sampler=vs_sampler,
+                    write_reserve=write_reserve,
                 ),
                 EvaluateStage(evaluator=evaluator),
                 ValidateStage(),
-                PersuasionDefenseStage(ara_integration=ara),
+                PersuasionDefenseStage(**PersuasionDefenseStage.build_kwargs(ara=ara)),
                 PreflightStage(validator=validator, tests_first=tests_first),
+                CritiqueStage(
+                    client=review_client,
+                    get_reviewer_fn=selector.reviewer,
+                    lsp_validator=lsp_validator,
+                    vs_sampler=vs_sampler,
+                    write_reserve=write_reserve,
+                ),
                 SelfConsistencyStage(
-                    quality_threshold=0.7,
                     ara_strategy=ara_strategy,
+                    write_reserve=write_reserve,
                 ),
             ]
 
@@ -968,6 +979,7 @@ class ServiceContainer:
             event_bus=event_bus,
             dashboard=None,  # wired later
             budget=budget,
+            write_reserve=write_reserve,
         )
 
         # Semantic cache — real SemanticCache wired by Orchestrator if needed;

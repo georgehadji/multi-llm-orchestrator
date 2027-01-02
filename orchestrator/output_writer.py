@@ -53,6 +53,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .domain.task_outcome import was_scored
 from .application.project_layout import is_planned
 from .models import ProjectState, TaskType
 
@@ -708,7 +709,8 @@ def _write_summary_json(
                 "prompt": task.prompt if task else "",
                 "status": s,
                 "score": round(result.score, 4),
-                "scored": "not_scored" not in result.metadata,
+                "scored": was_scored(result),
+                "stop_reason": result.metadata.get("stop_reason"),
                 "model_used": (
                     result.model_used.value
                     if hasattr(result.model_used, "value")
@@ -726,7 +728,10 @@ def _write_summary_json(
                     "output": result.tokens_used.get("output", 0),
                 },
                 "phase_tokens": result.metadata.get("phase_tokens", {}),
-                "deterministic_check_passed": result.deterministic_check_passed,
+                # None: there is no output that could have been checked.
+                "deterministic_check_passed": (
+                    result.deterministic_check_passed if (result.output or "").strip() else None
+                ),
                 "degraded_fallback_count": result.degraded_fallback_count,
                 "attempt_history": [
                     {
@@ -756,7 +761,9 @@ def _write_summary_json(
             "tasks_completed": completed,
             "tasks_failed": failed,
             "tasks_degraded": degraded,
-            "total_cost_usd": round(total_cost, 6),
+            # The bill of the run: the tasks, and the planning before them.
+            "total_cost_usd": round(max(total_cost, state.budget.spent_usd), 6),
+            "tasks_cost_usd": round(total_cost, 6),
             "total_input_tokens": total_input_tokens,
             "total_output_tokens": total_output_tokens,
             "average_score": round(sum(scores) / len(scores), 4) if scores else 0.0,

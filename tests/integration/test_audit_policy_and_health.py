@@ -309,7 +309,9 @@ def structured_call(monkeypatch):
         sent.append(model)
         raise RuntimeError("stop here")
 
-    api = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    api = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create)), on=lambda *_a: None
+    )
     monkeypatch.setattr(structured_outputs.TaskDecomposer, "get_client", lambda *_a: api)
     monkeypatch.setattr(structured_outputs.TaskDecomposer, "_assess_complexity", lambda *_a: 0.9)
     return sent

@@ -22,10 +22,11 @@ Usage:
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+import re
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import yaml
 
@@ -259,6 +260,17 @@ class ArchitectureAnalyzer:
         ],
     }
 
+    # Databases a project may name: how they are written, and their kind.
+    NAMED_DATABASES: ClassVar[dict[str, tuple[str, DatabaseType]]] = {
+        "sqlite": (r"\bsqlite", DatabaseType.RELATIONAL),
+        "postgresql": (r"\bpostgres", DatabaseType.RELATIONAL),
+        "mysql": (r"\bmysql\b", DatabaseType.RELATIONAL),
+        "mariadb": (r"\bmariadb\b", DatabaseType.RELATIONAL),
+        "mongodb": (r"\bmongo", DatabaseType.DOCUMENT),
+        "neo4j": (r"\bneo4j\b", DatabaseType.GRAPH),
+        "influxdb": (r"\binflux", DatabaseType.TIME_SERIES),
+    }
+
     # Technology recommendations based on project type
     TECH_STACKS = {
         "web_api": TechnologyStack(
@@ -319,6 +331,11 @@ class ArchitectureAnalyzer:
         # Determine project type and stack
         project_type = self._detect_project_type(text)
         stack = self.TECH_STACKS.get(project_type, self.TECH_STACKS["web_api"])
+        named = self._named_databases(text)
+        if database_type == DatabaseType.NONE:
+            stack = replace(stack, databases=[])
+        elif named:
+            stack = replace(stack, databases=named)
 
         # Generate constraints
         constraints = self._generate_constraints(style, paradigm)
@@ -383,8 +400,21 @@ class ArchitectureAnalyzer:
         else:
             return APIStyle.REST
 
+    @classmethod
+    def _named_databases(cls, text: str) -> list[str]:
+        """Return the databases that the project asks for by name, the first one first."""
+        found = [
+            (match.start(), name)
+            for name, (pattern, _) in cls.NAMED_DATABASES.items()
+            if (match := re.search(pattern, text))
+        ]
+        return [name for _, name in sorted(found)]
+
     def _detect_database_type(self, text: str) -> DatabaseType:
         """Detect database type."""
+        named = self._named_databases(text)
+        if named:
+            return self.NAMED_DATABASES[named[0]][1]
         # Check for explicit "no database" indicators
         no_db_indicators = [
             "no database",
@@ -400,7 +430,9 @@ class ArchitectureAnalyzer:
         if any(phrase in text for phrase in no_db_indicators):
             return DatabaseType.NONE
 
-        if any(word in text for word in ["mongodb", "document", "json"]):
+        if any(
+            word in text for word in ["document database", "document store", "document-oriented"]
+        ):
             return DatabaseType.DOCUMENT
         elif any(word in text for word in ["redis", "cache", "key-value"]):
             return DatabaseType.KEY_VALUE
@@ -948,7 +980,7 @@ Choose the best options based on the project requirements. Be specific and pract
             quality_gates=quality_gates,
             _llm_generated=True,
             _llm_optimized=False,
-            _llm_model=model.value,
+            _llm_model=ARCHITECTURE_MODEL.value,
         )
 
     async def _optimize_rules_with_llm(
@@ -1120,7 +1152,7 @@ Be conservative - only suggest changes if they provide clear benefits."""
                 quality_gates=initial_rules.quality_gates,
                 _llm_generated=False,
                 _llm_optimized=True,
-                _llm_model=model.value,
+                _llm_model=ARCHITECTURE_REVIEW_MODEL.value,
             )
 
         except Exception as e:
