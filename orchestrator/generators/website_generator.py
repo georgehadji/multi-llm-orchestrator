@@ -70,8 +70,15 @@ from .html_sections import (
     strip_comments,
 )
 from .site_facts import DEFAULT_SECTIONS, FACTS_RULE, invented_facts
-from .web_fonts import save_fonts
-from .website_design import SiteDesign, choose_design, is_open, refused
+from .web_fonts import loaded_weights, save_fonts
+from .website_design import (
+    GRID_CSS,
+    GRID_RULE,
+    SiteDesign,
+    choose_design,
+    is_open,
+    refused,
+)
 
 _COMPONENT_EXTENSIONS = {"react": ".tsx", "svelte": ".svelte", "html": ".html"}
 
@@ -1791,11 +1798,16 @@ OUTPUT: {_output_contract(config.framework)}
             "The page loads both fonts itself: add no font link, @import or @font-face.\n"
             if config.font_css
             else ""
+        ) + "".join(
+            f"{family} is loaded in the weights {', '.join(weights)}. Use no other weight.\n"
+            for family, weights in loaded_weights(config.font_css).items()
         )
         return (
             "DESIGN SYSTEM: styles.css of the page defines these CSS variables. Use them by name, "
             f"such as var(--color-primary), and do not define them again.\n{tokens}\n{loaded}"
             "Text on --color-primary has the colour --color-on-primary."
+            # A copied site keeps the measures of its source.
+            + ("" if config.source_url else f"\n{GRID_RULE}")
         )
 
     @staticmethod
@@ -2640,6 +2652,7 @@ OUTPUT: {_output_contract(config.framework)}
             "  line-height: 1.6;",
             "}",
             "h1, h2, h3, h4 { font-family: var(--font-heading); text-wrap: balance; }",
+            GRID_CSS,
         ]
         css_path.write_text("\n".join(css_lines) + "\n", encoding="utf-8")
 
