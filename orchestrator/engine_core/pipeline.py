@@ -35,6 +35,8 @@ _ATTEMPT_FIELDS = (
     "preflight_result",
     "claim_check",
     "test_run",
+    "evaluation_failed",
+    "evaluation_error",
 )
 
 
@@ -61,7 +63,7 @@ class PipelineContext:
         abort_reason: Reason for abort (e.g. "retry_for_quality").
         attempt_history: Records of each attempt for diagnostics.
         preflight_result: Result from preflight check stage.
-        evaluation_failed: If True, evaluator raised an exception (score=0.0 forced).
+        evaluation_failed: If True, no model scored this output; ``score`` is a placeholder.
         evaluation_error: Error message when evaluation_failed is True.
         deterministic_check_passed: False when a hard validator rejected the output.
         claim_check: What the claim check found in the output, or None.
@@ -96,6 +98,8 @@ class PipelineContext:
     # Error message if evaluation failed.
     evaluation_error: str = ""
     deterministic_check_passed: bool = True
+    # The evaluator's own checks (syntax) rejected this output.
+    gate_rejected: bool = False
     before_veto: tuple[float, str] | None = None
     claim_check: dict[str, Any] | None = None
     # Tests-first: the suite written for the task, kept across its attempts, and
@@ -119,6 +123,9 @@ class PipelineContext:
         self.preflight_result = None
         self.claim_check = None
         self.test_run = None
+        self.evaluation_failed = False
+        self.evaluation_error = ""
+        self.gate_rejected = False
 
     @property
     def rank(self) -> tuple[bool, bool, float]:

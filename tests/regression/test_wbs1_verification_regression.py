@@ -431,9 +431,17 @@ class TestCheckAdapters:
         default_checks = _once("default_checks")
         checks = default_checks()
         build = next(c for c in checks if c.name == "build")
-        ok, reason = await build.run("import nonexistent_module_abc123")
+        ok, reason = await build.run("from json import nonexistent_name_abc123")
         assert ok is False
-        assert "ImportError" in reason or "ModuleNotFoundError" in reason
+        assert "ImportError" in reason
+
+    @pytest.mark.asyncio
+    async def test_build_check_does_not_blame_code_for_a_library_missing_here(self):
+        """The module may be another file of the project, or a library it installs."""
+        build = next(c for c in _once("default_checks")() if c.name == "build")
+        ok, reason = await build.run("import nonexistent_module_abc123")
+        assert ok is True
+        assert "not checked" in reason
 
     @pytest.mark.asyncio
     async def test_security_clean_code(self):

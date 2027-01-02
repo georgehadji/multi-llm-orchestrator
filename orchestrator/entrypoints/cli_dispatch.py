@@ -542,6 +542,7 @@ async def _async_file_project(args: Any) -> None:
             success_criteria=spec.success_criteria,
             project_id=project_id,
             policy_set=spec.policy_set,
+            quality_targets=spec.quality_targets,
         )
     except Exception as e:
         safe_print(f"\n❌ Error during execution: {e}")

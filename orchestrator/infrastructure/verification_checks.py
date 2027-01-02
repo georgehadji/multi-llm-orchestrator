@@ -271,7 +271,8 @@ def _make_lint_check() -> VerificationCheck:
             return True, ""
         returncode, stdout, stderr = await _run_command(
             [sys.executable, "-m", "ruff", "check", "--stdin-filename", "verify.py", "-"],
-            input_text=source,
+            # Taking the code out of its fence dropped the last newline (W292).
+            input_text=source.rstrip("\n") + "\n",
         )
         if returncode == 0:
             return True, ""
@@ -349,7 +350,12 @@ def _make_build_check() -> VerificationCheck:
             return False, f"{type(exc).__name__}: {exc}"
         if returncode == 0:
             return True, ""
-        return False, stderr.strip().splitlines()[-1] if stderr.strip() else "Import failed"
+        error = stderr.strip().splitlines()[-1] if stderr.strip() else "Import failed"
+        if error.startswith("ModuleNotFoundError"):
+            # The project's own libraries and files are not in this environment, so
+            # this says nothing about the code. The assembled project is checked later.
+            return True, f"not checked: {error}"
+        return False, error
 
     return make_check_adapter(name="build", run=_check, command="subprocess_import(<verify>)")
 

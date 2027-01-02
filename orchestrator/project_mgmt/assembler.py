@@ -25,8 +25,11 @@ import ast
 import asyncio
 import logging
 import re
+from collections.abc import Coroutine
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from ..domain.testing_models import Workspace
 from ..infrastructure.artifact_emitters.cicd_emitter import CicdEmitter
@@ -35,6 +38,16 @@ from ..models import ProjectState, TaskType
 from ..code_post_processor import post_process_code
 
 logger = logging.getLogger("orchestrator.project_assembler")
+
+
+def _run_to_end(coro: Coroutine[Any, Any, list[str]]) -> list[str]:
+    """Run *coro* from this synchronous code, also when the caller's event loop runs.
+
+    Every CLI build writes its output from inside a coroutine, where ``asyncio.run``
+    raises. A thread of its own has no running loop.
+    """
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
 
 
 @dataclass
@@ -1682,7 +1695,7 @@ ci: format-check lint type-check test security-check
         to the same emitter.
         """
         workspace = Workspace(root=self.output_dir, framework="python")
-        written = asyncio.run(DockerEmitter().emit(workspace, profile=None))
+        written = _run_to_end(DockerEmitter().emit(workspace, profile=None))
         logger.info("Generated %d Docker artifacts via DockerEmitter", len(written))
         return written
 
@@ -1693,7 +1706,7 @@ ci: format-check lint type-check test security-check
         grouping, and security jobs that can actually fail the build.
         """
         workspace = Workspace(root=self.output_dir, framework="python")
-        written = asyncio.run(CicdEmitter().emit(workspace, profile=None))
+        written = _run_to_end(CicdEmitter().emit(workspace, profile=None))
         logger.info("Generated %d CI/CD artifact(s) via CicdEmitter", len(written))
         return written
 

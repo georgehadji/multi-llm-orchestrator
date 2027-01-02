@@ -408,6 +408,10 @@ class ProjectRunner:
                                 injected,
                             )
 
+                targets = getattr(self._run_ctx, "quality_targets", None) or {}
+                for task in tasks.values():
+                    task.acceptance_threshold = targets.get(task.type, task.acceptance_threshold)
+
                 # Topological sort
                 execution_order = self._callables.topological_sort(tasks)
                 logger.info("Execution order: %s", execution_order)

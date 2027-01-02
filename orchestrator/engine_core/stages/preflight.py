@@ -54,6 +54,7 @@ class PreflightStage:
             ctx.score = new_score if ctx.before_veto is None else min(new_score, ctx.score)
         else:
             # ValidateStage ran before this, so it has not seen the revision.
+            ctx.gate_rejected = False
             ctx.output, ctx.score, ctx.critique = result, new_score, critique
             ctx = await ValidateStage().process(ctx)
 

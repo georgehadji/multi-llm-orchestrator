@@ -63,7 +63,9 @@ def _stage(budget, asked, error=None):
         await asyncio.sleep(0.01)
         if error:
             raise error
-        return SimpleNamespace(text="x = 1", cost_usd=0.01, input_tokens=1, output_tokens=1)
+        return SimpleNamespace(
+            text="x = 1", cost_usd=0.01, input_tokens=1, output_tokens=1, model=None
+        )
 
     selector = MagicMock()
     selector.allows.return_value = True

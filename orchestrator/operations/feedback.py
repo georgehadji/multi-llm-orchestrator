@@ -81,6 +81,8 @@ class CritiqueReport:
     passed_validators: bool = False
     model_used: Optional[str] = None
     tokens_used: int = 0
+    scored: bool = True
+    """False when no model gave a score; ``score`` is then only a placeholder."""
     deterministic: Optional[DeterministicResult] = None
     """Serialized GateResult data (WBS-1): passed, checks, reasons,
     artifact_hash, failure_summary, status_summary.
