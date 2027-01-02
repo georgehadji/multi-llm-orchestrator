@@ -118,12 +118,11 @@ async def test_scorer_and_claim_check_think_less_than_the_same_model_writing_cod
         '[{"claim": 1, "score": 1}, {"claim": 2, "score": 1}]}'
     )
     create = _raw_create(monkeypatch, answer)
+    create.client.cache = None  # it outlives the test run
     task = Task(id="t", type=TaskType.EVALUATE, prompt="text")
 
     await EvaluatorService(create.client, Budget(), lambda _t: [judge]).evaluate(task, "x = 1")
-    # The second run of the same prompt may come from the cache.
-    assert create.await_count
-    assert all(c.kwargs.get("extra_body") == low for c in create.await_args_list)
+    assert [c.kwargs.get("extra_body") for c in create.await_args_list] == [low] * 2
 
     create.reset_mock()
     pipeline = PersuasionDefensePipeline(client=create.client)
