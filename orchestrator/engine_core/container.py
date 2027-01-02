@@ -414,6 +414,7 @@ class ServiceContainer:
         ara: Any,
         ara_strategy: Any,
         validator: Any,
+        tests_first: Any = None,
     ) -> Any:
         """
         Build a pipeline stage by class, using its ``build_kwargs`` classmethod.
@@ -436,6 +437,7 @@ class ServiceContainer:
             "ara": ara,
             "ara_strategy": ara_strategy,
             "validator": validator,
+            "tests_first": tests_first,
         }
         builder = getattr(cls, "build_kwargs", None)
         if builder is not None:
@@ -818,6 +820,17 @@ class ServiceContainer:
         except ImportError:
             logger.debug("VerbalizedSampler not available — VS features disabled")
 
+        from ..application.testing.tests_first import TestsFirstService
+
+        def build_test_tools() -> tuple[Any, Any]:
+            from ..infrastructure.sandboxes import resolve_sandbox
+            from ..infrastructure.test_runners import build_suite_tools
+
+            sandbox = resolve_sandbox()
+            return sandbox, build_suite_tools(sandbox)
+
+        tests_first = TestsFirstService(client, budget, selector, build_test_tools)
+
         # Pipeline with all stages — discover via entry points, fall back to hardcoded
         discovered = _discover_stages()
         if discovered:
@@ -837,13 +850,18 @@ class ServiceContainer:
                     ara,
                     ara_strategy,
                     validator,
+                    tests_first,
                 )
                 for stage_cls in discovered
             ]
         else:
             stages = [
                 GenerateStage(
-                    client=client, budget=budget, selector=selector, vs_sampler=vs_sampler
+                    client=client,
+                    budget=budget,
+                    selector=selector,
+                    vs_sampler=vs_sampler,
+                    tests_first=tests_first,
                 ),
                 CritiqueStage(
                     client=client,
@@ -855,7 +873,7 @@ class ServiceContainer:
                 EvaluateStage(evaluator=evaluator),
                 ValidateStage(),
                 PersuasionDefenseStage(ara_integration=ara),
-                PreflightStage(validator=validator),
+                PreflightStage(validator=validator, tests_first=tests_first),
                 SelfConsistencyStage(
                     quality_threshold=0.7,
                     ara_strategy=ara_strategy,

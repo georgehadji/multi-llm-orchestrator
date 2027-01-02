@@ -34,6 +34,7 @@ _ATTEMPT_FIELDS = (
     "deterministic_check_passed",
     "preflight_result",
     "claim_check",
+    "test_run",
 )
 
 
@@ -97,6 +98,10 @@ class PipelineContext:
     deterministic_check_passed: bool = True
     before_veto: tuple[float, str] | None = None
     claim_check: dict[str, Any] | None = None
+    # Tests-first: the suite written for the task, kept across its attempts, and
+    # how this attempt's output did against it (a TestExecutionResult), or None.
+    test_spec: Any = None
+    test_run: Any = None
 
     def reset_for_retry(self) -> None:
         """Reset mutable state for a retry attempt while preserving task context."""
@@ -113,6 +118,7 @@ class PipelineContext:
         self.deterministic_check_passed = True
         self.preflight_result = None
         self.claim_check = None
+        self.test_run = None
 
     @property
     def rank(self) -> tuple[bool, bool, float]:
@@ -156,6 +162,11 @@ class PipelineContext:
                 self.preflight_result is None or getattr(self.preflight_result, "passed", True)
             ),
             task_type=self.task.type.value,
+            test_files=(
+                {self.test_spec.test_file_name: self.test_spec.test_code} if self.test_spec else {}
+            ),
+            tests_passed=self.test_run.tests_passed if self.test_run else 0,
+            tests_total=self.test_run.tests_run if self.test_run else 0,
             metadata={"claim_check": self.claim_check} if self.claim_check else {},
         )
 

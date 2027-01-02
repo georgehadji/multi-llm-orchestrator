@@ -43,6 +43,7 @@ class GenerateStage:
             "vs_sampler": deps.get("vs_sampler"),
             "record_failure_fn": deps.get("record_failure_fn"),
             "record_success_fn": deps.get("record_success_fn"),
+            "tests_first": deps.get("tests_first"),
         }
 
     def __init__(
@@ -56,8 +57,10 @@ class GenerateStage:
         vs_selector: Any | None = None,
         record_failure_fn: Any | None = None,
         record_success_fn: Any | None = None,
+        tests_first: Any | None = None,
     ) -> None:
         self._client = client
+        self._tests_first = tests_first
         # async (model, error) -> None; the engine late-binds its health tracker.
         self._record_failure_fn = record_failure_fn
         # async (model, response) -> None; resets the failure count. Without it
@@ -106,6 +109,15 @@ class GenerateStage:
             prompt_text = f"{task.context}\n\n{prompt_text}"
         if task.revision_context:
             prompt_text = f"{task.revision_context}\n\n{prompt_text}"
+
+        if self._tests_first is not None:
+            if ctx.attempt == 0:
+                ctx.test_spec = await self._tests_first.write_tests(task, task.context, model)
+            if ctx.test_spec is not None:
+                prompt_text += (
+                    "\n\nYour code is saved as main.py and must pass these tests. Do not "
+                    f"include the tests in your answer.\n```python\n{ctx.test_spec.test_code}\n```"
+                )
 
         # ── CodeWhale Phase 6: VS-first generation ──────────────────────────
         # When vs_generate flag is on, model tier allows it, and we're not
@@ -236,7 +248,23 @@ class GenerateStage:
         ctx.tokens_used["input"] += getattr(response, "input_tokens", 0) or 0
         ctx.tokens_used["output"] += getattr(response, "output_tokens", 0) or 0
 
+        if ctx.test_spec is not None:
+            await self._run_tests(ctx)
         return ctx
+
+    async def _run_tests(self, ctx: PipelineContext) -> None:
+        """Run the task's tests on the new output, repairing it on the first attempt."""
+        try:
+            tested = await self._tests_first.run_tests(
+                ctx.task, ctx.test_spec, ctx.output, ctx.model, repair=ctx.attempt == 0
+            )
+        except Exception as exc:
+            # The code is there and paid for; review and evaluation still judge it.
+            logger.warning("Running the tests for task %s failed: %s", ctx.task.id, exc)
+            return
+        if tested.code is not None:
+            ctx.set_new_output(f"```python\n{tested.code}\n```")
+        ctx.test_run = tested.result
 
     async def _call(self, model: Any, prompt_text: str, system_prompt: str, max_tokens: int) -> Any:
         return await self._client.call(
