@@ -67,7 +67,10 @@ def plan_gaps(
 def save_plan_answer(text: str, model: str, finish_reason: str = "") -> None:
     """Keep the planner's own words, so that a bad plan can be explained afterwards."""
     folder = cache_root() / "plans"
-    name = f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 1_000_000_000:09d}.txt"
+    # One look at the clock: with two, the second can change in between, and the names missort.
+    seconds, fraction = divmod(time.time_ns(), 1_000_000_000)
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(seconds))
+    name = f"{stamp}-{fraction:09d}.txt"
     try:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(
