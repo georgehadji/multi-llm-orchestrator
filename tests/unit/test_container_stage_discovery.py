@@ -51,6 +51,7 @@ _SENTINEL_DEPS = {
     "ara": object(),
     "ara_strategy": object(),
     "validator": object(),
+    "review_client": object(),
 }
 
 

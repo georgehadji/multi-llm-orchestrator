@@ -90,8 +90,8 @@ class PipelineExecutor:
         """
         Execute a single task via the TaskPipeline.
 
-        Stages run: Generate → Critique → Evaluate → Validate →
-        PersuasionDefense → Preflight → SelfConsistency (with retries).
+        Stages run: Generate → Evaluate → Validate →
+        PersuasionDefense → Preflight → Critique → SelfConsistency (with retries).
 
         Args:
             task: The task to execute.

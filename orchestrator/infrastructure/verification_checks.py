@@ -456,7 +456,7 @@ def _make_security_check() -> VerificationCheck:
 
 
 def make_check_adapter(name: str, run: CheckFn, command: str | None = None) -> VerificationCheck:
-    """Create an application-layer VerificationCheck from infrastructure code.
+    """Create an application-layer VerificationCheck that reads the artifact as Python.
 
     This is the only bridge between infrastructure and application layers —
     it wraps a concrete check implementation into the CheckFn protocol
@@ -464,7 +464,7 @@ def make_check_adapter(name: str, run: CheckFn, command: str | None = None) -> V
     """
     from orchestrator.application.verification_gate import VerificationCheck
 
-    return VerificationCheck(name=name, run=run, command=command)
+    return VerificationCheck(name=name, run=run, command=command, python_only=True)
 
 
 # ── Test execution check (E-6) ──────────────────────────────────────────────

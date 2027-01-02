@@ -84,6 +84,8 @@ class FeatureFlags(BaseSettings):
     token_optimizer_enabled: bool = True  # Token usage optimizer
 
     # ── Objective verifier gates (Router Enhancements Phase 1) ───────────
+    # Ask three times per attempt whether the code keeps its claims. Recorded, never acted on.
+    claim_check_enabled: bool = False
     use_objective_verifiers: bool = False  # E1: wire Verifier port into cascade + self-consistency
 
     # ── Verbalized Sampling gates (CodeWhale Phase 0) ────────────────────

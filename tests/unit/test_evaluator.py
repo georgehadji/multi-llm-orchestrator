@@ -7,6 +7,7 @@ pytestmark = pytest.mark.unit
 from unittest.mock import MagicMock, AsyncMock
 
 from orchestrator.application.evaluator import EvaluatorService
+from orchestrator.budget import Budget
 from orchestrator.models import Task, TaskType, Model
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -107,9 +108,7 @@ class TestEvaluate:
 
     @pytest.fixture
     def mock_budget(self):
-        b = MagicMock()
-        b.charge = AsyncMock()
-        return b
+        return Budget()
 
     @pytest.fixture
     def get_models_fn(self):
@@ -141,7 +140,8 @@ class TestEvaluate:
     @pytest.mark.asyncio
     async def test_charges_budget(self, evaluator, sample_task, mock_budget):
         await evaluator.evaluate(sample_task, "output")
-        assert mock_budget.charge.call_count == 2
+        # 0.85 is at the threshold, so a second opinion is worth its price.
+        assert mock_budget.spent_usd == pytest.approx(0.002)
 
     @pytest.mark.asyncio
     async def test_no_models_fallback(self, sample_task):

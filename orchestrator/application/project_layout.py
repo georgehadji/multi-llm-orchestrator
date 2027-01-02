@@ -159,7 +159,7 @@ def _chain_same_files(tasks: Mapping[str, Task], planned: Mapping[str, Task]) ->
 
 
 def _order_entry_and_tests(tasks: Mapping[str, Task], planned: Mapping[str, Task]) -> None:
-    """Write the entry file after the code it joins, and the tests after the entry file."""
+    """Write the code first, then the entry file that joins it, then tests and tool files."""
     code = [
         tid
         for tid, t in planned.items()
@@ -172,7 +172,8 @@ def _order_entry_and_tests(tasks: Mapping[str, Task], planned: Mapping[str, Task
         for tid in code:
             _depend(tasks, entry, tid)
     for tid, task in planned.items():
-        if is_test(task.target_path):
+        # A migration, a template or a tool's settings: the app starts without them.
+        if is_test(task.target_path) or tid not in code:
             for other in entries or code:
                 _depend(tasks, tid, other)
 

@@ -12,6 +12,7 @@ import time
 import pytest
 
 from orchestrator.budget import Budget
+from orchestrator.crosscutting.config import flags
 from orchestrator.engine import Orchestrator
 from orchestrator.infrastructure.cache import DiskCache
 from orchestrator.infrastructure.llm_client import APIResponse
@@ -158,7 +159,8 @@ async def test_blocking_validator_does_not_stop_the_event_loop(run, monkeypatch)
 # DA-14
 
 
-async def test_verifier_error_does_not_fail_a_good_task(run):
+async def test_verifier_error_does_not_fail_a_good_task(run, monkeypatch):
+    monkeypatch.setattr(flags, "claim_check_enabled", True)
     # The claim extractor answers with JSON of the wrong shape.
     result = await run(
         _task(type=TaskType.CODE_GEN, prompt="write add"),
@@ -168,7 +170,8 @@ async def test_verifier_error_does_not_fail_a_good_task(run):
     assert result.status == TaskStatus.COMPLETED
 
 
-async def test_unsupported_claims_are_recorded_but_do_not_block(run):
+async def test_unsupported_claims_are_recorded_but_do_not_block(run, monkeypatch):
+    monkeypatch.setattr(flags, "claim_check_enabled", True)
     verifier = (
         '{"claims": [{"text": "is thread-safe"}], "verdicts": [{"claim": 1, "score": 0.1}], '
         '"conflicts": [], "tactics": []}'
@@ -205,12 +208,16 @@ async def test_cross_model_review_reaches_the_retry(run):
         if role == "author":
             prompts.append(prompt)
             return f"answer {len(prompts)}"
-        return next(reviews) if role == "reviewer" else '{"score": 0.6, "issues": []}'
+        if role == "reviewer":
+            return next(reviews)
+        return f'{{"score": {0.5 + len(prompts) / 10}, "issues": []}}'
 
-    await run(_task(acceptance_threshold=0.85), answer)
+    await run(_task(acceptance_threshold=0.95), answer)
 
     assert len(prompts) == 3
-    assert "REVIEW-1" in prompts[1]
+    assert "REVIEW-1" in prompts[1] and "answer 1" in prompts[1]
+    # The third answer gets no review: no retry would read it.
+    assert next(reviews) == "REVIEW-3"
     # A review describes one answer, so the next retry gets only the new one.
     assert "REVIEW-2" in prompts[2] and "REVIEW-1" not in prompts[2]
 
@@ -218,7 +225,7 @@ async def test_cross_model_review_reaches_the_retry(run):
 # DA-30
 
 
-async def test_low_quality_code_is_retried_on_another_model(run):
+async def test_low_quality_code_is_retried_until_that_stops_helping(run):
     used = []
 
     def author(_prompt, model):
@@ -227,5 +234,5 @@ async def test_low_quality_code_is_retried_on_another_model(run):
 
     await run(_task(type=TaskType.CODE_GEN, prompt="write add"), _answers(author, score=0.4))
 
-    assert len(used) == 3
+    assert len(used) == 2
     assert used[1] != used[0]

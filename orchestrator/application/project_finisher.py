@@ -43,6 +43,9 @@ class DeliveryReport:
     problems: list[str] = field(default_factory=list)
     probe: ProjectProbeResult | None = None
     entry: str = ""
+    unpaid: list[str] = field(default_factory=list)
+    """Files that were not written because the budget ran out."""
+    budget_usd: float = 0.0
 
     @property
     def ok(self) -> bool:
@@ -51,7 +54,9 @@ class DeliveryReport:
 
     def lines(self) -> list[str]:
         """Return the report as text, one finding per line."""
-        if self.probe is None:
+        if self.probe is None and self.problems:
+            tried = ["Not installed, started or tested: files are missing or do not fit together."]
+        elif self.probe is None:
             tried = ["Not installed, started or tested: that needs Docker."]
         elif self.probe.installed is None:
             tried = [f"Not started or tested: the install was cut short: {self.probe.error}"]
@@ -62,6 +67,12 @@ class DeliveryReport:
                 f"Starts: {words[self.probe.started]}",
                 f"Tests: {self.probe.tests_summary or 'not run'}",
             ]
+        if self.unpaid:
+            tried.insert(
+                0,
+                f"The budget of ${self.budget_usd:.2f} ran out before these files were written: "
+                f"{', '.join(self.unpaid)}. A new run needs a higher budget.",
+            )
         return [*tried, *(f"Problem: {problem}" for problem in self.problems)]
 
     def to_dict(self) -> dict[str, Any]:
@@ -70,6 +81,7 @@ class DeliveryReport:
             "ok": self.ok,
             "entry": self.entry,
             "problems": self.problems,
+            "not_written_for_lack_of_budget": self.unpaid,
             "probe": dataclasses.asdict(self.probe) if self.probe else None,
         }
 
@@ -110,6 +122,14 @@ class ProjectFinisher:
             problems=[str(problem) for problem in problems],
             probe=probe,
             entry=web_entry(project_files(state)),
+            unpaid=[
+                task.target_path
+                for tid, task in _writers(state).items()
+                if (result := state.results.get(tid)) is not None
+                and not (result.output or "").strip()
+                and result.metadata.get("stop_reason") == "budget_exhausted"
+            ],
+            budget_usd=float(self._budget.max_usd),
         )
 
     async def _look(self, state: ProjectState) -> tuple[list[Problem], ProjectProbeResult | None]:

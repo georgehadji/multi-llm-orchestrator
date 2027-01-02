@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import instructor
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
+from collections.abc import Callable
 from typing import Any, Literal
 
 # Import orchestrator models for type compatibility
@@ -338,6 +339,7 @@ class TaskDecomposer(StructuredClient):
         model: str = DECOMPOSITION_MODELS[0].value,
         max_retries: int = 3,
         extra_body: dict[str, Any] | None = None,
+        on_response: Callable[[Any], None] | None = None,
     ) -> TaskDecomposition:
         """
         Decompose project into structured tasks.
@@ -347,6 +349,7 @@ class TaskDecomposer(StructuredClient):
             success_criteria: Success criteria
             model: Model to use (default: FREE Nemotron for SEO/agents)
             max_retries: Maximum retry attempts (default: 3)
+            on_response: Receives the raw answer of every call, those of retries included
 
         Returns:
             Validated TaskDecomposition object
@@ -358,6 +361,8 @@ class TaskDecomposer(StructuredClient):
         complexity_score = self._assess_complexity(project_description)
 
         client = self.get_client(model)
+        if on_response is not None:
+            client.on("completion:response", on_response)
 
         # Create decomposition prompt
         prompt = self._create_decomposition_prompt(project_description, success_criteria)
@@ -390,9 +395,6 @@ class TaskDecomposer(StructuredClient):
             # Instructor raises AssertionError on validation failure (often truncation)
             logger.warning(f"Instructor validation failed (likely truncation): {e}")
             raise  # Re-raise to trigger manual parsing fallback in engine.py
-        except instructor.exceptions.InstructorRetryException as e:
-            logger.warning(f"Instructor retry exhausted for {model}: {e}")
-            raise  # Re-raise to trigger fallback
         except Exception as e:
             logger.error(f"Unexpected error in decomposition: {type(e).__name__}: {e}")
             raise

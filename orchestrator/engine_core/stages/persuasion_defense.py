@@ -24,6 +24,7 @@ from ...ara_pipelines import ReasoningMethod
 logger = logging.getLogger("orchestrator.engine_core.stages.persuasion_defense")
 
 from ..pipeline import PipelineContext
+from ...crosscutting.config import flags
 
 
 class PersuasionDefenseStage:
@@ -38,8 +39,10 @@ class PersuasionDefenseStage:
     priority: int = 500
 
     @classmethod
-    def build_kwargs(cls, **deps):
-        return {"ara_integration": deps.get("ara")}
+    def build_kwargs(cls, **deps: object) -> dict[str, object]:
+        # Its verdict is recorded and nothing acts on it, while it costs up to three calls
+        # per attempt: 42% of a trial build. So it runs only when asked for.
+        return {"ara_integration": deps.get("ara") if flags.claim_check_enabled else None}
 
     def __init__(self, ara_integration: object = None) -> None:
         self._ara = ara_integration

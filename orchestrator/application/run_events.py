@@ -6,6 +6,7 @@ import contextlib
 import time
 from typing import Any, AsyncIterator, Awaitable
 
+from ..domain.task_outcome import why_stopped
 from ..models import Task, TaskResult, TaskStatus
 from ..unified_events.core import TaskCompletedEvent, TaskFailedEvent, TaskStartedEvent
 
@@ -28,7 +29,7 @@ async def with_task_events(
         await publish(bus, TaskFailedEvent(project_id, task.id, str(exc) or type(exc).__name__))
         raise
     if result.status == TaskStatus.FAILED:
-        await publish(bus, TaskFailedEvent(project_id, task.id, result.critique))
+        await publish(bus, TaskFailedEvent(project_id, task.id, why_stopped(result)))
     else:
         await publish(
             bus,
