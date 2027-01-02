@@ -155,7 +155,7 @@ class OptimizationConfig:
     # ═══════════════════════════════════════════════════════
 
     # TDD-First Generation
-    enable_tdd_first: bool = True  # On by default — write tests before implementation
+    enable_tdd_first: bool = False  # Project files and --tdd-first switch it on
     tdd_quality_tier: str = "balanced"  # "budget", "balanced", "premium"
     tdd_max_iterations: int = 5  # Max TDD iterations before fallback
     tdd_min_test_coverage: float = 0.8  # Minimum test coverage required (0.0-1.0)

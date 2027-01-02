@@ -6,6 +6,8 @@ configured runner instance (with a sandbox injected), or raise KeyError.
 
 from __future__ import annotations
 
+from typing import Any
+
 import logging
 
 from .base import TestRunnerBase
@@ -57,7 +59,7 @@ def get_runner(framework: str, sandbox=None) -> TestRunnerBase:
     return runner_cls(sandbox=sandbox)
 
 
-def build_suite_tools(sandbox=None):
+def build_suite_tools(sandbox: Any = None) -> Any:
     """Assemble the SuiteTools a composition root injects (runners, workspace, mutation).
 
     Args:
