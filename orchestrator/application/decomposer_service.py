@@ -18,7 +18,7 @@ from ..domain.exceptions import OrchestratorError
 from ..models import Model, estimate_cost
 from .plan_check import plan_gaps, save_plan_answer
 from .project_layout import LAYOUT_RULES
-from .web_kinds import web_kind
+from .web_kinds import add_design_advice, web_kind
 
 if TYPE_CHECKING:
     from ..models import Task
@@ -119,6 +119,8 @@ async def decompose_project(
         gaps = plan_gaps(tasks, request, web)
     if gaps:
         raise OrchestratorError(f"The plan is incomplete, so nothing was built: {'; '.join(gaps)}")
+    if web is not None:
+        add_design_advice(tasks, project)
     return tasks
 
 

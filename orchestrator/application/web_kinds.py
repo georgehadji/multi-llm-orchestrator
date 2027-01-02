@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 
+from ..design.catalogs.product_design import design_advice
+from ..models import Task
 from .static_site import StaticSite
 from .web_project import WebStack, is_web, web_stack
 
@@ -49,3 +51,24 @@ def kind_of_files(paths: Collection[str], request: str) -> WebKind | None:
     if "index.html" in paths and not any(path.endswith((".py", ".tsx")) for path in paths):
         return StaticSite()
     return None
+
+
+_CHOOSE = (
+    "This file holds the one visual design of the whole website. Define its colours, fonts, "
+    "corners and shadows as CSS variables, and style the shared parts, such as buttons and links, "
+    "here. What the project says about its look comes first. Otherwise choose one direction of the "
+    "frontend-design skill that visitors of this business would trust, name it in the first "
+    "comment, and keep to it. Only fonts that the file rules allow can be loaded: without web "
+    "fonts, pick a system font list of the same character."
+)
+
+
+def add_design_advice(tasks: Mapping[str, Task], request: str) -> None:
+    """Tell the author of the first stylesheet to choose the design, and what fits the trade."""
+    sheet = next((t for t in tasks.values() if t.target_path.endswith(".css")), None)
+    if sheet is None:
+        return
+    advice = design_advice(request)
+    if advice:
+        advice = f"\n\nStarting points for this trade, from UI UX Pro Max:\n{advice}"
+    sheet.prompt += f"\n\n{_CHOOSE}\n\nThe project: {request}{advice}"
