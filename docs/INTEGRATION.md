@@ -415,4 +415,4 @@ python -m orchestrator --project "Build API" --dry-run --verbose
 ---
 
 *Maintainer: Georgios-Chrysovalantis Chatzivantsidis*  
-*License: MIT*
+*License: Proprietary, see LICENSE*
