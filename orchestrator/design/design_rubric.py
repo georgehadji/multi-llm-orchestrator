@@ -14,6 +14,9 @@ Usage:
 
 from __future__ import annotations
 
+# Shorter than a whole section, this made reviewers report finished code as cut off.
+_MAX_OUTPUT_CHARS = 30_000
+
 
 class DefaultDesignRubric:
     """Generic design rubric for any frontend task."""
@@ -34,13 +37,15 @@ class DefaultDesignRubric:
         Returns:
             A structured prompt for the LLM reviewer.
         """
+        shown = output[:_MAX_OUTPUT_CHARS]
+        cut = " (only the beginning is shown; the rest exists)" if len(shown) < len(output) else ""
         return (
             "## Design Review Request\n\n"
             "Original brief:\n"
             f"{task_prompt[:500]}\n\n"
-            "Generated output (first 3000 chars):\n"
+            f"Generated output{cut}:\n"
             "```\n"
-            f"{output[:3000]}\n"
+            f"{shown}\n"
             "```\n\n"
             "Score each dimension 0.0–1.0 and list up to 3 specific issues:\n\n"
             "1. **Typography** — font choice, hierarchy, line-height, readability\n"
@@ -77,7 +82,7 @@ class DefaultDesignRubric:
                 data = json.loads(match.group())
                 score = float(data.get("score", 0.5))
                 return max(0.0, min(1.0, score))
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, TypeError, ValueError):
             pass
 
         # Fallback: look for "score": N.N

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ..design_system import DesignSystem
 from ..generators.site_engine import build_site_engine
-from ..generators.site_facts import DEFAULT_SECTIONS
+from ..generators.site_facts import DEFAULT_SECTIONS, gives_contact
 from ..generators.website_generator import ClientInfo, WebsiteConfig, WebsiteGenerator
 
 
@@ -138,6 +138,8 @@ def execute(args) -> None:
     print(f"   Sections: {sections}   Page type: {args.page_type}")
     if config.source_url:
         print(f"   Source URL: {config.source_url}")
+    elif not gives_contact(args.description):
+        print("   [NOTE] No phone or e-mail in the description: visitors cannot get in touch.")
 
     engine = None
     try:

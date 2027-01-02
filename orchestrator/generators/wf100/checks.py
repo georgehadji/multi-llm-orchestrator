@@ -1510,6 +1510,51 @@ def _e9_nap_consistency(ev: SiteEvidence) -> Finding:
     return _ok("E9", "one phone number and one locality, consistent across copy and schema")
 
 
+# schema.org's LocalBusiness and the more specific types that small businesses use.
+_LOCAL_BUSINESS_TYPES = frozenset(
+    [
+        "AutoRepair",
+        "Bakery",
+        "BarOrPub",
+        "BeautySalon",
+        "BedAndBreakfast",
+        "CafeOrCoffeeShop",
+        "ChildCare",
+        "ClothingStore",
+        "DaySpa",
+        "Dentist",
+        "Electrician",
+        "ExerciseGym",
+        "FinancialService",
+        "Florist",
+        "FoodEstablishment",
+        "GroceryStore",
+        "HairSalon",
+        "HealthAndBeautyBusiness",
+        "HomeAndConstructionBusiness",
+        "Hotel",
+        "LegalService",
+        "LocalBusiness",
+        "LodgingBusiness",
+        "MedicalBusiness",
+        "MedicalClinic",
+        "NailSalon",
+        "Optician",
+        "Pharmacy",
+        "Physician",
+        "Plumber",
+        "ProfessionalService",
+        "RealEstateAgent",
+        "Restaurant",
+        "SportsActivityLocation",
+        "Store",
+        "TattooParlor",
+        "TravelAgency",
+        "VeterinaryCare",
+    ]
+)
+
+
 @implements("E10")
 def _e10_local_structured_data(ev: SiteEvidence) -> Finding:
     import json
@@ -1528,14 +1573,7 @@ def _e10_local_structured_data(ev: SiteEvidence) -> Finding:
             if not isinstance(node, dict):
                 continue
             node_type = str(node.get("@type", ""))
-            if "LocalBusiness" not in node_type and node_type not in {
-                "Dentist",
-                "MedicalClinic",
-                "Physician",
-                "Store",
-                "Restaurant",
-                "ProfessionalService",
-            }:
+            if "LocalBusiness" not in node_type and node_type not in _LOCAL_BUSINESS_TYPES:
                 continue
             missing = [key for key in ("address", "telephone", "geo") if not node.get(key)]
             return _judge(
@@ -1584,6 +1622,27 @@ def _f1_value_proposition(ev: SiteEvidence) -> Finding:
     )
 
 
+def _cta_selector(ev: SiteEvidence) -> str:
+    """Pattern for the classes of buttons: the usual names, and any class that a call to
+    action carries and that gives it a background or border of its own."""
+    page = _home(ev)
+    names: set[str] = set()
+    for _, attrs, label in re.findall(
+        r"<(a|button)\b([^>]*)>(.*?)</\1>", page.markup if page else "", re.S | re.I
+    ):
+        if not _CTA_WORDS.search(_text(label)):
+            continue
+        for name in (_attr(f"<a{attrs}>", "class") or "").split():
+            rules = re.findall(rf"\.{re.escape(name)}(?![\w-])[^{{}}]*\{{([^}}]*)\}}", ev.styles)
+            if any(
+                re.search(r"\b(?:background(?:-color)?|border)\s*:\s*(?!none|transparent|0)", rule)
+                for rule in rules
+            ):
+                names.add(rf"{re.escape(name)}(?![\w-])")
+    # Also as the last part of a name: .hero__button, .contact-button.
+    return rf"\.(?:(?:[\w-]*[-_])?(?:btn|button|cta)|{'|'.join(['(?!)', *sorted(names)])})"
+
+
 @implements("F2")
 def _f2_primary_cta(ev: SiteEvidence) -> Finding:
     page = _home(ev)
@@ -1599,7 +1658,7 @@ def _f2_primary_cta(ev: SiteEvidence) -> Finding:
         for b in re.findall(r"<button\b[^>]*>(.*?)</button>", page.markup, re.S | re.I)
         if _CTA_WORDS.search(_text(b))
     ]
-    styled = re.search(r"\.(?:btn|button|cta)[\w-]*\s*(?:,|\{)", ev.styles, re.I)
+    styled = re.search(rf"{_cta_selector(ev)}[\w-]*\s*(?:,|\{{)", ev.styles, re.I)
     if not ctas:
         return _no("F2", "no call to action on the home page")
     if not styled:
@@ -1613,19 +1672,12 @@ _MIN_TAP_TARGET_PX = 44
 @implements("F3")
 def _f3_mobile_cta(ev: SiteEvidence) -> Finding:
     css = ev.styles
-    sizes = [
-        float(v)
-        for v in re.findall(
-            r"\.(?:btn|button|cta)[^{}]*\{[^}]*?min-height\s*:\s*([\d.]+)px", css, re.I
-        )
-    ]
+    rule = rf"{_cta_selector(ev)}[^{{}}]*\{{[^}}]*?"
+    sizes = [float(v) for v in re.findall(rf"{rule}min-height\s*:\s*([\d.]+)px", css, re.I)]
     rem_sizes = [
-        float(v) * 16
-        for v in re.findall(
-            r"\.(?:btn|button|cta)[^{}]*\{[^}]*?min-height\s*:\s*([\d.]+)rem", css, re.I
-        )
+        float(v) * 16 for v in re.findall(rf"{rule}min-height\s*:\s*([\d.]+)rem", css, re.I)
     ]
-    padded = re.search(r"\.(?:btn|button|cta)[^{}]*\{[^}]*?padding\s*:", css, re.I)
+    padded = re.search(rf"{rule}padding\s*:", css, re.I)
     all_sizes = sizes + rem_sizes
     if all_sizes:
         smallest = min(all_sizes)

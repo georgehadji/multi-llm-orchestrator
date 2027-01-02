@@ -49,6 +49,11 @@ def _letters(text: str) -> str:
     return re.sub(r"[\W_]+", "", text.lower())
 
 
+def gives_contact(text: str) -> bool:
+    """True when *text* holds an e-mail address or a phone number to put on the site."""
+    return bool(_EMAIL.search(text) or re.search(r"\+?\d(?:[\s().-]{0,2}\d){8,}", text))
+
+
 def invented_facts(markup: str, known: str) -> list[str]:
     """Claims in *markup* (HTML) that the text in *known* does not support."""
     visible = _HIDDEN.sub(" ", markup)

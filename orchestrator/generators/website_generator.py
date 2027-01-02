@@ -61,6 +61,7 @@ def _get_registry():
 
 from ..design_system import DesignSystem, QualityReport
 from .html_sections import (
+    add_main_landmark,
     image_names,
     looks_cut_off,
     namespace_ids,
@@ -68,6 +69,7 @@ from .html_sections import (
     rename_id,
     resolve_images,
     strip_comments,
+    write_discovery_files,
 )
 from .site_facts import DEFAULT_SECTIONS, FACTS_RULE, invented_facts
 from .web_fonts import save_fonts
@@ -2536,9 +2538,11 @@ OUTPUT: {_output_contract(config.framework)}
         if body_match:
             body_inner = body_match.group(1)
         else:
-            body_inner = re.sub(r"<head[^>]*>.*?</head>", "", work, flags=re.DOTALL | re.IGNORECASE)
             body_inner = re.sub(
-                r"</?(?:!doctype|html|head|body)[^>]*>", "", body_inner, flags=re.IGNORECASE
+                r"<head\b[^>]*>.*?</head>", "", work, flags=re.DOTALL | re.IGNORECASE
+            )
+            body_inner = re.sub(
+                r"</?(?:!doctype|html|head|body)\b[^>]*>", "", body_inner, flags=re.IGNORECASE
             )
 
         return {
@@ -2726,9 +2730,8 @@ OUTPUT: {_output_contract(config.framework)}
             '  <meta http-equiv="X-UA-Compatible" content="IE=edge">',
             '  <meta name="viewport" content="width=device-width, initial-scale=1.0">',
             # ── Security headers ──
-            "  <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' https:; connect-src 'self' https:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';\">",
+            "  <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' https:; connect-src 'self' https:; worker-src 'self' blob:; base-uri 'self'; form-action 'self';\">",
             '  <meta http-equiv="X-Content-Type-Options" content="nosniff">',
-            '  <meta http-equiv="X-Frame-Options" content="DENY">',
             '  <meta http-equiv="X-XSS-Protection" content="1; mode=block">',
             '  <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">',
             '  <meta http-equiv="Strict-Transport-Security" content="max-age=31536000; includeSubDomains; preload">',
@@ -2762,7 +2765,7 @@ OUTPUT: {_output_contract(config.framework)}
         ]
 
         # ── Collect component parts (single valid document, not nested docs) ──
-        body_parts: list[str] = []
+        body_parts: list[tuple[str, str]] = []
         collected_styles: list[str] = []
         collected_font_links: list[str] = []
         collected_scripts: list[str] = []
@@ -2800,11 +2803,8 @@ OUTPUT: {_output_contract(config.framework)}
             for stem, html in namespaced:
                 parts = self._extract_html_component_parts(html)
                 body_inner = self._inject_section_id(parts["body_inner"], stem)
-                body_parts.append(f"  <!-- {stem} -->")
-                for line in body_inner.splitlines():
-                    if line.strip():
-                        body_parts.append(f"  {line}")
-                body_parts.append("")
+                lines = [f"  {line}" for line in body_inner.splitlines() if line.strip()]
+                body_parts.append((stem, "\n".join(lines) + "\n"))
                 collected_styles.extend(parts["styles"])
                 collected_scripts.extend(parts["scripts"])
                 for link in parts["font_links"]:
@@ -2840,7 +2840,7 @@ OUTPUT: {_output_contract(config.framework)}
         page_lines.append("<body>")
 
         # ── Body: section markup ──
-        page_lines.extend(body_parts)
+        page_lines.extend(add_main_landmark(body_parts))
 
         # ── Section scripts (modules) at end of body, after the importmap ──
         for script in collected_scripts:
@@ -2868,6 +2868,8 @@ OUTPUT: {_output_contract(config.framework)}
         index_html = "\n".join(page_lines)
         index_path.write_text(index_html, encoding="utf-8")
         js_path.write_text("\n".join(js_lines) + "\n", encoding="utf-8")
+        if site_url:
+            write_discovery_files(output_dir, site_url)
 
         # ── Post-assembly structural validation ──
         # The Python AST validator only covers code_generation tasks; assembled
