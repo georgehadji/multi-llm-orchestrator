@@ -9,6 +9,7 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
 
 from ..domain.model_registry import resolve_retired
+from ..domain.reasoning_room import with_reasoning_room, with_reasoning_time
 from ..domain.services.config_services import CostService
 from ..log_config import get_logger
 from ..models import ROUTING_TABLE, Model, Provider, TaskType, get_provider
@@ -363,6 +364,9 @@ class UnifiedClient:
                     cached=True,
                 )
 
+        # The cache stays keyed by the length the caller asked for.
+        send_tokens = with_reasoning_room(model_id, max_tokens)
+
         start_time = asyncio.get_event_loop().time()
         provider = get_provider(model_enum)
         use_deepseek_direct = provider == "deepseek" and self._may_use_deepseek_direct()
@@ -375,7 +379,7 @@ class UnifiedClient:
         if system:
             messages.insert(0, {"role": "system", "content": system})
 
-        timeout = kwargs.pop("timeout", _REQUEST_TIMEOUT_SECONDS)
+        timeout = with_reasoning_time(model_id, kwargs.pop("timeout", _REQUEST_TIMEOUT_SECONDS))
         # Pop other non-standard arguments from older client interface
         # Callers ask for retries by name; the SDK does the retrying.
         kwargs["max_retries"] = kwargs.pop("retries", _MAX_RETRIES)
@@ -397,7 +401,7 @@ class UnifiedClient:
                         client=client,
                         model_id=request_model_id,
                         messages=messages,
-                        max_tokens=max_tokens,
+                        max_tokens=send_tokens,
                         temperature=temperature,
                         timeout=timeout,
                         **kwargs,
@@ -415,7 +419,7 @@ class UnifiedClient:
                         client=openrouter_client,
                         model_id=model_id,
                         messages=messages,
-                        max_tokens=max_tokens,
+                        max_tokens=send_tokens,
                         temperature=temperature,
                         timeout=timeout,
                         **kwargs,

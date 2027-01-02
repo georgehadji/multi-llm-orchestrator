@@ -18,7 +18,7 @@ from orchestrator.output_writer import extract_named_files
 from orchestrator.structured_outputs import TaskInput
 
 pytestmark = pytest.mark.unit
-MODEL = Model.CLAUDE_SONNET_5
+MODEL = Model.GPT_4O  # does not think, so a call costs at most its answer
 
 
 def _parse_whole(item):

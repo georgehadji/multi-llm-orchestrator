@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from orchestrator.domain.step_models import DECOMPOSITION_MODELS
 from orchestrator.budget import Budget
 from orchestrator.domain.exceptions import PolicyError
 from orchestrator.domain.model_registry import ModelRegistry
@@ -324,12 +325,12 @@ async def test_complex_project_is_not_upgraded_to_a_blocked_model(make, structur
     assert not [m for m in structured_call if m.startswith("anthropic/")]
 
 
-async def test_complex_project_still_gets_the_larger_model(make, structured_call):
+async def test_complex_project_gets_the_best_decomposition_model(make, structured_call):
     orch, _sent = make()
 
     await orch._decompose("a project", "criteria")
 
-    assert structured_call[0] == Model.CLAUDE_SONNET_5.value
+    assert structured_call[0] == DECOMPOSITION_MODELS[0].value
 
 
 async def test_decomposition_model_is_a_permitted_one(make):

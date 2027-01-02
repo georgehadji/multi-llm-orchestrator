@@ -13,6 +13,7 @@ import logging
 from typing import TYPE_CHECKING, Any, Callable
 
 from .domain.model_registry import ModelRegistry
+from .domain.step_models import DECOMPOSITION_MODELS
 from .models import Model, TaskType, get_provider
 
 if TYPE_CHECKING:
@@ -118,22 +119,6 @@ _TECH_STACK_KEYWORDS = [
     "gcp",
 ]
 
-_RELIABLE_DECOMPOSITION_MODELS: list[Model] = [
-    Model.GPT_4O_MINI,
-    Model.GPT_4O,
-    Model.CLAUDE_SONNET_5,
-    Model.DEEPSEEK_V4_FLASH,
-    Model.QWEN_3_7_MAX,
-    Model.QWEN_3_7_FLASH,
-    Model.MOONSHOT_KIMI_K2_7_CODE,
-    Model.GEMINI_3_6_FLASH,  # replaces deprecated GEMINI_FLASH
-    Model.INKLING,
-    Model.LONGCAT_2_0,
-    Model.KIMI_K3,
-    Model.LAGUNA_S_2_1,  # coding agent $0.10/$0.20
-    Model.GEMINI_3_6_FLASH,  # coding/agentic
-]
-
 _MEDIA_TASKS = (TaskType.IMAGE_GEN, TaskType.VIDEO_GEN)
 
 
@@ -169,7 +154,7 @@ class ModelSelector:
         if permitted or task_type in _MEDIA_TASKS:
             return permitted
         # With a single vendor's key, some task types have no model of that vendor.
-        return [m for m in dict.fromkeys(_RELIABLE_DECOMPOSITION_MODELS) if self.allows(m)]
+        return [m for m in DECOMPOSITION_MODELS if self.allows(m)]
 
     def decomposition_model(self, project_description: str) -> Model:
         """Select best model for project decomposition."""
@@ -185,7 +170,7 @@ class ModelSelector:
         def usable(m: Model) -> bool:
             return self.allows(m) and not ModelRegistry.get_replacement_model(m.value)
 
-        for m in _RELIABLE_DECOMPOSITION_MODELS:
+        for m in DECOMPOSITION_MODELS:
             if usable(m) and self.is_healthy(m):
                 return m
 
