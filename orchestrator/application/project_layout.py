@@ -127,6 +127,11 @@ def is_planned(tasks: Mapping[str, Task]) -> bool:
     return any(in_plan(task) for task in tasks.values())
 
 
+# The plan may call a task by another name, such as data_extraction for a JSON file.
+_OTHER_WRITERS = (TaskType.DATA_EXTRACT, TaskType.WRITING)
+_PROSE = ("", ".md", ".txt", ".rst")
+
+
 def share_layout(tasks: dict[str, Task], request: str = "") -> bool:
     """Tell each code task which files the project has. False when there is no file plan.
 
@@ -140,6 +145,12 @@ def share_layout(tasks: dict[str, Task], request: str = "") -> bool:
     kind = _kind_of([task.target_path for task in planned.values()], request)
     if kind is None:
         return False
+    for task in tasks.values():
+        # Its author must be able to repair it, like every other file.
+        if task.target_path and task.type in _OTHER_WRITERS:
+            if PurePosixPath(task.target_path).suffix not in _PROSE:
+                task.type = TaskType.CODE_GEN
+    planned = {t: k for t, k in tasks.items() if k.target_path and k.type == TaskType.CODE_GEN}
 
     _drop_tasks_without_file(tasks, planned, kind)
     _chain_same_files(tasks, planned)
@@ -270,22 +281,37 @@ def _order_entry_and_tests(tasks: Mapping[str, Task], planned: Mapping[str, Task
 
 
 def _order_pages(tasks: Mapping[str, Task], planned: Mapping[str, Task]) -> None:
-    """Write styles and scripts before the pages and the tests that use them."""
-    used = [
+    """Write the scripts first, then the pages, and last the styles.
+
+    Styles that were written first had to guess the structure and the class names.
+    """
+    styles = [tid for tid, task in planned.items() if task.target_path.endswith(".css")]
+    scripts = [
         tid
         for tid, task in planned.items()
-        if task.target_path.endswith((".css", ".js", ".mjs"))
+        if task.target_path.endswith((".js", ".mjs"))
         and not is_test(task.target_path)
         and task.target_path != PAGE_SCRIPT
     ]
+    pages = [
+        tid
+        for tid, task in planned.items()
+        if task.target_path.endswith(".html") or task.target_path == PAGE_SCRIPT
+    ]
+    # The other pages copy its header, menu and footer.
+    home = [tid for tid in pages if planned[tid].target_path == "index.html"]
+    for tid, task in tasks.items():
+        if tid not in styles:
+            task.dependencies = [d for d in task.dependencies or [] if d not in styles]
     for tid, task in planned.items():
-        if task.target_path.endswith(".html") or task.target_path == PAGE_SCRIPT:
-            for other in used:
-                _depend(tasks, tid, other)
-        elif is_test(task.target_path):
-            for other in used:
-                if not planned[other].target_path.endswith(".css"):
-                    _depend(tasks, tid, other)
+        if tid in pages:
+            needed = [*scripts, *home]
+        elif tid in styles:
+            needed = [*scripts, *pages]
+        else:
+            needed = scripts if is_test(task.target_path) else []
+        for other in needed:
+            _depend(tasks, tid, other)
 
 
 # ── The finished files ────────────────────────────────────────────────────────
