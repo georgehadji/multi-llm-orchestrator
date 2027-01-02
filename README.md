@@ -1,7 +1,7 @@
 # Multi-LLM Orchestrator
 
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://python.org)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License](https://img.shields.io/badge/license-proprietary-red)](LICENSE)
 [![Import Contracts](https://img.shields.io/badge/import--linter-5%20contracts-brightgreen)](.importlinter)
 [![Tests](https://img.shields.io/badge/tests-91%20passing-brightgreen)](tests/)
 
@@ -352,7 +352,7 @@ LOG_LEVEL=INFO
 
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+Proprietary, all rights reserved. See [LICENSE](LICENSE). Vendored third-party files keep their own licences.
 
 ---
 
