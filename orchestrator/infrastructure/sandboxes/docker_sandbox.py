@@ -193,7 +193,8 @@ async def _stop(
             pass
     # In a thread: another cancellation or the end of the event loop would stop a task.
     loop = asyncio.get_running_loop()
-    await asyncio.shield(loop.run_in_executor(None, _remove_container, name, volumes))
+    arguments = (name, True) if volumes else (name,)
+    await asyncio.shield(loop.run_in_executor(None, _remove_container, *arguments))
     if client is not None:
         await client.wait()
 
