@@ -122,6 +122,10 @@ class DockerSandbox:
             "-v",
             f"{cwd}:/workspace:ro",
         ]
+        if hasattr(os, "getuid"):
+            # Without its capabilities, root in the container cannot read a private
+            # folder of the user who started this, and temporary folders are private.
+            cmd.extend(["--user", f"{os.getuid()}:{os.getgid()}"])
         for report in cwd.glob(".orch-*-report.json"):  # see TestRunnerBase.run
             cmd.extend(["-v", f"{report}:/workspace/{report.name}:rw"])
         for key, value in {**(env or {}), **_DETERMINISM_PINS}.items():
