@@ -10,6 +10,7 @@ from orchestrator.budget import Budget
 from orchestrator.cache import DiskCache
 from orchestrator.cost_optimization import OptimizationConfig, get_optimization_config
 from orchestrator.engine import Orchestrator
+from orchestrator.infrastructure import sandboxes
 from orchestrator.infrastructure.llm_client import APIResponse
 from orchestrator.infrastructure.state import StateManager
 from orchestrator.models import Model, Task, TaskStatus, TaskType
@@ -27,7 +28,9 @@ async def run(tmp_path, monkeypatch):
     """Run one task with scripted model answers; returns (result, calls, orchestrator)."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-not-real")
     monkeypatch.setenv("ORCH_UNATTENDED_GUARD", "false")
-    monkeypatch.setenv("ORCH_SANDBOX_TIER", "subprocess")
+    # Stands in for Docker, which CI does not have.
+    monkeypatch.setattr(sandboxes, "_docker_available", lambda: True)
+    monkeypatch.setattr(sandboxes, "_docker_sandbox", sandboxes.SubprocessSandbox)
     config = get_optimization_config()
     monkeypatch.setattr(config, "enable_tdd_first", True)
     monkeypatch.setattr(config, "tdd_quality_tier", "balanced")
@@ -161,3 +164,18 @@ async def test_it_can_be_switched_off(run, monkeypatch):
 def test_it_is_off_unless_asked_for():
     """Project files and --tdd-first turn it on; nothing else did, or paid for it."""
     assert OptimizationConfig().enable_tdd_first is False
+
+
+@pytest.mark.parametrize("tier", ["auto", "subprocess"])
+async def test_without_docker_the_step_is_skipped_and_nothing_runs(run, monkeypatch, caplog, tier):
+    async def refuse(*_a, **_k):
+        raise AssertionError("generated code ran outside Docker")
+
+    monkeypatch.setenv("ORCH_SANDBOX_TIER", tier)
+    monkeypatch.setattr(sandboxes, "_docker_available", lambda: False)
+    monkeypatch.setattr("orchestrator.testing.first_generator.TestFirstGenerator.check", refuse)
+    result, calls, _ = await run()
+    assert "tests" not in _kinds(calls)
+    assert "return a + b" in result.output
+    assert result.tests_total == 0
+    assert "Tests-first is skipped" in caplog.text
