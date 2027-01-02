@@ -17,15 +17,6 @@ FAIL_SCORE_FLOOR = 0.15
 """Score cap for an output that failed a deterministic check that can veto.
 Must be below any reasonable acceptance_threshold (typically 0.7+)."""
 
-GENERATED_CODE_ENV = frozenset(
-    {
-        *("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "LANG"),
-        *("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "VIRTUAL_ENV", "NUMBER_OF_PROCESSORS"),
-    }
-)
-"""Environment variables that model-written code may see: what Python needs to start.
-Every other variable may hold a secret or lead to the real home folder."""
-
 
 class CheckOutcome(str, Enum):
     """Structured outcome for a single verification check.

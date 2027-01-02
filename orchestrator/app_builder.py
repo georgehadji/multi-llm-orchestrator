@@ -16,6 +16,7 @@ Returns AppBuildResult.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -157,17 +158,22 @@ class AppBuilder:
 
             # -- Step 6: Local verification --
             logger.info("AppBuilder: running local verification...")
-            local_verify = self._verifier.verify_local(output_dir, profile)
+            local_verify = await asyncio.to_thread(self._verifier.verify_local, output_dir, profile)
             result.local_verify = local_verify
 
             # -- Step 7: Docker verification (optional) --
             if docker:
                 logger.info("AppBuilder: running Docker verification...")
-                docker_verify = self._verifier.verify_docker(output_dir, profile)
+                docker_verify = await asyncio.to_thread(
+                    self._verifier.verify_docker, output_dir, profile
+                )
                 result.docker_verify = docker_verify
 
             # -- Determine overall success --
-            result.success = local_verify.success
+            # An app that could not be tried out is kept; not_checked says why.
+            result.success = local_verify.success or bool(
+                local_verify.not_checked and not local_verify.errors
+            )
             if docker and result.docker_verify is not None:
                 result.success = result.success and result.docker_verify.success
             if result.errors:

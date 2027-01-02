@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,8 @@ import pytest
 
 from orchestrator.app_assembler import AppAssembler
 from orchestrator.app_builder import AppBuilder
-from orchestrator.app_verifier import AppVerifier
+from orchestrator.app_verifier import AppVerifier, VerifyReport
+from orchestrator.domain.ports import AppTrial, CommandOutcome, ProjectProbeResult
 from orchestrator.budget import Budget
 from orchestrator.engine_core.dep_resolver import DependencyResolver
 from orchestrator.models import (
@@ -31,10 +33,10 @@ from orchestrator.models import (
     TaskStatus,
     TaskType,
 )
-from orchestrator.domain.ports import ProjectProbeResult
 from orchestrator.output_organizer import OutputOrganizer
 from orchestrator.output_writer import _ext_for, _extract_code_for_py_task, _render_content
 from orchestrator.project_mgmt.assembler import ProjectAssembler
+from orchestrator.scaffold import _TEMPLATE_MAP
 from orchestrator.web_assembler import WebProjectAssembler
 
 pytestmark = pytest.mark.integration
@@ -117,6 +119,38 @@ def test_only_the_dependencies_of_the_project_are_replaced(tmp_path, text):
         assert data["tool"]["hatch"]["envs"]["test"]["dependencies"] == ["keep"]
 
 
+def _trial(*codes: int) -> AppTrial:
+    return AppTrial(True, outcomes=[CommandOutcome(code) for code in codes])
+
+
+def _verify(folder: Path, app_type: str, trial: AppTrial | None) -> VerifyReport:
+    async def run_commands(*_args):
+        return trial
+
+    profile = SimpleNamespace(app_type=app_type, test_command="pytest", run_command="app")
+    return AppVerifier(SimpleNamespace(run_commands=run_commands)).verify_local(folder, profile)
+
+
+def test_server_that_the_code_does_not_import_is_a_requirement(tmp_path):
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "api.py").write_text("X = 1\n", encoding="utf-8")
+    (tmp_path / "main.py").write_text(
+        "from fastapi import FastAPI\nfrom app.api import X\napp = FastAPI()\n", encoding="utf-8"
+    )
+
+    DependencyResolver().resolve(tmp_path)
+
+    written = (tmp_path / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert [re.split(r"[\[>=]", line)[0] for line in written] == ["fastapi", "uvicorn"]
+
+
+@pytest.mark.parametrize("app_type", sorted(_TEMPLATE_MAP))
+def test_json_files_of_a_scaffold_are_valid(app_type):
+    for name, text in _TEMPLATE_MAP[app_type].items():
+        if name.endswith(".json"):
+            json.loads(text)
+
+
 # ── DA-18: start-up check by app type ────────────────────────────────────────
 
 
@@ -129,63 +163,158 @@ def test_only_the_dependencies_of_the_project_are_replaced(tmp_path, text):
         ("cli", 1, False),
         ("fastapi", 0, False),
         ("flask", 0, False),
+        ("fastapi", 124, True),
+        ("script", 124, True),
+        ("react-ts", 0, True),
+        ("react-ts", 1, False),
     ],
 )
-def test_only_a_server_must_still_be_running(tmp_path, monkeypatch, app_type, code, ok):
-    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: MagicMock(returncode=0))
-    proc = MagicMock(returncode=code)
-    proc.poll.return_value = code
-    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: proc)
-    profile = SimpleNamespace(app_type=app_type, test_command="pytest", run_command="app")
+def test_only_a_server_must_still_be_running(tmp_path, app_type, code, ok):
+    (tmp_path / "package.json").write_text("{}", encoding="utf-8")
 
-    assert AppVerifier().verify_local(tmp_path, profile).startup_ok is ok
+    report = _verify(tmp_path, app_type, _trial(0, code))
+
+    assert report.startup_ok is ok
+    assert report.success is ok
+    assert bool(report.errors) is not ok
 
 
 @pytest.mark.parametrize(
-    ("message", "ok"), [(b"usage: cli.py [-h] {add}\n", True), (b"Traceback: boom\n", False)]
+    ("message", "ok"), [("usage: cli.py [-h] {add}\n", True), ("Traceback: boom\n", False)]
 )
-def test_cli_that_asks_for_an_argument_starts(tmp_path, monkeypatch, message, ok):
-    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: MagicMock(returncode=0))
-    proc = MagicMock(returncode=2)
-    proc.poll.return_value = 2
-    proc.stderr.read.return_value = message
-    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: proc)
-    profile = SimpleNamespace(app_type="cli", test_command="pytest", run_command="app")
+def test_cli_that_asks_for_an_argument_starts(tmp_path, message, ok):
+    trial = AppTrial(True, outcomes=[CommandOutcome(0), CommandOutcome(2, message)])
 
-    assert AppVerifier().verify_local(tmp_path, profile).startup_ok is ok
+    assert _verify(tmp_path, "cli", trial).startup_ok is ok
 
 
 @pytest.mark.parametrize("has_page", [True, False])
-def test_static_site_needs_only_its_page(tmp_path, monkeypatch, has_page):
-    monkeypatch.setattr(subprocess, "run", MagicMock(side_effect=AssertionError("not needed")))
-    monkeypatch.setattr(subprocess, "Popen", MagicMock(side_effect=AssertionError("not needed")))
+def test_static_site_needs_only_its_page(tmp_path, has_page):
     if has_page:
         (tmp_path / "index.html").write_text("<p>hi</p>", encoding="utf-8")
-    profile = SimpleNamespace(app_type="static", test_command="", run_command="open index.html")
 
-    assert AppVerifier().verify_local(tmp_path, profile).success is has_page
-
-
-# ── DA-19: npm on Windows ────────────────────────────────────────────────────
+    assert _verify(tmp_path, "static", None).success is has_page
 
 
-@pytest.mark.parametrize("app_type", ["nextjs", "react-ts", "react-js", "vue-ts", "threejs"])
-def test_npm_is_started_by_its_full_path(tmp_path, monkeypatch, app_type):
+# ── Generated code runs in Docker only ───────────────────────────────────────
+
+
+@pytest.mark.parametrize("app_type", ["fastapi", "cli", "react-ts"])
+def test_app_is_never_run_on_this_computer(tmp_path, monkeypatch, app_type):
     (tmp_path / "package.json").write_text("{}", encoding="utf-8")
-    started: list[str] = []
+    monkeypatch.setattr(subprocess, "run", MagicMock(side_effect=AssertionError("ran it here")))
+    monkeypatch.setattr(subprocess, "Popen", MagicMock(side_effect=AssertionError("ran it here")))
+
+    DependencyResolver().resolve(tmp_path)
+    report = _verify(tmp_path, app_type, None)
+
+    assert "Docker" in report.not_checked
+    assert not report.success and not report.errors
+
+
+@pytest.mark.parametrize(
+    ("trial", "not_checked", "error"),
+    [
+        (AppTrial(False, "No matching distribution"), "", "No matching distribution"),
+        (AppTrial(None, "connection lost"), "connection lost", ""),
+        (
+            AppTrial(True, outcomes=[CommandOutcome(0), CommandOutcome(1, "", True)]),
+            "needs the network",
+            "",
+        ),
+    ],
+    ids=["bad-library", "no-connection", "offline-build"],
+)
+def test_only_the_apps_own_faults_are_errors(tmp_path, trial, not_checked, error):
+    report = _verify(tmp_path, "fastapi", trial)
+
+    assert not report.success
+    assert not_checked in report.not_checked and bool(report.not_checked) is bool(not_checked)
+    assert error in "".join(report.errors) and bool(report.errors) is bool(error)
+
+
+@pytest.mark.parametrize("errors", [[], ["Tests failed"]])
+async def test_build_that_was_not_checked_is_kept_but_not_called_checked(
+    tmp_path, monkeypatch, errors
+):
+    builder = AppBuilder()
+    state = _state((_task(target_path="main.py"), "x = 1"))
+    monkeypatch.setattr(builder, "_run_orchestrator", AsyncMock(return_value=state))
+    report = VerifyReport(not_checked="Docker is not running", errors=errors)
+    monkeypatch.setattr(builder._verifier, "verify_local", lambda *_a: report)
+
+    result = await builder.build("d", "c", tmp_path, app_type_override="script")
+
+    assert result.success is not bool(errors), result.errors
+    assert result.local_verify.not_checked
+
+
+def test_image_run_has_no_network_and_a_server_counts_as_started(tmp_path, monkeypatch):
+    calls: list[list[str]] = []
 
     def run(cmd, **_k):
-        started.append(cmd[0])
-        return MagicMock(returncode=0, stderr="")
+        calls.append(cmd)
+        if cmd[1] == "run":
+            raise subprocess.TimeoutExpired(cmd, 1)
+        return MagicMock(returncode=0)
 
-    monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}.cmd")
     monkeypatch.setattr(subprocess, "run", run)
-    profile = SimpleNamespace(app_type=app_type, test_command="npm test", run_command="npm run dev")
+    profile = SimpleNamespace(app_type="fastapi", run_command="uvicorn main:app")
 
-    AppVerifier().verify_local(tmp_path, profile)
-    DependencyResolver().resolve(tmp_path)
+    assert AppVerifier().verify_docker(tmp_path, profile).success
+    started = next(c for c in calls if c[1] == "run")
+    assert "--network=none" in started
+    assert calls[-1] == ["docker", "rm", "--force", started[started.index("--name") + 1]]
 
-    assert started == ["/bin/npm.cmd"] * 4
+
+def _docker_works() -> bool:
+    try:
+        return subprocess.run(["docker", "info"], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+@pytest.mark.skipif(not _docker_works(), reason="needs a running Docker")
+@pytest.mark.parametrize(
+    ("app_type", "main", "ok"),
+    [
+        ("script", "print('done')", True),
+        ("script", "input('name? ')", True),
+        ("generic", "raise SystemExit(3)", False),
+        ("fastapi", "import time; time.sleep(60)", True),
+        ("fastapi", "print('not a server')", False),
+    ],
+    ids=["ends", "waits-for-input", "fails", "server", "no-server"],
+)
+def test_app_starts_in_docker(tmp_path, app_type, main, ok):
+    (tmp_path / "main.py").write_text(main, encoding="utf-8")
+    (tmp_path / "test_ok.py").write_text("def test_ok():\n    open('made', 'w')\n", "utf-8")
+    profile = SimpleNamespace(
+        app_type=app_type, test_command="pytest", run_command="python main.py"
+    )
+
+    report = AppVerifier().verify_local(tmp_path, profile)
+
+    assert report.local_install_ok and report.tests_passed, report
+    assert report.startup_ok is ok, report
+    assert not (tmp_path / "made").exists()
+
+
+@pytest.mark.skipif(not _docker_works(), reason="needs a running Docker")
+def test_javascript_app_is_built_in_docker(tmp_path):
+    scripts = {
+        "preinstall": "touch /app/install-script-ran",
+        "test": "test ! -e /app/install-script-ran && node -e \"require('ms')\" --",
+        "build": "echo built > out.txt",
+    }
+    package = {"name": "a", "version": "1.0.0", "scripts": scripts, "dependencies": {"ms": "2"}}
+    (tmp_path / "package.json").write_text(json.dumps(package), encoding="utf-8")
+    profile = SimpleNamespace(app_type="react-ts", test_command="npm test", run_command="")
+
+    report = AppVerifier().verify_local(tmp_path, profile)
+
+    assert report.success, report
+    assert [p.name for p in tmp_path.iterdir()] == ["package.json"]
 
 
 # ── DA-20: a build that produced nothing ─────────────────────────────────────
@@ -203,9 +332,7 @@ def test_npm_is_started_by_its_full_path(tmp_path, monkeypatch, app_type):
 async def test_build_without_results_is_not_a_success(tmp_path, monkeypatch, state):
     builder = AppBuilder()
     monkeypatch.setattr(builder, "_run_orchestrator", AsyncMock(return_value=state))
-    monkeypatch.setattr(
-        builder._verifier, "verify_local", lambda *_a: SimpleNamespace(success=True)
-    )
+    monkeypatch.setattr(builder._verifier, "verify_local", lambda *_a: VerifyReport(True, True))
 
     result = await builder.build("d", "c", tmp_path, app_type_override="script")
 
@@ -223,9 +350,7 @@ async def test_build_with_a_missing_part_is_not_a_success(tmp_path, monkeypatch,
         state.status = ProjectStatus.SYSTEM_FAILURE
     builder = AppBuilder()
     monkeypatch.setattr(builder, "_run_orchestrator", AsyncMock(return_value=state))
-    monkeypatch.setattr(
-        builder._verifier, "verify_local", lambda *_a: SimpleNamespace(success=True)
-    )
+    monkeypatch.setattr(builder._verifier, "verify_local", lambda *_a: VerifyReport(True, True))
 
     result = await builder.build("d", "c", tmp_path, app_type_override="script")
 
@@ -237,9 +362,7 @@ async def test_build_with_a_written_file_is_a_success(tmp_path, monkeypatch):
     builder = AppBuilder()
     state = _state((_task(target_path="main.py"), "x = 1"))
     monkeypatch.setattr(builder, "_run_orchestrator", AsyncMock(return_value=state))
-    monkeypatch.setattr(
-        builder._verifier, "verify_local", lambda *_a: SimpleNamespace(success=True)
-    )
+    monkeypatch.setattr(builder._verifier, "verify_local", lambda *_a: VerifyReport(True, True))
 
     result = await builder.build("d", "c", tmp_path, app_type_override="script")
 

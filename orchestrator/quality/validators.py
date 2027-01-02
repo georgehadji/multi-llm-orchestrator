@@ -29,7 +29,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from ..domain.verification import GENERATED_CODE_ENV
+from ..domain.sync_bridge import run_to_end
 from ..models import TaskType
 
 logger = logging.getLogger("orchestrator.validators")
@@ -160,122 +160,39 @@ _CODE_ERROR = re.compile(
 )
 
 
-def validate_pytest(output: str, test_code: str = "", timeout: int = 30) -> ValidationResult:
-    """
-    Run pytest on generated code. Writes to temp dir, executes, checks exit code.
-    Requires pytest installed in environment.
-    For async callers use async_run_validators() which offloads via asyncio.to_thread().
+def validate_pytest(output: str) -> ValidationResult:
+    """Import the code in Docker, where it has no network, no files and no keys.
 
-    When no explicit test_code is provided, the default "import generated_code" test
-    is skipped for files with third-party top-level imports that are not installed
-    in the orchestrator environment (e.g. fastapi, grpc, jwt).  In that case only
-    python_syntax validation is meaningful; pytest would always fail with
-    ModuleNotFoundError regardless of code quality, producing false negatives.
+    A model wrote the code and nobody has read it, so it never runs directly on this
+    computer. Without Docker, and for a file that needs other libraries or the rest of
+    its project, nothing is run and the code passes; python_syntax judges it then.
+    For async callers use async_run_validators(), which calls this in a thread.
     """
     code = _python_code(output)
     if not code.strip():
         return ValidationResult(False, "No Python code found in output", "pytest")
-    if importlib.util.find_spec("pytest") is None:
-        logger.warning("pytest not installed, skipping the test run")
-        return ValidationResult(True, "pytest not available, skipped", "pytest")
+    imported = re.findall(r"^(?:import|from)\s+([A-Za-z_]\w*)", code, re.M)
+    if not sys.stdlib_module_names.issuperset(imported):
+        return ValidationResult(True, "Not run: the code needs other libraries", "pytest")
 
-    def _has_unavailable_imports(src: str) -> bool:
-        """
-        Return True if the code has top-level imports of packages that are not
-        installed in the current Python environment.  Only top-level import and
-        from-import statements are checked (not conditional or inline imports).
-        """
-        import re as _re
+    from ..engine_core.container import build_project_probe
 
-        # Match 'import X' and 'from X import Y' at column 0
-        pattern = _re.compile(r"^(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)", _re.MULTILINE)
-        for m in pattern.finditer(src):
-            top_pkg = m.group(1)
-            spec = importlib.util.find_spec(top_pkg)
-            if spec is None:
-                return True
-        return False
-
-    def _run_sync() -> ValidationResult:
-        # On Windows a process that the code left behind keeps the folder in use.
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
-            # Keeps pytest from using the settings of a folder above this one.
-            (Path(tmpdir) / "pytest.ini").touch()
-            # Always write with utf-8: LLM output may contain non-ASCII chars
-            # that fail on Windows cp1252 default encoding.
-            code_path = Path(tmpdir) / "generated_code.py"
-            code_path.write_text(code, encoding="utf-8")
-
-            if test_code:
-                test_path = Path(tmpdir) / "test_generated.py"
-                test_content = f"from generated_code import *\n\n{test_code}"
-                test_path.write_text(test_content, encoding="utf-8")
-            else:
-                # Default: import-only smoke test.
-                # Skip if the code has third-party imports not available here —
-                # such a test would always fail with ModuleNotFoundError, not
-                # because the code is wrong but because the environment is
-                # isolated. python_syntax already covers structural correctness.
-                if _has_unavailable_imports(code):
-                    return ValidationResult(
-                        True,
-                        "Import smoke test skipped: code uses third-party packages "
-                        "not installed in the validator environment — "
-                        "python_syntax already verified structural correctness.",
-                        "pytest",
-                    )
-                test_path = Path(tmpdir) / "test_import.py"
-                test_path.write_text(
-                    "# -*- coding: utf-8 -*-\n" "def test_import():\n    import generated_code\n",
-                    encoding="utf-8",
-                )
-
-            # A model wrote this code and nobody has read it, so it must not see the
-            # user's API keys or home folder in its environment. This is not a full
-            # barrier: code that looks for them can still read the user's files.
-            env = {k: v for k, v in os.environ.items() if k.upper() in GENERATED_CODE_ENV}
-            env.update(dict.fromkeys(("HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"), tmpdir))
-            # Without the real home, Python would not find packages installed with --user.
-            env["PYTHONUSERBASE"] = site.getuserbase()
-            env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
-            # Make pytest's own output UTF-8 on Windows
-            env["PYTHONIOENCODING"] = "utf-8"
-            env["PYTHONUTF8"] = "1"
-
-            try:
-                result = subprocess.run(
-                    [sys.executable, "-m", "pytest", str(tmpdir), "-v", "--tb=short"],
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout,
-                    cwd=tmpdir,
-                    env=env,
-                    encoding="utf-8",
-                    errors="replace",
-                )
-                if result.returncode == 0:
-                    return ValidationResult(True, result.stdout[-500:], "pytest")
-                if result.returncode in (3, 4) or "No module named pytest" in result.stderr:
-                    logger.warning("pytest could not run: %s", result.stderr[-300:])
-                    return ValidationResult(True, "pytest could not run, skipped", "pytest")
-                if not test_code and (
-                    _NEEDS_ITS_PROJECT.search(result.stdout)
-                    or (_READS_ENVIRONMENT.search(code) and not _CODE_ERROR.search(result.stdout))
-                ):
-                    return ValidationResult(
-                        True, "Import smoke test skipped: needs its own project", "pytest"
-                    )
-                else:
-                    return ValidationResult(
-                        False,
-                        f"Tests failed (exit {result.returncode}):\n"
-                        f"{result.stdout[-500:]}\n{result.stderr[-300:]}",
-                        "pytest",
-                    )
-            except subprocess.TimeoutExpired:
-                return ValidationResult(False, f"Pytest timed out after {timeout}s", "pytest")
-
-    return _run_sync()
+    files = {
+        "generated_code.py": code,
+        "test_import.py": "def test_import():\n    import generated_code\n",
+    }
+    trial = run_to_end(build_project_probe().try_out(files, [], "", ["pytest>=8.0.0"]))
+    if trial is None or trial.tests_ok is None:
+        reason = "Docker is not running" if trial is None else "pytest could not be installed"
+        logger.warning("The generated code was not run: %s", reason)
+        return ValidationResult(True, f"Not run: {reason}", "pytest")
+    if trial.tests_ok:
+        return ValidationResult(True, trial.tests_summary, "pytest")
+    if _NEEDS_ITS_PROJECT.search(trial.error) or (
+        _READS_ENVIRONMENT.search(code) and not _CODE_ERROR.search(trial.error)
+    ):
+        return ValidationResult(True, "Import test ignored: needs its own project", "pytest")
+    return ValidationResult(False, f"Tests failed:\n{trial.error[-800:]}", "pytest")
 
 
 def validate_ruff(output: str, timeout: int = 15) -> ValidationResult:
@@ -600,7 +517,7 @@ async def hard_validator_failures(task: Any, output: str) -> list[str]:
 
 # Subprocess-based validators that block the CPU — offloaded to threads
 # when called from async context via async_run_validators().
-_SUBPROCESS_VALIDATORS = {"pytest", "ruff", "latex", "lsp", "julia_syntax"}
+_SUBPROCESS_VALIDATORS = {"ruff", "latex", "lsp", "julia_syntax"}
 
 
 async def async_run_validators(
@@ -630,7 +547,10 @@ async def async_run_validators(
             return None
         filtered = _filter_kwargs_for(fn, kwargs)
         try:
-            if name in _SUBPROCESS_VALIDATORS:
+            if name == "pytest":
+                # Its Docker steps have limits of their own, and the first use builds an image.
+                result = await asyncio.to_thread(fn, output, **filtered)
+            elif name in _SUBPROCESS_VALIDATORS:
                 coro = asyncio.to_thread(fn, output, **filtered)
                 result = await asyncio.wait_for(coro, timeout=_async_deadline)
             else:

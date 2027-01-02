@@ -720,7 +720,12 @@ async def _async_new_project(args: Any) -> None:
             budget=Budget(max_usd=args.budget, max_time_seconds=args.time),
         )
         if result.success:
-            print(f"Build successful: {result.output_dir}")
+            not_checked = result.local_verify.not_checked if result.local_verify else ""
+            if not_checked:
+                safe_print(f"App written, but NOT CHECKED: {not_checked}")
+                print(f"  {result.output_dir}")
+            else:
+                print(f"Build successful: {result.output_dir}")
             if result.state:
                 print(
                     f"  State tasks: {len(result.state.tasks)}, results: {len(result.state.results)}"

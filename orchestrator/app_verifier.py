@@ -2,37 +2,45 @@
 AppVerifier — verifies a generated app by running local tests and Docker checks.
 Author: Georgios-Chrysovalantis Chatzivantsidis
 
+A model wrote the app and nobody has read it, so its code runs in Docker only, never
+directly on this computer. Without Docker the app is reported as not checked.
+
 verify_local():
-  1. pip install -r requirements.txt (if requirements.txt exists)
-  2. Run test_command (pytest by default)
-  3. Try to start app with run_command (Popen): a server must keep running,
-     any other app may also finish with exit code 0
+  1. Install requirements.txt or package.json in an image
+  2. Run test_command (pytest by default), without network access
+  3. Start the app with run_command: a server must keep running, any other app may
+     also finish with exit code 0. A JavaScript app is built instead.
 
 verify_docker():
   1. Check docker is available (docker info)
   2. Generate a minimal Dockerfile if one doesn't exist
   3. docker build
-  4. docker run (with --rm and timeout)
+  4. docker run, without network access: a server must keep running
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import shutil
 import subprocess
-import sys
-import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from orchestrator.domain.sync_bridge import run_to_end
+
 if TYPE_CHECKING:
     from orchestrator.app_detector import AppProfile
+    from orchestrator.domain.ports import CommandOutcome, ProjectProbePort
 
 logger = logging.getLogger(__name__)
 
-_DOCKER_TIMEOUT = 30  # seconds for docker build/run
+_DOCKER_BUILD_TIMEOUT = 900  # seconds: it installs the app's libraries
+_START_WAIT = 10  # seconds after which an app that still runs has started
+_STILL_RUNNING = 124  # exit code of the "timeout" command
+# What generated tests need beyond the app's own libraries.
+_TEST_LIBRARIES = ("pytest>=8.0.0", "pytest-asyncio", "httpx")
 
 
 @dataclass
@@ -45,6 +53,7 @@ class VerifyReport:
     docker_build_ok: bool = False
     docker_run_ok: bool = False
     errors: list[str] = field(default_factory=list)
+    not_checked: str = ""  # why the app was not, or not fully, tried out
 
     @property
     def success(self) -> bool:
@@ -67,9 +76,11 @@ class AppVerifier:
     """
     Verifies a generated app by running local tests and optional Docker checks.
 
-    All subprocess calls are isolated through subprocess.run / subprocess.Popen
-    so they can be mocked in tests.
+    *probe* runs the app's commands in isolation; the default one uses Docker.
     """
+
+    def __init__(self, probe: ProjectProbePort | None = None) -> None:
+        self._probe = probe
 
     _JS_APP_TYPES = frozenset(
         {"nextjs", "react-fastapi", "html", "react-ts", "react-js", "vue-ts", "threejs"}
@@ -79,11 +90,9 @@ class AppVerifier:
 
     def verify_local(self, output_dir: Path, profile: AppProfile) -> VerifyReport:
         """
-        Run local verification:
-        1. Install dependencies (npm or pip depending on app_type)
-        2. Run test_command (npm test or pytest)
-        3. For JS/TS apps: npm run build instead of startup check
-        4. For Python apps: start app with run_command (startup check)
+        Install the app, run its tests, and start it (or build it, for JavaScript).
+
+        All of that happens in Docker. Blocks until it is done.
         """
         output_dir = Path(output_dir)
         report = VerifyReport()
@@ -97,137 +106,70 @@ class AppVerifier:
             return report
 
         is_js = profile.app_type in self._JS_APP_TYPES
-        # On Windows npm is npm.cmd, which subprocess only finds by full path.
-        npm = shutil.which("npm") or "npm"
-
-        # ── Step 1: Install dependencies ──────────────────────────────────────
+        manifest_file = output_dir / ("package.json" if is_js else "requirements.txt")
+        manifest = manifest_file.read_text(encoding="utf-8") if manifest_file.exists() else ""
+        if is_js and not manifest:
+            report.errors.append("The app has no package.json")
+            return report
         if is_js:
-            package_json = output_dir / "package.json"
-            if package_json.exists():
-                result = subprocess.run(
-                    [npm, "install", "--legacy-peer-deps"],
-                    capture_output=True,
-                    text=True,
-                    cwd=str(output_dir),
-                )
-                if result.returncode == 0:
-                    report.local_install_ok = True
-                    logger.debug("npm install succeeded")
-                else:
-                    report.local_install_ok = False
-                    report.errors.append(f"npm install failed: {result.stderr[:200]}")
-                    logger.warning("npm install failed: %s", result.stderr[:100])
-                    return report
-            else:
-                report.local_install_ok = True  # no package.json yet — skip
+            # Given twice, the flag is an error in vitest.
+            flag = "" if "passWithNoTests" in manifest else " -- --passWithNoTests"
+            commands = [f"npm test{flag}", "npm run build"]
         else:
-            req_file = output_dir / "requirements.txt"
-            if req_file.exists():
-                # Use an absolute path: the subprocess runs with cwd=output_dir, so a
-                # path relative to repo-root (e.g. a relative --output-dir) would be
-                # resolved against output_dir again and double-nest, failing to open.
-                result = subprocess.run(
-                    [sys.executable, "-m", "pip", "install", "-r", str(req_file.resolve())],
-                    capture_output=True,
-                    text=True,
-                    cwd=str(output_dir),
-                )
-                if result.returncode == 0:
-                    report.local_install_ok = True
-                    logger.debug("pip install succeeded")
-                else:
-                    report.local_install_ok = False
-                    report.errors.append(f"pip install failed: {result.stderr[:200]}")
-                    logger.warning("pip install failed: %s", result.stderr[:100])
-                    return report  # can't test if install failed
-            else:
-                # No requirements.txt → treat install as OK
-                report.local_install_ok = True
+            manifest = "\n".join([*manifest.splitlines(), *_TEST_LIBRARIES]) + "\n"
+            commands = [f"python -m {profile.test_command or 'pytest'}"]
+            if profile.test_command and not profile.test_command.startswith("pytest"):
+                commands = [profile.test_command]
+            if profile.run_command:
+                commands.append(f"timeout {_START_WAIT} {profile.run_command}")
 
-        # ── Step 2: Run tests ──────────────────────────────────────────────────
-        if is_js:
-            test_parts = [npm, "test", "--", "--passWithNoTests"]
-        else:
-            test_parts = (profile.test_command or "pytest").split()
-        result = subprocess.run(
-            test_parts,
-            capture_output=True,
-            text=True,
-            cwd=str(output_dir),
+        trial = run_to_end(
+            self._get_probe().run_commands(
+                output_dir, "node" if is_js else "python", manifest, commands
+            )
         )
-        if result.returncode == 0:
-            report.tests_passed = True
-            logger.debug("Tests passed")
-        else:
-            report.tests_passed = False
-            report.errors.append(f"Tests failed: {result.stderr[:200]}")
-            logger.warning("Tests failed: %s", result.stderr[:100])
-
-        # ── Step 3: Build check (JS) or startup check (Python) ────────────────
-        if is_js:
-            build_result = subprocess.run(
-                [npm, "run", "build"],
-                capture_output=True,
-                text=True,
-                cwd=str(output_dir),
-            )
-            if build_result.returncode == 0:
-                report.startup_ok = True
-                logger.debug("npm run build succeeded")
-            else:
-                report.startup_ok = False
-                report.errors.append(f"npm run build failed: {build_result.stderr[:200]}")
-                logger.warning("npm run build failed: %s", build_result.stderr[:100])
+        if trial is None:
+            report.not_checked = "Docker is not running, and generated code runs only in Docker"
+        elif trial.installed is None:
+            report.not_checked = f"its libraries could not be installed: {trial.error[-300:]}"
+        elif not trial.installed:
+            report.errors.append(f"Install failed: {trial.error[-300:]}")
+        if report.not_checked or report.errors:
+            logger.warning("%s", report.not_checked or report.errors[0])
             return report
+        assert trial is not None  # nosec B101 - for the type checker
 
-        run_cmd = profile.run_command
-        if not run_cmd:
-            # No run command — skip startup check
-            report.startup_ok = True
-            return report
-
-        proc = None
-        try:
-            proc = subprocess.Popen(
-                run_cmd.split(),
-                cwd=str(output_dir),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-            # Wait briefly to see if it crashes immediately.
-            # verify_local() is a synchronous method; time.sleep() is intentional here.
-            time.sleep(0.5)
-            if proc.poll() is None:
-                # Still running → startup OK
-                report.startup_ok = True
-                logger.debug("Startup check passed (process still running)")
-            elif proc.returncode == 0 and profile.app_type in self._RUN_ONCE_APP_TYPES:
-                report.startup_ok = True
-                logger.debug("Startup check passed (ran to completion)")
-            elif (
-                proc.returncode == 2
-                and profile.app_type == "cli"
-                and b"usage:" in proc.stderr.read().lower()
-            ):
-                report.startup_ok = True
-                logger.debug("Startup check passed (asked for an argument)")
-            else:
-                report.startup_ok = False
-                report.errors.append(f"App exited immediately with code {proc.returncode}")
-                logger.warning("App exited immediately")
-        except OSError as exc:
-            report.startup_ok = False
-            report.errors.append(f"Could not start app: {exc}")
-            logger.warning("Could not start app: %s", exc)
-        finally:
-            if proc and proc.poll() is None:
-                try:
-                    proc.terminate()
-                    proc.wait(timeout=3)
-                except Exception:
-                    proc.kill()
-
+        report.local_install_ok = True
+        tests, *start = trial.outcomes
+        report.tests_passed = tests.code == 0
+        if tests.needs_network:
+            report.not_checked = "its tests need the network"
+        elif not report.tests_passed:
+            report.errors.append(f"Tests failed: {tests.output[-500:]}")
+        if start:
+            report.startup_ok = self._started(start[0], profile.app_type)
+            if start[0].needs_network:
+                report.not_checked = "it needs the network to build or start"
+            elif not report.startup_ok:
+                what = "npm run build failed" if is_js else "App exited immediately"
+                report.errors.append(f"{what} with code {start[0].code}: {start[0].output[-500:]}")
         return report
+
+    def _get_probe(self) -> ProjectProbePort:
+        if self._probe is None:
+            from orchestrator.engine_core.container import build_project_probe
+
+            self._probe = build_project_probe()
+        return self._probe
+
+    def _started(self, outcome: CommandOutcome, app_type: str) -> bool:
+        """Return True when the way that the start (or build) ended is right for the app."""
+        if outcome.code == 0:
+            return app_type in self._JS_APP_TYPES | self._RUN_ONCE_APP_TYPES
+        if outcome.code == _STILL_RUNNING:
+            return app_type not in self._JS_APP_TYPES
+        # A command-line program that asks for an argument works.
+        return outcome.code == 2 and app_type == "cli" and "usage:" in outcome.output.lower()
 
     def verify_docker(self, output_dir: Path, profile: AppProfile) -> VerifyReport:
         """
@@ -262,7 +204,7 @@ class AppVerifier:
             ["docker", "build", "-t", image_tag, str(output_dir)],
             capture_output=True,
             text=True,
-            timeout=_DOCKER_TIMEOUT,
+            timeout=_DOCKER_BUILD_TIMEOUT,
         )
         if build_result.returncode == 0:
             report.docker_build_ok = True
@@ -274,19 +216,23 @@ class AppVerifier:
             return report
 
         # ── Step 4: docker run ─────────────────────────────────────────────────
-        run_result = subprocess.run(
-            ["docker", "run", "--rm", "--name", "app-builder-verify-run", image_tag],
-            capture_output=True,
-            text=True,
-            timeout=_DOCKER_TIMEOUT,
-        )
-        if run_result.returncode == 0:
-            report.docker_run_ok = True
-            logger.debug("Docker run succeeded")
-        else:
-            report.docker_run_ok = False
-            report.errors.append(f"Docker run failed: {run_result.stderr[:200]}")
-            logger.warning("Docker run failed")
+        container = f"app-builder-verify-{uuid.uuid4().hex}"
+        limits = ["--network=none", "--cap-drop=ALL", "--pids-limit=256", "--memory=1g"]
+        try:
+            run_result = subprocess.run(
+                ["docker", "run", "--rm", "--name", container, *limits, image_tag],
+                capture_output=True,
+                text=True,
+                timeout=_START_WAIT,
+            )
+            report.docker_run_ok = run_result.returncode == 0
+            if not report.docker_run_ok:
+                report.errors.append(f"Docker run failed: {run_result.stderr[:200]}")
+                logger.warning("Docker run failed")
+        except subprocess.TimeoutExpired:
+            report.docker_run_ok = True  # still running: a server that started
+        finally:
+            subprocess.run(["docker", "rm", "--force", container], capture_output=True)
 
         return report
 

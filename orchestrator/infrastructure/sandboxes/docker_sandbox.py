@@ -25,6 +25,7 @@ import os
 import subprocess
 import time
 import uuid
+from collections.abc import Mapping
 from pathlib import Path
 
 from ...domain.testing_models import IsolationLevel
@@ -73,14 +74,24 @@ class DockerSandbox:
 
     level = IsolationLevel.DOCKER
 
-    def __init__(self, image: str | None = None) -> None:
+    def __init__(
+        self,
+        image: str | None = None,
+        *,
+        memory: str = _MEMORY_LIMIT,
+        scratch: Mapping[str, str] | None = None,
+    ) -> None:
         """Initialize the sandbox.
 
         Args:
             image: Docker image to run. Defaults to
                 ``ORCH_SANDBOX_IMAGE`` or ``python:3.12-slim``.
+            memory: Most memory the container may use.
+            scratch: More writable folders in the container, with the size of each.
         """
         self.image = image or os.environ.get("ORCH_SANDBOX_IMAGE", DEFAULT_SANDBOX_IMAGE)
+        self._memory = memory
+        self._scratch = dict(scratch or {})
 
     async def exec(
         self,
@@ -114,7 +125,7 @@ class DockerSandbox:
             "--read-only",
             "--cap-drop=ALL",
             f"--pids-limit={_PIDS_LIMIT}",
-            f"--memory={_MEMORY_LIMIT}",
+            f"--memory={self._memory}",
             "--tmpfs",
             "/tmp:rw,size=64m",  # nosec B108 - container-internal tmpfs mount, not a host path
             "--workdir",
@@ -122,6 +133,8 @@ class DockerSandbox:
             "-v",
             f"{cwd}:/workspace:ro",
         ]
+        for path, size in self._scratch.items():
+            cmd.extend(["--tmpfs", f"{path}:rw,exec,size={size}"])
         if hasattr(os, "getuid"):
             # Without its capabilities, root in the container cannot read a private
             # folder of the user who started this, and temporary folders are private.
