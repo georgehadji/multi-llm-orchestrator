@@ -22,6 +22,8 @@ pytestmark = pytest.mark.unit
 class _FakeReport:
     def __init__(self, score: float) -> None:
         self.score = score
+        self.scored = True
+        self.passed_validators = True
 
     def to_prompt_context(self, max_items: int = 10) -> str:
         return "critique"

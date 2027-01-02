@@ -26,6 +26,8 @@ def mock_evaluator():
         class _CritiqueReport:
             def __init__(self, score, critique_text):
                 self.score = score
+                self.scored = True
+                self.passed_validators = True
                 self._critique = critique_text
 
             def to_prompt_context(self, max_items=10):

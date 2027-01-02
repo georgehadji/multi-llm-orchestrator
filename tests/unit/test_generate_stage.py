@@ -20,6 +20,7 @@ def mock_client():
             self.text = text
             self.cost_usd = 0.0
             self.usage = None
+            self.model = None
 
     class _MockClient:
         def __init__(self, output="result", should_fail=False):
