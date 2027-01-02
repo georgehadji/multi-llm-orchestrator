@@ -576,6 +576,41 @@ class TestFirstGenerator:
 
         return tdd_result
 
+    async def write_tests(self, task: Task, context: str, model: Model) -> TestSpec | None:
+        """Write a pytest suite for *task*; None when the answer holds no tests."""
+        spec = await self._generate_test_spec(
+            requirement=task.prompt,
+            project_context=context,
+            task_type=task.type,
+            model=model,
+            framework_config=get_framework_config(TestingFramework.PYTEST),
+        )
+        return spec if spec is not None and spec.test_count > 0 else None
+
+    async def check(
+        self, task: Task, spec: TestSpec, answer: str, model: Model, *, repair: bool
+    ) -> tuple[str | None, TestExecutionResult]:
+        """Run *spec* against the code in *answer*, a pytest suite against a Python file.
+
+        With *repair*, *model* may fix failing code. The first value is the repaired
+        code when it passes more tests than *answer* did, otherwise None.
+        """
+        code = _strip_code_fences(answer)
+        first = await self._run_tests_and_collect_results(spec.test_code, code, task.type)
+        # With no test run, something is missing that new code cannot supply.
+        if first.passed or first.tests_run == 0 or not repair:
+            return None, first
+        repaired, result, _ = await self._repair_to_pass_tests(
+            tests=spec.test_code,
+            implementation=code,
+            errors=first.errors,
+            requirement=task.prompt,
+            model=model,
+        )
+        if result.tests_passed > first.tests_passed:
+            return repaired, result
+        return None, first
+
     async def _generate_test_spec(
         self,
         requirement: str,
@@ -617,6 +652,7 @@ class TestFirstGenerator:
         fw_conventions = {
             "pytest": (
                 "Use pytest. Name test functions `def test_<name>`. "
+                "The code under test is saved as main.py: import it from `main`. "
                 "Include all necessary imports."
             ),
             "unittest": (
