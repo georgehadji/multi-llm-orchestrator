@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from ..domain.no_train_models import no_training_request
 from ..constants import OPENROUTER_API_BASE as OPENROUTER_BASE
 
 logger = logging.getLogger("orchestrator.infrastructure.image_client")
@@ -66,10 +67,12 @@ class ImageGenClient:
         api_key: str | None = None,
         base_url: str = OPENROUTER_BASE,
         cache=None,
+        forbid_training: bool = False,
     ):
         self._api_key = api_key or self._resolve_api_key()
         self._base_url = base_url
         self._cache = cache
+        self._forbid_training = forbid_training
 
     @staticmethod
     def _resolve_api_key() -> str:
@@ -118,6 +121,7 @@ class ImageGenClient:
             "model": model,
             "messages": messages,
             "max_tokens": 4096,
+            **no_training_request(self._forbid_training),
         }
 
         headers = {

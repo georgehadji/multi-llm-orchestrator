@@ -10,6 +10,7 @@ from openai.types.chat import ChatCompletion
 
 from ..domain.billing import billed_cost
 from ..domain.model_registry import resolve_retired
+from ..domain.no_train_models import no_training_request
 from ..domain.reasoning_room import (
     with_reasoning_effort,
     with_reasoning_room,
@@ -300,7 +301,7 @@ class UnifiedClient:
         ``deny`` leaves out every endpoint that may train on the data; with none
         left, OpenRouter refuses the request.
         """
-        return {"provider": {"data_collection": "deny"}} if self.forbids_training() else {}
+        return no_training_request(self.forbids_training())
 
     @property
     def has_openrouter_key(self) -> bool:

@@ -352,6 +352,25 @@ python -m orchestrator website -d "A dental clinic in Thessaloniki" \
 Failing checks are always printed, even when the gate is disabled
 (`--min-quality 0.0`, the default), so a weak build never looks like a good one.
 
+### Training and facts
+
+These apply to `website` and `website-batch`.
+
+- **A missing section fails the build.** The command names the section and exits `1`. The
+  partial page stays on disk for inspection.
+- **No training by default.** No text, image or video request goes to a provider that may train
+  on it. `--allow-training`, or `allow_training_on_output: true` in a manifest, lifts that.
+- **No invented facts.** The site may state only what your description (or the site at
+  `--source-url`) says. So put real prices, contact details and customer quotes in the
+  description. HTML sections are checked for quotes, e-mail addresses, phone links, prices,
+  percentages, "500+" counts and ratings that you did not give. A section that has one is written
+  again once; if it is still there, the site is rejected (exit `2`) and the claim is printed.
+  Other wording is not checked, so read the text before you publish it.
+- **Testimonials are not a default section.** Add `testimonials` to the sections when the
+  description holds real quotes.
+- **Site address.** Give `--site-url` (`site_url` in a manifest) to get canonical and social
+  links. Without it they are left out, and `website-audit` reports them as missing.
+
 ### Output
 
 Under `--output-root` you get one directory per site plus
@@ -775,8 +794,9 @@ job:
 **What `allow_training_on_output: false` does:** only models listed in
 `orchestrator/domain/no_train_models.py` are used, every OpenRouter request asks for
 providers that do not collect data, and DeepSeek's own API is not called even when
-`DEEPSEEK_API_KEY` is set. It needs `OPENROUTER_API_KEY` or `OPENAI_API_KEY`. The image and
-video clients of the `website` command do not read policies.
+`DEEPSEEK_API_KEY` is set. It needs `OPENROUTER_API_KEY` or `OPENAI_API_KEY`. `website` and
+`website-batch` apply this rule by default, to text, images and video; see
+[Training and facts](#training-and-facts).
 
 ### Example 12: OTEL Tracing
 

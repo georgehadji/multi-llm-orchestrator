@@ -33,6 +33,7 @@ from typing import Any
 import httpx
 
 from ..domain.model_registry import ModelRegistry
+from ..domain.no_train_models import no_training_request
 from ..constants import OPENROUTER_API_BASE as OPENROUTER_BASE
 
 logger = logging.getLogger("orchestrator.infrastructure.video_client")
@@ -69,10 +70,12 @@ class VideoGenClient:
         api_key: str | None = None,
         base_url: str = OPENROUTER_BASE,
         cache: Any = None,
+        forbid_training: bool = False,
     ) -> None:
         self._api_key = api_key or self._resolve_api_key()
         self._base_url = base_url
         self._cache = cache
+        self._forbid_training = forbid_training
 
     @staticmethod
     def _resolve_api_key() -> str:
@@ -114,7 +117,11 @@ class VideoGenClient:
                 "content": f"Generate a ~{duration_seconds}s looping video: {prompt}",
             },
         ]
-        payload = {"model": model, "messages": messages}
+        payload = {
+            "model": model,
+            "messages": messages,
+            **no_training_request(self._forbid_training),
+        }
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
