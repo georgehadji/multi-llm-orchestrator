@@ -194,8 +194,8 @@ drifted from its target.
 ### 2.1 `scripts/audit_openrouter_models.py` — live model-registry audit
 
 **WHAT it measures**: cross-checks every `"provider/model[:variant]"` string
-literal in `orchestrator/models.py`, `orchestrator/domain/model_registry.py`,
-and `orchestrator/phase_aware_models.py` against the live OpenRouter
+literal in `orchestrator/models.py` and `orchestrator/domain/model_registry.py`
+against the live OpenRouter
 catalogue (`GET https://openrouter.ai/api/v1/models`, keyless). Reports any
 referenced id absent from the live catalogue as `dead` (or `stale` if a
 version-bumped replacement is detectable). It encodes two allowlists so it

@@ -120,3 +120,52 @@ def test_budget_holds_enough_for_the_thinking_too():
     model = Model.CLAUDE_SONNET_5_6
     held = GenerateStage._estimate_call_cost(model, 1000, "", "")
     assert held == pytest.approx(estimate_cost(model, 0, 1000 + REASONING_ROOM_TOKENS))
+
+
+def test_agents_and_reasoning_phases_follow_the_routing():
+    from orchestrator.agent_model_registry import AGENT_MODELS
+    from orchestrator.phase_aware_models import PhaseType
+    from orchestrator.reasoning.ara_pipelines import MultiPerspectivePipeline
+
+    for entry in AGENT_MODELS.values():
+        assert entry.budget == ROUTING_TABLE[entry.task_type][0]
+
+    pipeline = MultiPerspectivePipeline(client=MagicMock())
+    code = TaskType.CODE_GEN
+    lead = ROUTING_TABLE[code][0]
+    assert pipeline._get_model_for_phase(PhaseType.GENERATION, code) == lead
+    assert pipeline._get_model_for_phase(PhaseType.CRITIQUE, code) == _select_reviewer(lead, code)
+    assert (
+        pipeline._get_model_for_phase(PhaseType.EVALUATION, code)
+        == ROUTING_TABLE[TaskType.EVALUATE][0]
+    )
+
+
+def test_agents_and_reasoning_phases_skip_models_the_policy_refuses():
+    from orchestrator.agent_model_registry import get_default_model_preferences
+    from orchestrator.agents.base import AgentRole
+    from orchestrator.phase_aware_models import PhaseType
+    from orchestrator.reasoning.ara_pipelines import MultiPerspectivePipeline
+
+    client = UnifiedClient()
+    client._openrouter_api_key = "k"
+    client.policy_allows = lambda model: model.value in NO_TRAIN_MODEL_IDS
+    task = TaskType.REASONING
+    assert not client.allows(ROUTING_TABLE[task][0])
+
+    pipeline = MultiPerspectivePipeline(client=client)
+    for phase in PhaseType:
+        assert client.allows(pipeline._get_model_for_phase(phase, task)), phase
+    assert client.allows(
+        get_default_model_preferences(AgentRole.ARCHITECT, allows=client.allows)[task]
+    )
+
+
+def test_test_first_phases_follow_the_routing():
+    from orchestrator.quality.tdd_config import TDDModelConfig, get_tdd_profile
+
+    for tier in ("budget", "balanced", "premium"):
+        models = get_tdd_profile(tier).get_all_models(tier)
+        assert models["implementation"] == ROUTING_TABLE[TaskType.CODE_GEN][0].value
+        assert models["test_review"] == ROUTING_TABLE[TaskType.CODE_REVIEW][0].value
+    assert TDDModelConfig(implementation="a/b").get_model("implementation", "premium") == "a/b"

@@ -235,26 +235,25 @@ class BasePipeline(ABC):
         from ..models import ROUTING_TABLE
 
         routing = ROUTING_TABLE.get(task_type, list(Model)[:5])
-        return [m for m in routing if self.api_health.get(m, False)]
+        return [m for m in routing if self._usable(m)]
+
+    def _usable(self, model: Model) -> bool:
+        """True when the model is healthy and the client may call it."""
+        allows = getattr(self.client, "allows", None)
+        return self.api_health.get(model, False) and (allows is None or bool(allows(model)))
 
     def _get_model_for_phase(self, phase: "PhaseType", task_type: TaskType) -> Model:
-        """Get optimal model for a specific phase type."""
-        from ..phase_aware_models import PhaseAwareModelSelector
+        """Get the routed model for a phase: scorer, critic, or the task's lead."""
+        from ..phase_aware_models import CRITIC_PHASES, PhaseType
 
-        available = [m.value for m in self._get_available_models(task_type)]
-        selector = PhaseAwareModelSelector()
-        best = selector.select_model(phase=phase, available_models=available)
-
-        # Convert string back to Model enum (Model already imported at module level)
-        try:
-            return Model(best)
-        except ValueError:
-            # Fallback to first available
-            return (
-                self._get_available_models(task_type)[0]
-                if self._get_available_models(task_type)
-                else Model.GPT_4O
-            )
+        if phase is PhaseType.EVALUATION:
+            task_type = TaskType.EVALUATE
+        available = self._get_available_models(task_type)
+        if not available:
+            return Model.GPT_4O
+        if phase in CRITIC_PHASES:
+            return self._select_reviewer(available[0], task_type) or available[0]
+        return available[0]
 
     def _select_reviewer(self, primary: Model, task_type: TaskType) -> Model | None:
         """Select a reviewer model from different provider."""
@@ -263,7 +262,7 @@ class BasePipeline(ABC):
         primary_provider = get_provider(primary)
 
         for model in ROUTING_TABLE.get(task_type, []):
-            if get_provider(model) != primary_provider and self.api_health.get(model, False):
+            if get_provider(model) != primary_provider and self._usable(model):
                 return model
         return None
 

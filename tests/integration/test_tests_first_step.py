@@ -15,6 +15,7 @@ from orchestrator.infrastructure.llm_client import APIResponse
 from orchestrator.infrastructure.state import StateManager
 from orchestrator.models import Model, Task, TaskStatus, TaskType
 from orchestrator.policy import Policy, PolicySet
+from orchestrator.tdd_config import get_tdd_profile
 
 pytestmark = pytest.mark.integration
 
@@ -120,7 +121,8 @@ async def test_every_call_is_charged_to_the_budget(run):
 
 async def test_tests_use_the_tier_model_when_the_policy_allows_it(run):
     _, calls, _ = await run()
-    assert next(m for k, m, _ in calls if k == "tests") == Model.CLAUDE_SONNET_5.value
+    expected = get_tdd_profile("balanced").get_model("test_generation", "balanced")
+    assert next(m for k, m, _ in calls if k == "tests") == expected
 
 
 async def test_a_blocked_tier_model_is_replaced(run):

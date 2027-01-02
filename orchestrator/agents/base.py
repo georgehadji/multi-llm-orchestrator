@@ -107,7 +107,9 @@ class AgentBase(ABC):
             try:
                 from ..agent_model_registry import get_default_model_preferences
 
-                self.model_preferences = get_default_model_preferences(role)
+                self.model_preferences = get_default_model_preferences(
+                    role, allows=getattr(client, "allows", None)
+                )
             except Exception:
                 self.model_preferences = {}
         self.inbox: list[AgentTask] = []

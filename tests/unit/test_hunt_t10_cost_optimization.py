@@ -307,10 +307,10 @@ def test_t1b3_08_model_costs_matches_canonical_cost_table():
     StreamingValidator must price models from orchestrator.models.COST_TABLE
     (its local MODEL_COSTS copy was stale by 1.5x-14x per model and is gone)."""
     from orchestrator.cost_optimization.streaming_validator import StreamingValidator
-    from orchestrator.models import COST_TABLE
+    from orchestrator.models import COST_TABLE, FALLBACK_CHAIN
 
     validator = StreamingValidator()
-    for model in StreamingValidator.FALLBACK_CHAIN:
+    for model in FALLBACK_CHAIN:
         assert validator._estimate_cost(model, 1_000_000) == pytest.approx(
             COST_TABLE[model]["output"]
         ), f"{model}: output price does not come from COST_TABLE"
@@ -321,18 +321,20 @@ def test_t1b3_09_fallback_relative_to_failed_model():
     the retry model must be chosen relative to the model that just failed,
     not by raw loop-attempt index into the global FALLBACK_CHAIN (which
     could escalate the cheapest model straight to the most expensive)."""
-    from orchestrator.cost_optimization.streaming_validator import StreamingValidator
-    from orchestrator.models import Model
+    from orchestrator.cost_optimization.streaming_validator import (
+        MAX_ATTEMPTS,
+        StreamingValidator,
+    )
+    from orchestrator.models import FALLBACK_CHAIN, Model
 
     validator = StreamingValidator()
 
-    next_model = validator._next_fallback_model(Model.DEEPSEEK_V4_FLASH)
-    assert next_model is None, (
-        "expected fallback to be exhausted after the cheapest/last model, "
-        f"got escalation to {next_model!r}"
-    )
-
-    assert validator._next_fallback_model(Model.CLAUDE_OPUS_4_8) == Model.GPT_4O
+    lead = Model.CLAUDE_SONNET_5_6
+    fallback = FALLBACK_CHAIN[lead]
+    assert validator._next_fallback_model([lead]) == fallback
+    # No model is tried twice, and the attempts end.
+    assert validator._next_fallback_model([fallback, lead]) is None
+    assert validator._next_fallback_model([lead] * MAX_ATTEMPTS) is None
 
 
 def test_t1b3_10_extracts_balanced_json_past_leading_brace_prose():

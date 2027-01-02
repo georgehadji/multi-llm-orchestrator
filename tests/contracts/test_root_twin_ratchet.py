@@ -53,7 +53,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "memory_tier.py",
         "models.py",
         "performance.py",
-        "phase_aware_models.py",
         "prompt_builder.py",
         "quality_control.py",
         "rate_limiter.py",

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from orchestrator.api_clients import UnifiedClient
 from orchestrator.architecture_advisor import _get_nexus_search
-from orchestrator.models import Model
+from orchestrator.domain.step_models import ENHANCEMENT_MODEL
 
 logger = logging.getLogger("orchestrator.enhancer")
 
@@ -60,32 +60,6 @@ class Enhancement:
     description: str  # 1–2 sentences
     patch_description: str  # Clause to append to project description
     patch_criteria: str  # Clause to append to success criteria
-
-
-def _select_enhance_model(description: str) -> Model:
-    """Select the LLM model for enhancement suggestions based on description length.
-
-    Uses STEP_FUN_STEP_3_5_FLASH (reliable reasoning model) for longer descriptions (>50 words)
-    that may require deeper reasoning, and XIAOMI_MIMO_V2_FLASH for shorter
-    descriptions that are simpler to enhance.
-
-    NOTE: Previously used DeepSeek models, switched to reliable alternatives
-    (StepFun, Xiaomi) due to timeout issues.
-
-    Parameters
-    ----------
-    description : str
-        The project description
-
-    Returns
-    -------
-    Model
-        STEPFUN_STEP_3_5_FLASH if description has >50 words, XIAOMI_MIMO_V2_FLASH otherwise
-    """
-    word_count = len(description.split())
-    if word_count > 50:
-        return Model.STEPFUN_STEP_3_5_FLASH  # Reliable reasoning alternative to DeepSeek
-    return Model.XIAOMI_MIMO_V2_FLASH  # Reliable alternative to DeepSeek Chat
 
 
 def _parse_enhancements(llm_output: str) -> list[Enhancement]:
@@ -393,7 +367,7 @@ class ProjectEnhancer:
         Notes
         ------
         - Combines description and criteria for model selection
-        - Uses appropriate model based on combined length
+        - Uses ENHANCEMENT_MODEL from domain/step_models.py
         - Budget cap: $0.10 per call
         - Graceful error handling: returns [] on any exception
         """
@@ -403,9 +377,7 @@ class ProjectEnhancer:
             if use_web_context and self.nexus_enabled:
                 web_context = await self._get_web_context(description)
 
-            # Select model based on combined length
-            combined = f"{description} {criteria}"
-            model = _select_enhance_model(combined)
+            model = ENHANCEMENT_MODEL
 
             # Create LLM prompt with optional web context
             prompt_parts = [

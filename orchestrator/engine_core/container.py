@@ -582,6 +582,7 @@ class ServiceContainer:
 
         policy_guard = PolicyGuard(engine=policy_engine, profiles=profiles)
         client.enforce_policy = policy_guard.enforce
+        client.policy_allows = policy_guard.allows
         client.forbids_training = policy_guard.forbids_training
 
         # New Domain Services (Phase 2 refactor)
@@ -624,7 +625,7 @@ class ServiceContainer:
             routing_service=routing_service,
             cost_service=cost_service,
             # A model that no configured key can reach is as unusable as a refused one.
-            allows_fn=lambda m: client.is_available(m) and policy_guard.allows(m),
+            allows_fn=client.allows,
         )
 
         tiered_router = TieredModelRouter(

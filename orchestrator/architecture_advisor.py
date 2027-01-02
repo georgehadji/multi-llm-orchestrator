@@ -4,7 +4,8 @@ import json
 import logging
 from dataclasses import dataclass, field
 
-from .models import Model, ProjectType, Language
+from .domain.step_models import ARCHITECTURE_MODEL
+from .models import ProjectType, Language
 
 logger = logging.getLogger("orchestrator.architecture_advisor")
 
@@ -378,47 +379,6 @@ def detect_project_type(description: str) -> tuple[ProjectType, Language]:
     return ProjectType.BACKEND, Language.PYTHON
 
 
-def _select_model(description: str) -> Model:
-    """
-    Select optimal model for architecture decisions.
-    Updated v3.0 with best models for architectural reasoning.
-
-    Architecture decisions require:
-    - Strong reasoning capabilities
-    - Understanding of design patterns and trade-offs
-    - Knowledge of scalability, maintainability, cost considerations
-
-    Best models (in priority order):
-    1. Qwen3.5-397B-A17B - 397B MoE, excellent reasoning, best value
-    2. Xiaomi MiMo-V2-Pro - 1T+ params, 1M+ context for complex systems
-    3. Grok 4.20 Beta - Lowest hallucination for critical decisions
-    4. Claude Sonnet 4.6 - Premium quality for high-stakes architecture
-    """
-    word_count = len(description.split())
-
-    # Simple projects: use cost-effective reasoning models
-    if word_count <= 50:
-        # Try budget-friendly options first (in priority order)
-        priority_models = [
-            Model.GPT_4O_MINI,  # $0.15/$0.60, fast and reliable
-            Model.MOONSHOT_KIMI_K2_7_CODE,  # strong coding model
-            Model.XIAOMI_MIMO_V2_FLASH,  # $0.09/$0.29, #1 SWE-bench
-        ]
-    else:
-        # Complex projects: use powerful reasoning models
-        priority_models = [
-            Model.QWEN_3_7_MAX,  # $0.39/$2.34, 397B MoE ⭐ BEST OVERALL
-            Model.XIAOMI_MIMO_V2_5_PRO,  # $1.00/$3.00, 1T+ params, 1M+ ctx
-            Model.XAI_GROK_4_5,  # $1.50/$4.00, strong reasoning
-            Model.CLAUDE_SONNET_5,  # $3.00/$15.00, premium quality
-        ]
-
-    # Return first available model from priority list
-    # Note: We can't check api_health here (no orchestrator instance)
-    # so we just return the best model and let the client handle fallbacks
-    return priority_models[0]
-
-
 def _parse_response(raw: str) -> ArchitectureDecision:
     fallback_defaults = _TYPE_DEFAULTS[_FALLBACK_TYPE]
     fallback_arch = _FALLBACK_ARCH
@@ -631,7 +591,7 @@ class ArchitectureAdvisor:
         if use_web_context and self.nexus_enabled:
             arch_context = await self._get_architecture_context(description)
 
-        model = _select_model(description)
+        model = ARCHITECTURE_MODEL
         # Updated v3.0: Show actual model name instead of hardcoded labels
         model_label = model.value.split("/")[-1].replace("-", " ").title()
 

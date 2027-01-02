@@ -18,6 +18,18 @@ ARCHITECTURE_REVIEW_MODEL = Model.GPT_6_2_SOL
 # Lists hidden assumptions. A short answer from a fast, cheap model.
 ASSUMPTION_MODEL = Model.CLAUDE_HAIKU_5_5
 
+# Suggests additions to a project description, which the user then accepts or not.
+ENHANCEMENT_MODEL = Model.CLAUDE_SONNET_5_6
+
+# Recognises the kind of app, and turns a typed request into a spec. Short answers, so
+# fast and cheap models, one per vendor that can be used alone.
+CLASSIFIER_MODELS: tuple[Model, ...] = (
+    Model.CLAUDE_HAIKU_5_5,
+    Model.GPT_6_LUNA,
+    Model.DEEPSEEK_V4_1_FLASH,
+    Model.DEEPSEEK_V4_FLASH,
+)
+
 # Splits a project into tasks, best first. Also the stand-in for a task type that has
 # no permitted model of its own, so each vendor that can be used alone needs an entry.
 DECOMPOSITION_MODELS: tuple[Model, ...] = (

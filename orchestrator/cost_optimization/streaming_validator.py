@@ -34,17 +34,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from orchestrator.log_config import get_logger
-from orchestrator.models import Model, cost_rates
+from orchestrator.models import FALLBACK_CHAIN, Model, cost_rates
 
-# The canonical FALLBACK_CHAIN and COST_TABLE live in orchestrator.models.
-# Prices come from COST_TABLE via models.cost_rates. The hardcoded local
-# FALLBACK_CHAIN below is deprecated and should be replaced with
-# resolve_fallback_chain() from orchestrator.operations.resilience.
+# Prices come from COST_TABLE via models.cost_rates.
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
 logger = get_logger(__name__)
+
+MAX_ATTEMPTS = 4
 
 
 @dataclass
@@ -124,20 +123,6 @@ class StreamingValidator:
         r"\.\.\.",  # Ellipsis in code
     ]
 
-    # Model fallback chain — DEPRECATED hardcoded list.
-    # The canonical FALLBACK_CHAIN is a dict[Model, Model] loaded from
-    # orchestrator/config/fallbacks.json.  Use resolve_fallback_chain()
-    # from orchestrator.operations.resilience instead:
-    #   from orchestrator.models import FALLBACK_CHAIN
-    #   from orchestrator.operations.resilience import resolve_fallback_chain
-    #   chain = resolve_fallback_chain(Model.CLAUDE_SONNET_5)
-    FALLBACK_CHAIN = [
-        Model.CLAUDE_SONNET_5,
-        Model.CLAUDE_OPUS_4_8,
-        Model.GPT_4O,
-        Model.DEEPSEEK_V4_FLASH,
-    ]
-
     def __init__(self, client=None):
         """
         Initialize streaming validator.
@@ -183,13 +168,11 @@ class StreamingValidator:
         abort_reason: str | None = None
         retry_count = 0
         current_model = model
+        tried = [model]
 
-        for attempt in range(len(self.FALLBACK_CHAIN)):
+        while True:
             try:
-                logger.info(
-                    f"Streaming with {current_model} "
-                    f"(attempt {attempt + 1}/{len(self.FALLBACK_CHAIN)})"
-                )
+                logger.info(f"Streaming with {current_model} (attempt {len(tried)}/{MAX_ATTEMPTS})")
 
                 chunks.clear()
                 total_tokens = 0
@@ -225,12 +208,11 @@ class StreamingValidator:
                             break
 
                 if early_aborted:
-                    # Retry with the model after the one that just failed
-                    # (not the next loop index -- current_model may not be
-                    # FALLBACK_CHAIN[attempt] at all).
-                    next_model = self._next_fallback_model(current_model)
+                    # Retry with the fallback of the model that just failed.
+                    next_model = self._next_fallback_model(tried)
                     if next_model is not None:
                         current_model = next_model
+                        tried.append(next_model)
                         retry_count += 1
                         self.metrics.retries += 1
                         logger.info(f"Retrying with {current_model}")
@@ -249,9 +231,10 @@ class StreamingValidator:
                 logger.error(f"Streaming failed with {current_model}: {e}")
 
                 # Try the model after the one that just failed.
-                next_model = self._next_fallback_model(current_model)
+                next_model = self._next_fallback_model(tried)
                 if next_model is not None:
                     current_model = next_model
+                    tried.append(next_model)
                     retry_count += 1
                     self.metrics.retries += 1
                     continue
@@ -273,16 +256,13 @@ class StreamingValidator:
             latency_seconds=latency,
         )
 
-    def _next_fallback_model(self, current_model: Model) -> Model | None:
-        """Return the model after `current_model` in FALLBACK_CHAIN, or None
-        if `current_model` is the last entry. Falls back to chain index 0
-        if `current_model` isn't in the chain at all."""
-        try:
-            idx = self.FALLBACK_CHAIN.index(current_model)
-        except ValueError:
-            return self.FALLBACK_CHAIN[0]
-        next_idx = idx + 1
-        return self.FALLBACK_CHAIN[next_idx] if next_idx < len(self.FALLBACK_CHAIN) else None
+    def _next_fallback_model(self, tried: list[Model]) -> Model | None:
+        """Return the configured fallback of the last model tried, or None when
+        there is none, it was tried already, or the attempts are used up."""
+        next_model = FALLBACK_CHAIN.get(tried[-1])
+        if len(tried) >= MAX_ATTEMPTS or next_model in tried:
+            return None
+        return next_model
 
     async def _stream_with_model(
         self,
