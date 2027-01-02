@@ -37,7 +37,7 @@ Citations: `orchestrator/models.py`, `Model`; `orchestrator/models.py`, `_build_
 ## If you change this
 
 - **Hits, new model:** the enum, `COST_TABLE`, and the two JSON files if it should be routed. A model without a price is estimated at 5 and 20 dollars per million tokens by `estimate_cost`, but `CostService.get_cost` charges it at 0, so its real spend never counts against the budget.
-- **Hits, new decomposition model:** `orchestrator/model_selector.py`, `_RELIABLE_DECOMPOSITION_MODELS`. Decomposition does not read the routing table.
+- **Hits, new decomposition model:** `orchestrator/domain/step_models.py`, `DECOMPOSITION_MODELS`. Decomposition does not read the routing table.
 - **Hits, removed model:** saved state stores `model_used` as `Model.value`. `orchestrator/infrastructure/state.py`, `_result_from_dict` falls back to `GPT_4O_MINI` for an unknown value, so an old result then names the wrong model.
 - **Hits, retired model:** a call is charged at the price of the replacement if that is also a `Model` member, otherwise at the price of the retired model. An image model is never replaced by a `Model` member outside the image routing list. `TaskResult.model_used` keeps the model that was asked for, not the replacement that answered.
 - **Does not hit:** `ModelRegistry`. Adding a model or changing a price here does not change it there.

@@ -828,22 +828,10 @@ Choose the best options based on the project requirements. Be specific and pract
 
         # Call the LLM
 
-        # Select optimal model for architecture decisions (v3.0)
-        # Architecture decisions require strong reasoning + system design knowledge
-        from .models import Model as M
-
-        # No live availability check exists — this always selects CLAUDE_SONNET_5.
-        # Kept as documentation of viable alternatives (in preference order) should
-        # a real health-aware fallback ever be wired in:
-        #   GPT_5_4              $2.50/$10.00, reliable
-        #   XIAOMI_MIMO_V2_5_PRO $1.00/$3.00,  1T+ params, 1M+ ctx
-        #   XAI_GROK_4_5         $1.50/$4.00,  strong reasoning
-        #   QWEN_3_7_MAX         $0.39/$2.34,  397B MoE
-        #   GPT_4O               last resort
-        model = M.CLAUDE_SONNET_5  # $3.00/$15.00, premium quality, reliable JSON
+        from .domain.step_models import ARCHITECTURE_MODEL
 
         resp = await self.client.call(
-            model,
+            ARCHITECTURE_MODEL,
             prompt,
             system="You are a principal software architect with 20 years of experience.",
             max_tokens=8192,
@@ -1030,11 +1018,10 @@ If can_optimize is false, set changes to empty array and optimized_architecture 
 Be conservative - only suggest changes if they provide clear benefits."""
 
         try:
-            # Use a capable model for optimization
-            model = Model.GPT_4O
+            from .domain.step_models import ARCHITECTURE_REVIEW_MODEL
 
             resp = await self.client.call(
-                model,
+                ARCHITECTURE_REVIEW_MODEL,
                 prompt,
                 system="You are a principal software architect. Be conservative - only suggest changes if they provide clear architectural benefits.",
                 max_tokens=8192,

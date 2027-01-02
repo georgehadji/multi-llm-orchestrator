@@ -31,7 +31,7 @@ Citations: `orchestrator/planner.py`, `ConstraintPlanner`
 2. If that call fails, `GenerateStage` tries one hop of `FALLBACK_CHAIN`, or another permitted model when a policy refuses that one.
 3. If the score is low, `EnhancedSelfConsistencyStage` retries with the `FALLBACK_CHAIN` entry.
 4. The reviewer comes from `orchestrator/engine_core/utilities.py`, `_select_reviewer`.
-5. Decomposition uses `ModelSelector.decomposition_model`, which reads its own list, `_RELIABLE_DECOMPOSITION_MODELS`.
+5. Decomposition uses `ModelSelector.decomposition_model`, which reads `DECOMPOSITION_MODELS` in `orchestrator/domain/step_models.py`.
 6. Whatever was picked, `orchestrator/infrastructure/llm_client.py`, `UnifiedClient.call` sends the replacement if [ModelRegistry](ModelRegistry.md) lists the model as retired.
 
 ## Connected to

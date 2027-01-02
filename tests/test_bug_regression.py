@@ -237,16 +237,16 @@ class TestBudgetEnforcerRecordTimeRemoved:
 
 
 class TestAssumptionGateModelReference:
-    """BUG-005 — _ASSUMPTION_MODEL must be a valid Model enum value, not a
+    """BUG-005 — ASSUMPTION_MODEL must be a valid Model enum value, not a
     nonexistent client method call."""
 
     def test_assumption_model_is_valid_model_enum(self):
-        """_ASSUMPTION_MODEL must be a Model enum member."""
-        from orchestrator.analysis.assumption_gate import _ASSUMPTION_MODEL
+        """ASSUMPTION_MODEL must be a Model enum member."""
+        from orchestrator.analysis.assumption_gate import ASSUMPTION_MODEL
         from orchestrator.models import Model
 
-        assert isinstance(_ASSUMPTION_MODEL, Model), (
-            "_ASSUMPTION_MODEL must be a Model enum; got " f"{type(_ASSUMPTION_MODEL).__name__}"
+        assert isinstance(ASSUMPTION_MODEL, Model), (
+            "ASSUMPTION_MODEL must be a Model enum; got " f"{type(ASSUMPTION_MODEL).__name__}"
         )
 
     def test_assumption_gate_imports_without_error(self):

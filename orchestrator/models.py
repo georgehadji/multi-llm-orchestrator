@@ -375,6 +375,20 @@ class Model(Enum):
     MUSE_SPARK_1_1 = "meta/muse-spark-1.1"
 
     # ═══════════════════════════════════════════════════════
+    # Current leads per job (OpenRouter catalogue, 2027-01-02)
+    # ═══════════════════════════════════════════════════════
+    CLAUDE_OPUS_5_6 = "anthropic/claude-opus-5.6"
+    CLAUDE_OPUS_5_5 = "anthropic/claude-opus-5.5"
+    CLAUDE_SONNET_5_6 = "anthropic/claude-sonnet-5.6"
+    CLAUDE_HAIKU_5_5 = "anthropic/claude-haiku-5.5"
+    GPT_6_2_SOL = "openai/gpt-6.2-sol"
+    GPT_6_LUNA = "openai/gpt-6-luna"
+    GEMINI_4_NEON = "google/gemini-4-neon"
+    GEMINI_4_ARGON = "google/gemini-4-argon"
+    GEMINI_HELIUM = "google/gemini-helium"
+    DEEPSEEK_V4_1_FLASH = "deepseek/deepseek-v4.1-flash-1214"
+
+    # ═══════════════════════════════════════════════════════
     # Deprecated Models (for reference)
     # ═══════════════════════════════════════════════════════
     # CLAUDE_OPUS_4_0 = "anthropic/claude-opus-4"
@@ -411,15 +425,15 @@ COST_TABLE: dict[Model, CostDict] = {
     # ------------------------------------------------
     # Open-Source Models (Tier 1)
     # ------------------------------------------------
-    Model.GPT_OSS_120B: {"input": 0.037, "output": 0.17},
+    Model.GPT_OSS_120B: {"input": 0.09, "output": 0.36},
     Model.GPT_OSS_20B: {"input": 0.03, "output": 0.13},
     Model.QWEN_NEXT_80B: {"input": 0.09, "output": 1.1},
     Model.GLM_4_7_FLASH: {"input": 0.06, "output": 0.40},
-    Model.MINIMAX_M2_5: {"input": 0.15, "output": 0.90},
+    Model.MINIMAX_M2_5: {"input": 0.3, "output": 1.2},
     Model.DEVSTRAL_2512: {"input": 0.40, "output": 2.00},  # DEPRECATED
     Model.CODESTRAL_2508: {"input": 0.30, "output": 0.90},
     Model.MISTRAL_LARGE_2512: {"input": 0.50, "output": 1.50},
-    Model.GLM_5: {"input": 0.95, "output": 2.55},
+    Model.GLM_5: {"input": 0.6, "output": 1.92},
     # ------------------------------------------------
     # Proprietary Models (Tier 1)
     # ------------------------------------------------
@@ -444,26 +458,26 @@ COST_TABLE: dict[Model, CostDict] = {
     Model.CLAUDE_OPUS_5: {"input": 5.00, "output": 25.00},
     Model.CLAUDE_OPUS_5_FAST: {"input": 10.00, "output": 50.00},
     Model.CLAUDE_HAIKU_4_5: {"input": 1.00, "output": 5.00},
-    Model.DEEPSEEK_V4_PRO: {"input": 0.435, "output": 0.87},
-    Model.DEEPSEEK_V4_FLASH: {"input": 0.14, "output": 0.28},
-    Model.LLAMA_4_MAVERICK: {"input": 0.2, "output": 0.8},
+    Model.DEEPSEEK_V4_PRO: {"input": 1.3, "output": 2.6},
+    Model.DEEPSEEK_V4_FLASH: {"input": 0.09, "output": 0.18},
+    Model.LLAMA_4_MAVERICK: {"input": 0.35, "output": 1.0},
     Model.LLAMA_4_SCOUT: {"input": 0.1, "output": 0.3},
-    Model.LLAMA_3_3_70B: {"input": 0.1, "output": 0.32},
+    Model.LLAMA_3_3_70B: {"input": 0.59, "output": 0.79},
     Model.LLAMA_3_1_405B: {"input": 2.00, "output": 2.00},
     Model.PHI_4: {"input": 0.07, "output": 0.14},
     Model.GEMMA_3_27B: {"input": 0.08, "output": 0.45},
     Model.HERMES_3_LLAMA_3_1_70B: {"input": 0.7, "output": 0.7},
-    Model.MOONSHOT_KIMI_K2_7_CODE: {"input": 0.73, "output": 3.5},
-    Model.MOONSHOT_KIMI_K2_6: {"input": 0.589, "output": 2.48},
+    Model.MOONSHOT_KIMI_K2_7_CODE: {"input": 0.63, "output": 3.5},
+    Model.MOONSHOT_KIMI_K2_6: {"input": 0.65, "output": 3.41},
     Model.MOONSHOT_KIMI_K2: {"input": 0.57, "output": 2.3},
     Model.STEPFUN_STEP_3_5_FLASH: {"input": 0.10, "output": 0.30},
-    Model.ZHIPU_GLM_5_2: {"input": 0.7601, "output": 2.3888},
+    Model.ZHIPU_GLM_5_2: {"input": 0.065, "output": 5.2},
     Model.ZHIPU_GLM_5_TURBO: {"input": 1.20, "output": 4.00},
     Model.XAI_GROK_4_5: {"input": 2.00, "output": 6.00},
     Model.QWEN_3_7_MAX: {"input": 1.475, "output": 4.425},
     Model.QWEN_3_7_FLASH: {"input": 0.03, "output": 0.13},
     Model.QWEN_3_6_FLASH: {"input": 0.1875, "output": 1.125},
-    Model.MINIMAX_M2_7: {"input": 0.27, "output": 1.08},
+    Model.MINIMAX_M2_7: {"input": 0.6, "output": 1.8},
     Model.XIAOMI_MIMO_V2_FLASH: {"input": 0.14, "output": 0.28},
     Model.XIAOMI_MIMO_V2_5_PRO: {"input": 0.44, "output": 0.87},
     # ------------------------------------------------
@@ -476,21 +490,21 @@ COST_TABLE: dict[Model, CostDict] = {
     Model.MINIMAX_M3: {"input": 0.30, "output": 1.20},
     Model.QWEN_3_7_PLUS: {"input": 0.32, "output": 1.28},
     Model.GPT_5_4_NANO: {"input": 0.20, "output": 1.25},
-    Model.GEMMA_4_31B: {"input": 0.1, "output": 0.34},
+    Model.GEMMA_4_31B: {"input": 0.059, "output": 0.098},
     Model.STEPFUN_STEP_3_7_FLASH: {"input": 0.2, "output": 1.15},
-    Model.NEMOTRON_3_SUPER_120B: {"input": 0.085, "output": 0.4},
+    Model.NEMOTRON_3_SUPER_120B: {"input": 0.075, "output": 0.4},
     Model.GPT_5_CODEX: {"input": 1.25, "output": 10.00},
     Model.GPT_5_4_PRO: {"input": 30.00, "output": 180.00},
     Model.XAI_GROK_4_MINI: {"input": 0.30, "output": 0.60},
     Model.QWEN_3_CODER: {"input": 0.3, "output": 1.00},
     Model.QWEN_3_CODER_NEXT: {"input": 0.12, "output": 0.8},
-    Model.QWEN_3_5_397B: {"input": 0.39, "output": 2.34},
+    Model.QWEN_3_5_397B: {"input": 0.5, "output": 3.6},
     Model.QWEN_3_235B_THINKING: {"input": 0.23, "output": 2.3},
     Model.QWEN_3_MAX_THINKING: {"input": 0.78, "output": 3.9},
     Model.DEEPSEEK_R1: {"input": 0.70, "output": 2.50},
-    Model.DEEPSEEK_V3_2: {"input": 0.269, "output": 0.4},
+    Model.DEEPSEEK_V3_2: {"input": 0.26, "output": 0.38},
     Model.DEEPSEEK_V3_1_TERMINUS: {"input": 0.27, "output": 1.00},
-    Model.MOONSHOT_KIMI_K2_5: {"input": 0.57, "output": 2.85},
+    Model.MOONSHOT_KIMI_K2_5: {"input": 0.6, "output": 3.0},
     Model.MOONSHOT_KIMI_K2_THINKING: {"input": 0.60, "output": 2.50},
     Model.MOONSHOT_KIMI_K2_0905: {"input": 0.60, "output": 2.50},
     Model.XAI_GROK_4_3: {"input": 1.25, "output": 2.50},
@@ -504,13 +518,13 @@ COST_TABLE: dict[Model, CostDict] = {
     Model.GPT_MINI_LATEST: {"input": 0.75, "output": 4.50},
     Model.XAI_GROK_BUILD_0_1: {"input": 1.00, "output": 2.00},
     Model.GPT_5_1_CODEX_MAX: {"input": 1.25, "output": 10.00},
-    Model.GPT_5_6_SOL: {"input": 5.00, "output": 30.00},
+    Model.GPT_5_6_SOL: {"input": 5.5, "output": 33.0},
     Model.GPT_5_6_SOL_PRO: {"input": 5.00, "output": 30.00},
-    Model.GPT_5_6_TERRA: {"input": 1.00, "output": 6.00},
-    Model.GPT_5_6_TERRA_PRO: {"input": 1.00, "output": 6.00},
-    Model.GPT_5_6_LUNA: {"input": 0.10, "output": 0.60},
-    Model.GPT_5_6_LUNA_PRO: {"input": 0.10, "output": 0.60},
-    Model.GLM_5_1: {"input": 0.97, "output": 3.04},
+    Model.GPT_5_6_TERRA: {"input": 2.0, "output": 12.0},
+    Model.GPT_5_6_TERRA_PRO: {"input": 2.0, "output": 12.0},
+    Model.GPT_5_6_LUNA: {"input": 0.2, "output": 1.2},
+    Model.GPT_5_6_LUNA_PRO: {"input": 0.2, "output": 1.2},
+    Model.GLM_5_1: {"input": 1.19, "output": 3.74},
     # ------------------------------------------------
     # Image Generation Models
     # ------------------------------------------------
@@ -572,11 +586,22 @@ COST_TABLE: dict[Model, CostDict] = {
     Model.GEMINI_3_6_FLASH: {"input": 1.50, "output": 7.50},
     Model.GEMINI_3_5_FLASH_LITE: {"input": 0.30, "output": 2.50},
     Model.LAGUNA_S_2_1: {"input": 0.09, "output": 0.18},
-    Model.INKLING: {"input": 1.00, "output": 4.05},
+    Model.INKLING: {"input": 1.2, "output": 5.0},
     Model.INKLING_SMALL: {"input": 0.50, "output": 1.20},
     Model.LONGCAT_2_0: {"input": 0.30, "output": 1.20},
-    Model.KIMI_K3: {"input": 3.00, "output": 15.00},
+    Model.KIMI_K3: {"input": 0.192, "output": 15.9},
     Model.MUSE_SPARK_1_1: {"input": 1.25, "output": 4.25},
+    # Current leads per job
+    Model.CLAUDE_OPUS_5_6: {"input": 4.0, "output": 20.0},
+    Model.CLAUDE_OPUS_5_5: {"input": 4.0, "output": 20.0},
+    Model.CLAUDE_SONNET_5_6: {"input": 2.0, "output": 10.0},
+    Model.CLAUDE_HAIKU_5_5: {"input": 0.1, "output": 0.5},
+    Model.GPT_6_2_SOL: {"input": 2.0, "output": 10.0},
+    Model.GPT_6_LUNA: {"input": 0.1, "output": 0.5},
+    Model.GEMINI_4_NEON: {"input": 3.0, "output": 15.0},
+    Model.GEMINI_4_ARGON: {"input": 4.0, "output": 20.0},
+    Model.GEMINI_HELIUM: {"input": 1.5, "output": 7.5},
+    Model.DEEPSEEK_V4_1_FLASH: {"input": 0.15, "output": 0.6},
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -745,6 +770,17 @@ CONTEXT_WINDOWS: dict[Model, int] = {
     Model.KIMI_K3: 1048576,
     Model.MUSE_SPARK_1_1: 1048576,
     Model.XIAOMI_MIMO_V2_5_PRO: 1048576,
+    # Current leads per job
+    Model.CLAUDE_OPUS_5_6: 1000000,
+    Model.CLAUDE_OPUS_5_5: 1000000,
+    Model.CLAUDE_SONNET_5_6: 1000000,
+    Model.CLAUDE_HAIKU_5_5: 1000000,
+    Model.GPT_6_2_SOL: 1050000,
+    Model.GPT_6_LUNA: 1050000,
+    Model.GEMINI_4_NEON: 1048576,
+    Model.GEMINI_4_ARGON: 1048576,
+    Model.GEMINI_HELIUM: 1048576,
+    Model.DEEPSEEK_V4_1_FLASH: 1048576,
 }
 
 
