@@ -29,5 +29,5 @@ Gates: `lint-imports` (`.importlinter`), root-file freeze, coverage ratchet. Nev
 ## Top level
 - `orchestrator/` package (the product). `tests/` pytest suite. `scripts/` gate and audit tooling. `docs/` all documentation.
 - Skills: `.claude/skills/`. Tool config: `pyproject.toml`, `.importlinter`.
-- Not the product (separate or vendored projects, not confirmed individually): `Search/`, `openevolve-main/`, `gadini-barberia/`, `ophthalmologist-thessaloniki/`, `thessaloniki-dental/`, `ide_frontend/`, `ide_outputs/`, `uploads/`.
+- Not the product (separate or vendored projects, not confirmed individually): `openevolve-main/`, `gadini-barberia/`, `ophthalmologist-thessaloniki/`, `thessaloniki-dental/`, `ide_frontend/`, `ide_outputs/`, `uploads/`.
 - Root `*_PLAN.md`, `*_audit*.md`, `implementation_*.md` files are historical. See [docs/CONTEXT.md](docs/CONTEXT.md).
