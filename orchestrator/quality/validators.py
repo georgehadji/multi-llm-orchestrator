@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import site
 import subprocess
 import sys
@@ -29,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from ..domain.verification import GENERATED_CODE_ENV
+from ..models import TaskType
 
 logger = logging.getLogger("orchestrator.validators")
 
@@ -379,6 +381,57 @@ def validate_ruff(output: str, timeout: int = 15) -> ValidationResult:
     return _run_sync()
 
 
+# Reads a program from standard input and prints its first syntax error. Nothing is run.
+_JULIA_PARSE = """
+function check(ex, line)
+    ex isa LineNumberNode && return ex.line
+    ex isa Expr || return line
+    if ex.head in (:error, :incomplete)
+        cause = isempty(ex.args) ? "invalid syntax" : ex.args[1]
+        message = cause isa Exception ? sprint(showerror, cause) : string(cause)
+        println("Syntax error near line ", line, ": ", message)
+        exit(3)
+    end
+    for arg in ex.args
+        line = check(arg, line)
+    end
+    return line
+end
+check(Meta.parseall(read(stdin, String)), 1)
+"""
+
+
+def validate_julia_syntax(output: str, timeout: int = 60) -> ValidationResult:
+    """Check that Julia code parses, with Julia's own parser. The code is not run.
+
+    For async callers use async_run_validators() which offloads via asyncio.to_thread().
+    """
+    from ..output_writer import _extract_code_for_py_task
+
+    name = "julia_syntax"
+    code = _extract_code_for_py_task(output, "main.jl")
+    if not code.strip():
+        return ValidationResult(False, "The answer holds no Julia code", name)
+    julia = shutil.which("julia")
+    if julia is None:
+        logger.warning("julia not installed, skipping syntax check")
+        return ValidationResult(True, "julia not available, skipped", name)
+    try:
+        result = subprocess.run(
+            [julia, "--startup-file=no", "--color=no", "-e", _JULIA_PARSE],
+            input=code,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return ValidationResult(False, "julia timed out", name)
+    if result.returncode == 0:
+        return ValidationResult(True, "Syntax OK", name)
+    return ValidationResult(False, (result.stdout or result.stderr).strip()[:1000], name)
+
+
 def validate_latex(output: str, timeout: int = 30) -> ValidationResult:
     """
     Check LaTeX compiles (requires pdflatex).
@@ -547,7 +600,7 @@ async def hard_validator_failures(task: Any, output: str) -> list[str]:
 
 # Subprocess-based validators that block the CPU — offloaded to threads
 # when called from async context via async_run_validators().
-_SUBPROCESS_VALIDATORS = {"pytest", "ruff", "latex", "lsp"}
+_SUBPROCESS_VALIDATORS = {"pytest", "ruff", "latex", "lsp", "julia_syntax"}
 
 
 async def async_run_validators(
@@ -969,6 +1022,7 @@ VALIDATORS = {
     "error_placeholder": validate_no_error_placeholders,  # Detect failed generation
     "pytest": validate_pytest,
     "ruff": validate_ruff,
+    "julia_syntax": validate_julia_syntax,  # added to every Julia task, see below
     "latex": validate_latex,
     "lsp": validate_lsp,  # CodeWhale Phase 1: Language Server Protocol diagnostics
     "length": validate_length_bounds,
@@ -1093,10 +1147,23 @@ def extract_function_name(code: str) -> str | None:
     return None
 
 
+_PYTHON_VALIDATORS = ("python_syntax", "ruff", "pytest")
+
+
+def _is_julia_task(task: Any) -> bool:
+    """Tell whether the task's answer is a Julia program."""
+    suffix = Path(task.target_path).suffix.lower()
+    if suffix:
+        return suffix == ".jl"
+    language = str(getattr(task, "target_language", "")).lower()
+    return language == "julia" and task.type == TaskType.CODE_GEN
+
+
 def filter_validators_for_task(task: object, output: str) -> list[str]:
     """Filter validators based on task type and content.
 
-    Removes Python-specific validators for non-Python tasks.
+    Removes Python-specific validators for non-Python tasks. A Julia program always
+    gets the Julia syntax check.
 
     Args:
         task: Task object with .hard_validators, .prompt, .target_path attributes
@@ -1105,6 +1172,9 @@ def filter_validators_for_task(task: object, output: str) -> list[str]:
     Returns:
         Filtered list of validator names
     """
+    if _is_julia_task(task):
+        kept = [v for v in task.hard_validators if v not in _PYTHON_VALIDATORS]
+        return list(dict.fromkeys([*kept, "julia_syntax"]))
     if not task.hard_validators:
         return []
 
@@ -1161,7 +1231,7 @@ def filter_validators_for_task(task: object, output: str) -> list[str]:
     if is_web_task or not is_python_task:
         # Remove Python-specific validators
         original = set(task.hard_validators)
-        filtered = [v for v in task.hard_validators if v not in ("python_syntax", "ruff", "pytest")]
+        filtered = [v for v in task.hard_validators if v not in _PYTHON_VALIDATORS]
         removed = original - set(filtered)
         if removed:
             import logging

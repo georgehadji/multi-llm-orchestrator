@@ -60,6 +60,15 @@ def _detect_primary_language(description: str) -> str:
     # The supervisor puts lessons of earlier runs before the directive.
     desc_lower = re.sub(r"\A## Known pitfalls.*?\n\n", "", description, flags=re.DOTALL).lower()
 
+    # The language, not the Julia set or a person: "in Julia", "a Julia program", "main.jl".
+    if re.search(
+        r"\b(?:in|using|with) julia\b(?! sets?\b)"
+        r"|\bjulia (?:\w+ )?(?:program|script|code|package|module|project|language|simulation)s?\b"
+        r"|\w\.jl\b",
+        desc_lower,
+    ):
+        return "julia"
+
     # A named Python stack settles it, unless a web language is named as well: an
     # "interactive Python CLI" is not JavaScript. Nor does it settle what a page is
     # about: "a website for a Python course", but "a website with Django".

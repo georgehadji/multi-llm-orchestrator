@@ -124,6 +124,7 @@ _SOURCE_EXTS = {
     ".md",
     ".sh",
     ".sql",
+    ".jl",
     ".gitignore",
     ".eslintrc",
     ".prettierrc",
@@ -238,6 +239,8 @@ _LANG_EXT: dict[str, str] = {
     "ts": ".ts",
     "jsx": ".jsx",
     "tsx": ".tsx",
+    "julia": ".jl",
+    "jl": ".jl",
 }
 
 # The same for files that only a task's target path can ask for
@@ -455,6 +458,7 @@ def _ext_for(task_type: TaskType, output: str, target_language: str = "") -> str
             "jsx": ".jsx",
             "tsx": ".tsx",
             "python": ".py",
+            "julia": ".jl",
         }
         target_ext = _target_to_ext.get(target_language, ".py")
         # Peek at the first fenced block language tag
@@ -507,6 +511,7 @@ def _render_content(task_type: TaskType, raw_output: str, ext: str, filename: st
         ".xml",
         ".ini",
         ".proto",
+        ".jl",
     ):
         # For non-Python code blocks: extract the matching fenced block, or strip fences
         return _extract_code_for_py_task(raw_output, filename or f"file{ext}")
@@ -546,7 +551,7 @@ def _extract_code_for_py_task(text: str, filename: str = "") -> str:
     if "```" in text:
         if is_python and _is_python(text):
             return post_process_code(text, filename)
-        if not is_python and _STARTS_AS_CODE.match(text):
+        if not is_python and (_STARTS_AS_CODE.match(text) or _fence_in_docstring(text)):
             return text
 
     blocks = _code_blocks(text)
@@ -567,6 +572,11 @@ def _extract_code_for_py_task(text: str, filename: str = "") -> str:
 
     # Fix common LLM mistakes (JS comments, fake imports, etc.)
     return post_process_code(code, filename)
+
+
+def _fence_in_docstring(text: str) -> bool:
+    """True if the first fence is an example in a docstring, so that *text* is bare code."""
+    return text[: text.index("```")].count('"""') % 2 == 1
 
 
 def _code_blocks(text: str, nested: bool = True) -> list[tuple[str, str]]:

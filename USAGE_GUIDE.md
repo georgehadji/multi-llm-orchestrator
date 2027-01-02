@@ -245,6 +245,31 @@ asyncio.run(check())
 
 ---
 
+### 12. Write a Fixed List of Files (for other programs)
+
+`write-files` skips decomposition: the caller names every file. It is meant for a program that
+calls the Orchestrator, and it is how Julia projects are written from outside.
+
+```bash
+python -m orchestrator.cli write-files spec.json --output-dir ./out
+```
+
+```json
+{"description": "Lyapunov exponent of the standard map", "success_criteria": "It prints the exponent",
+ "language": "julia", "budget_usd": 0.5,
+ "files": [{"path": "map.jl", "prompt": "..."},
+           {"path": "main.jl", "prompt": "...", "depends_on": ["map.jl"]}]}
+```
+
+The cost, and the score and status of each file, go to `out/write-files-report.json`. Exit codes:
+0 every file was written, 1 the run failed or a file is missing, 2 the spec is wrong. Without a
+terminal it needs `ORCH_NO_CHECKPOINT_ACK=true`, as every unattended run does.
+
+Julia files are checked with Julia's own parser when `julia` is on PATH. Nothing runs them: the
+caller has to test the program.
+
+---
+
 ## Website Factory (batch site generation)
 
 `website-batch` builds many sites from one manifest, scores each against the

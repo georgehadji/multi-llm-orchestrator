@@ -407,6 +407,7 @@ class CritiqueCycle:
                 ".tsx": "typescript",
                 ".js": "typescript",
                 ".jsx": "typescript",
+                ".jl": "julia",
                 ".go": "go",
                 ".rs": "rust",
                 ".java": "java",

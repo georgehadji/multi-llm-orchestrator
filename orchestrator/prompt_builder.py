@@ -63,6 +63,15 @@ class DecompositionPrompt:
         )
 
 
+_JULIA_GUIDANCE = """## Julia Requirements
+1. Write Julia 1.10 or later. The answer must parse and run with `julia FILE`.
+2. Put all work in functions and pass every input as an argument: untyped globals are slow.
+3. Keep types stable, give struct fields concrete types and do not allocate in inner loops.
+4. Use only the standard library and the packages that the task names.
+5. Load project files with include("file.jl"), each one only once.
+6. Threads may not share mutable state. Give each random stream its own explicit seed."""
+
+
 class SystemPrompt:
     """Builds the system prompt for task execution, varying by quality mode."""
 
@@ -163,7 +172,7 @@ class SystemPrompt:
             prompt = prompt.replace(old, new)
 
         # ── Build language-specific guidance block ──────────────────────
-        guidance = SystemPrompt._build_web_guidance(lang)
+        guidance = _JULIA_GUIDANCE if lang == "julia" else SystemPrompt._build_web_guidance(lang)
         if guidance:
             # Strip trailing whitespace lines from Python requirements that became empty
             prompt = prompt.rstrip() + "\n\n" + guidance
