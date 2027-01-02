@@ -372,110 +372,6 @@ class ModelRegistry:
         O1_PRO: {"input": 150.00, "output": 600.00},
     }
 
-    # ═══════════════════════════════════════════════════════
-    # MODEL MAX TOKENS
-    # Updated 2026-04-01 with verified context windows
-    # ═══════════════════════════════════════════════════════
-
-    MODEL_MAX_TOKENS: Dict[str, int] = {
-        # Qwen Models (VERIFIED)
-        QWEN_3_6_FLASH: 32768,
-        QWEN_3_7_FLASH: 1048576,
-        # DeepSeek Models (VERIFIED)
-        DEEPSEEK_V4_FLASH: 1048576,
-        DEEPSEEK_V4_PRO: 16384,
-        # Anthropic Models (VERIFIED)
-        CLAUDE_SONNET_5: 200000,
-        CLAUDE_OPUS_4_8: 200000,
-        CLAUDE_HAIKU_4_5: 200000,
-        CLAUDE_OPUS_5: 1000000,
-        CLAUDE_OPUS_5_FAST: 1000000,
-        # OpenAI Models (VERIFIED)
-        GPT_5: 400000,
-        GPT_5_CODEX: 400000,
-        GPT_5_4: 16384,
-        GPT_5_4_MINI: 8192,
-        GPT_5_4_CODEX: 16384,
-        GPT_5_4_PRO: 32768,
-        GPT_4O: 8192,
-        GPT_4O_MINI: 128000,
-        # Google Gemini Models (VERIFIED)
-        GEMINI_FLASH: 1048576,  # 1M+ context
-        # xAI Grok Models (VERIFIED)
-        GROK_4_20: 2000000,  # 2M context!
-        GROK_4_MINI: 131072,
-        # Moonshot Kimi Models (VERIFIED)
-        KIMI_K2: 131072,
-        KIMI_K2_7_CODE: 262144,
-        KIMI_K2_6: 131072,
-        KIMI_K3: 1048576,  # 1M context
-        INKLING: 1048576,  # 1M context
-        INKLING_SMALL: 524288,
-        LONGCAT_2_0: 1048576,  # 1M context
-        MUSE_SPARK_1_1: 1048576,  # 1M context
-        GEMINI_3_6_FLASH: 1048576,  # 1M context
-        GEMINI_3_5_FLASH_LITE: 1048576,  # 1M context
-        LAGUNA_S_2_1: 1048576,  # 1M context
-        # Xiaomi MiMo Models (VERIFIED)
-        MIMO_V2_FLASH: 262144,
-        MIMO_V2_PRO: 1048576,  # 1M+ context
-        # StepFun Models (VERIFIED)
-        STEP_3_5_FLASH: 262144,
-        STEP_3_5: 262144,
-        # Z-AI GLM Models (VERIFIED)
-        GLM_5_TURBO: 202752,  # z-ai/glm-5-turbo
-        GLM_5_2: 202752,  # z-ai/glm-5.2
-        # Minimax Models (VERIFIED)
-        MINIMAX_M2_7: 204800,
-        GPT_5_6_SOL: 1050000,
-        GPT_5_6_SOL_PRO: 1050000,
-        GPT_5_6_TERRA: 1050000,
-        GPT_5_6_TERRA_PRO: 1050000,
-        GPT_5_6_LUNA: 1050000,
-        GPT_5_6_LUNA_PRO: 1050000,
-        GPT_5_1_CODEX_MAX: 400000,
-        GLM_5_1: 204800,
-        QWEN_3_7_PLUS: 1000000,
-        QWEN_3_7_MAX: 1000000,
-        GEMINI_3_1_PRO_PREVIEW: 1048576,
-        CLAUDE_SONNET_4_6: 1000000,
-        DEEPSEEK_V3_2: 163840,
-        GEMINI_2_5_PRO: 1048576,
-        O3_PRO: 200000,
-        DEEPSEEK_R1_0528: 163840,
-        O1_PRO: 200000,
-        # Qwen extended lineup
-        QWEN_3_CODER: 32768,
-        QWEN_3_CODER_NEXT: 32768,
-        QWEN_3_5_397B: 131072,
-        QWEN_3_235B_THINKING: 131072,
-        QWEN_3_MAX_THINKING: 131072,
-    }
-
-    # ═══════════════════════════════════════════════════════
-    # MODEL CATEGORIES
-    # Updated 2026-04-01 with verified models
-    # ═══════════════════════════════════════════════════════
-
-    # Coding specialists - best for code generation
-    CODING_SPECIALISTS = {
-        KIMI_K2_7_CODE,
-        QWEN_3_6_FLASH,
-        QWEN_3_7_FLASH,
-        QWEN_3_CODER,
-        QWEN_3_CODER_NEXT,
-        GPT_5_CODEX,
-        GPT_5_4_CODEX,
-        MIMO_V2_FLASH,
-        KIMI_K2_6,
-        MINIMAX_M2_7,
-        INKLING,
-        LONGCAT_2_0,
-        KIMI_K3,
-        MUSE_SPARK_1_1,
-        INKLING,
-    }
-
     # Reasoning models - best for complex analysis
     REASONING_MODELS = {
         DEEPSEEK_V4_PRO,
@@ -508,81 +404,6 @@ class ModelRegistry:
         MUSE_SPARK_1_1,
         INKLING,
         GPT_5_1_CODEX_MAX,
-    }
-
-    # Budget models - best value
-    BUDGET_MODELS = {
-        MIMO_V2_FLASH,  # $0.09/$0.29 - Best value! ⭐
-        QWEN_3_7_FLASH,  # $0.03/$0.13 - Cheapest 1M-context flash! ⭐
-        GLM_5_2,  # $0.50/$2.00 - Canonical GLM
-        STEP_3_5_FLASH,  # $0.10/$0.30 - Best value reasoning
-        QWEN_3_6_FLASH,  # $0.66/$1.00 - Coding specialist
-        GPT_4O_MINI,  # $0.15/$0.60
-        GEMINI_3_6_FLASH,  # replaces deprecated GEMINI_FLASH  # $0.15/$0.60
-        DEEPSEEK_V4_FLASH,  # $0.32/$0.89
-        LONGCAT_2_0,  # $0.30/$1.20 - Great value MoE
-        GPT_5_6_LUNA,  # $0.10/$0.60
-        GPT_5_6_LUNA_PRO,  # $0.10/$0.60
-        INKLING_SMALL,  # $0.50/$1.20
-    }
-
-    # Premium models - maximum quality
-    PREMIUM_MODELS = {
-        GPT_5_4_PRO,
-        CLAUDE_OPUS_4_8,
-        GROK_4_20,
-        QWEN_3_235B_THINKING,
-        QWEN_3_MAX_THINKING,
-        KIMI_K3,
-        INKLING,
-        MUSE_SPARK_1_1,
-        KREA_2_LARGE,
-        CLAUDE_OPUS_5,
-        CLAUDE_OPUS_5_FAST,
-        GPT_5_6_SOL,
-        GPT_5_6_SOL_PRO,
-    }
-
-    # Models with 200K+ context capability
-    LONG_CONTEXT_MODELS = {
-        KIMI_K2_7_CODE,
-        GEMINI_3_6_FLASH,  # replaces deprecated GEMINI_FLASH  # 1M+
-        MIMO_V2_PRO,  # 1M+
-        CLAUDE_SONNET_5,  # 200K
-        CLAUDE_OPUS_4_8,  # 200K
-        CLAUDE_HAIKU_4_5,  # 200K
-        GPT_5,  # 400K
-        GPT_5_CODEX,  # 400K
-        GROK_4_20,  # 2M!
-        STEP_3_5_FLASH,  # 262K
-        STEP_3_5,  # 262K
-        MIMO_V2_FLASH,  # 256K
-        GLM_5_TURBO,  # 202K
-        GLM_5_2,  # 202K
-        MINIMAX_M2_7,  # 205K
-        DEEPSEEK_V4_FLASH,  # 164K
-        QWEN_3_7_FLASH,  # 1M
-        QWEN_3_5_397B,  # 128K
-        QWEN_3_235B_THINKING,  # 128K
-        QWEN_3_MAX_THINKING,  # 128K
-        INKLING,  # 1M
-        LONGCAT_2_0,  # 1M
-        KIMI_K3,  # 1M
-        MUSE_SPARK_1_1,  # 1M
-        GEMINI_3_6_FLASH,  # 1M
-        GEMINI_3_5_FLASH_LITE,  # 1M
-        LAGUNA_S_2_1,  # 1M
-        CLAUDE_OPUS_5,  # 1M
-        CLAUDE_OPUS_5_FAST,  # 1M
-        GPT_5_6_SOL,  # 1.05M
-        GPT_5_6_SOL_PRO,  # 1.05M
-        GPT_5_6_TERRA,  # 1.05M
-        GPT_5_6_TERRA_PRO,  # 1.05M
-        GPT_5_6_LUNA,  # 1.05M
-        GPT_5_6_LUNA_PRO,  # 1.05M
-        GPT_5_1_CODEX_MAX,  # 400K
-        GLM_5_1,  # 205K
-        INKLING_SMALL,  # 512K
     }
 
     # Multimodal models — support image + text input (vision-capable)
@@ -662,19 +483,6 @@ class ModelRegistry:
         return cls.COST_TABLE.get(model_id, {"input": 0.0, "output": 0.0})
 
     @classmethod
-    def get_max_tokens(cls, model_id: str) -> int:
-        """
-        Get maximum tokens for a model.
-
-        Args:
-            model_id: Full model ID
-
-        Returns:
-            Maximum tokens allowed
-        """
-        return cls.MODEL_MAX_TOKENS.get(model_id, 8192)
-
-    @classmethod
     def is_valid_model(cls, model_id: str) -> bool:
         """
         Check if a model ID is valid (not unavailable/deprecated).
@@ -703,11 +511,6 @@ class ModelRegistry:
         return cls.UNAVAILABLE_MODELS.get(deprecated_model_id)
 
     @classmethod
-    def is_coding_specialist(cls, model_id: str) -> bool:
-        """Check if model is a coding specialist."""
-        return model_id in cls.CODING_SPECIALISTS
-
-    @classmethod
     def is_reasoning_model(cls, model_id: str) -> bool:
         """Check if model is a reasoning specialist.
 
@@ -716,21 +519,6 @@ class ModelRegistry:
         """
         base_id = model_id.split(":", 1)[0]
         return base_id in cls.REASONING_MODELS
-
-    @classmethod
-    def is_budget_model(cls, model_id: str) -> bool:
-        """Check if model is in budget tier."""
-        return model_id in cls.BUDGET_MODELS
-
-    @classmethod
-    def is_premium_model(cls, model_id: str) -> bool:
-        """Check if model is in premium tier."""
-        return model_id in cls.PREMIUM_MODELS
-
-    @classmethod
-    def is_long_context(cls, model_id: str) -> bool:
-        """Check if model supports 200K+ context."""
-        return model_id in cls.LONG_CONTEXT_MODELS
 
     @classmethod
     def is_multimodal(cls, model_id: str) -> bool:
@@ -794,12 +582,7 @@ class ModelRegistry:
                         "UNAVAILABLE_MODELS",
                         "TIMEOUT_CONFIG",
                         "COST_TABLE",
-                        "MODEL_MAX_TOKENS",
-                        "CODING_SPECIALISTS",
                         "REASONING_MODELS",
-                        "BUDGET_MODELS",
-                        "PREMIUM_MODELS",
-                        "LONG_CONTEXT_MODELS",
                         "TIMEOUT_CONFIG",
                         "MODEL_TIMEOUT_OVERRIDES",
                     ]:
@@ -821,11 +604,6 @@ def get_timeout(model_id: str) -> int:
 def get_cost(model_id: str) -> dict:  # type: ignore[type-arg]
     """Get cost for a model (convenience function)."""
     return ModelRegistry.get_cost(model_id)
-
-
-def get_max_tokens(model_id: str) -> int:
-    """Get max tokens for a model (convenience function)."""
-    return ModelRegistry.get_max_tokens(model_id)
 
 
 def is_valid_model(model_id: str) -> bool:

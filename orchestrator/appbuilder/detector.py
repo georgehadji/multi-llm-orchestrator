@@ -188,23 +188,19 @@ class AppDetector:
         """
         Make a single LLM classification call using the cheapest available model.
 
-        Preference order (cheapest first):
-          gemini-3.5-flash → gpt-4o-mini → deepseek-chat → any
+        Preference order:
+          CLASSIFIER_MODELS in domain/step_models.py, then any
 
         The response must be a JSON object matching the detection schema.
         Isolated into its own method so tests can patch it cleanly.
         """
+        from ..domain.step_models import CLASSIFIER_MODELS
         from ..models import Model
 
         client = self._get_client()
 
-        # Pick cheapest available model — detection is a simple classification task
-        _PREFERENCE = [
-            Model.GEMINI_FLASH,
-            Model.GPT_4O_MINI,
-            Model.DEEPSEEK_V4_FLASH,
-        ]
-        model = next((m for m in _PREFERENCE if client.is_available(m)), None)
+        # Pick the first available model — detection is a simple classification task
+        model = next((m for m in CLASSIFIER_MODELS if client.is_available(m)), None)
         if model is None:
             # Ultimate fallback: pick any available model
             model = next((m for m in Model if client.is_available(m)), None)

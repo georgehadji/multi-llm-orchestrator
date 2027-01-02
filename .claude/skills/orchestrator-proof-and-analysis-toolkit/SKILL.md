@@ -114,7 +114,7 @@ grep hit and confirmed none of them form such a chain.
    requirement for any task-type routing/fallback entry referencing the id.
 4. **`scripts/audit_openrouter_models.py`**: cross-checks every
    `"provider/model[:variant]"` literal referenced in `models.py`,
-   `domain/model_registry.py`, and `phase_aware_models.py` against the live
+   and `domain/model_registry.py` against the live
    OpenRouter catalogue (`GET /api/v1/models`, keyless). Run:
    ```bash
    python scripts/audit_openrouter_models.py --json

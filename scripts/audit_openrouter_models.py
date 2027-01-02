@@ -57,7 +57,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TARGET_FILES = [
     REPO_ROOT / "orchestrator" / "models.py",
     REPO_ROOT / "orchestrator" / "domain" / "model_registry.py",
-    REPO_ROOT / "orchestrator" / "phase_aware_models.py",
 ]
 
 # Matches "provider/model[:variant]" string literals.

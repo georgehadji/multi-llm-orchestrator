@@ -215,16 +215,12 @@ class OrchestrationAgent:
     # ─────────────────────────────────────────
 
     async def _call_llm(self, prompt: str) -> str:
+        from .domain.step_models import CLASSIFIER_MODELS
         from .models import Model
 
         client = self._get_client()
 
-        _PREFERENCE = [
-            Model.GEMINI_FLASH,
-            Model.GPT_4O_MINI,
-            Model.DEEPSEEK_V4_FLASH,
-        ]
-        model = next((m for m in _PREFERENCE if client.is_available(m)), None)
+        model = next((m for m in CLASSIFIER_MODELS if client.is_available(m)), None)
         if model is None:
             model = next((m for m in Model if client.is_available(m)), None)
         if model is None:

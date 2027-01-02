@@ -12,66 +12,41 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..models import COST_TABLE, ROUTING_TABLE, Model, TaskType
+
 
 @dataclass
 class TDDModelConfig:
     """
     Model configuration for TDD phases.
 
-    Three quality tiers available:
-    - budget: Cost-effective models for simple tasks
-    - balanced: Best value/quality ratio (default)
-    - premium: Maximum quality for critical tasks
+    Every phase follows config/routing.json unless a field overrides it. The tiers
+    (budget, balanced, premium) differ only where such a field is set.
 
     Usage:
         config = TDDModelConfig()
         test_model = config.get_model("test_generation", tier="balanced")
     """
 
-    # ═══════════════════════════════════════════════════════
-    # Balanced Tier (Default) - Best Value/Quality Ratio
-    # ═══════════════════════════════════════════════════════
+    # None means: the model config/routing.json gives the phase's task type.
+    test_generation: str | None = None
+    implementation: str | None = None
+    test_review: str | None = None
+    refactoring: str | None = None
 
-    # Test Generation: Best test design capability
-    test_generation: str = "anthropic/claude-sonnet-5"  # $3.00/$15.00
-    # Implementation: Cost-effective coding
-    implementation: str = "openai/gpt-4o-mini"  # $0.66/$1.00
-    # Test Review: Best analysis capability
-    test_review: str = "anthropic/claude-sonnet-5"  # $3.00/$15.00
-    # Refactoring: Cost-effective improvements
-    refactoring: str = "openai/gpt-4o-mini"  # $0.66/$1.00
+    budget_test_generation: str | None = None
+    budget_implementation: str | None = None
+    budget_test_review: str | None = None
+    budget_refactoring: str | None = None
 
-    # ═══════════════════════════════════════════════════════
-    # Budget Tier - Best value with good test quality
-    # DeepSeek V3 is used for test generation/review as it has strong
-    # instruction-following and test writing ability at low cost.
-    # ═══════════════════════════════════════════════════════
+    premium_test_generation: str | None = None
+    premium_implementation: str | None = None
+    premium_test_review: str | None = None
+    premium_refactoring: str | None = None
 
-    budget_test_generation: str = (
-        "deepseek/deepseek-v4-flash"  # $0.27/$1.10 — better at tests than qwen-coder
-    )
-    budget_implementation: str = "openai/gpt-4o-mini"  # $0.66/$1.00
-    budget_test_review: str = "deepseek/deepseek-v4-flash"  # $0.27/$1.10
-    budget_refactoring: str = "openai/gpt-4o-mini"  # $0.66/$1.00
-
-    # ═══════════════════════════════════════════════════════
-    # Premium Tier - Maximum Quality
-    # ═══════════════════════════════════════════════════════
-
-    premium_test_generation: str = "openai/gpt-5.4-pro"  # $30.00/$180.00
-    premium_implementation: str = "openai/gpt-5.4-pro"  # $30.00/$180.00
-    premium_test_review: str = "openai/gpt-5.4-pro"  # $30.00/$180.00
-    premium_refactoring: str = "openai/gpt-5.4-pro"  # $30.00/$180.00
-
-    # ═══════════════════════════════════════════════════════
-    # Framework-Specific Overrides (Optional)
-    # ═══════════════════════════════════════════════════════
-
-    # Python + pytest (most common)
-    python_test_generation: str | None = None  # Use default if None
+    # Language-specific overrides
+    python_test_generation: str | None = None
     python_implementation: str | None = None
-
-    # JavaScript + Jest
     javascript_test_generation: str | None = None
     javascript_implementation: str | None = None
 
@@ -99,14 +74,6 @@ class TDDModelConfig:
         Returns:
             Model ID string (e.g., "anthropic/claude-sonnet-5")
 
-        Examples:
-            >>> config = TDDModelConfig()
-            >>> config.get_model("test_generation", "balanced")
-            'anthropic/claude-sonnet-4-6'
-            >>> config.get_model("implementation", "budget")
-            'openai/gpt-4o-mini'
-            >>> config.get_model("test_generation", "balanced", "python")
-            'anthropic/claude-sonnet-4-6'  # or language-specific if configured
         """
         # Check for language-specific override first
         if language:
@@ -123,12 +90,12 @@ class TDDModelConfig:
         else:  # balanced (default)
             key = phase
 
-        model = getattr(self, key, None)
-        if model is None:
-            # Fallback to balanced tier default
-            model = getattr(self, phase, "openai/gpt-4o-mini")
-
-        return model
+        override: str | None = getattr(self, key, None) or getattr(self, phase, None)
+        if override:
+            return override
+        task_type = TaskType.CODE_REVIEW if phase == "test_review" else TaskType.CODE_GEN
+        lead: Model = ROUTING_TABLE[task_type][0]
+        return lead.value
 
     def get_all_models(self, tier: str = "balanced") -> dict[str, str]:
         """
@@ -161,9 +128,6 @@ class TDDModelConfig:
         Returns:
             Dictionary with cost estimates per phase and total
         """
-        # FIXED: from ..models import COST_TABLE, Model
-        from ..models import COST_TABLE, Model
-
         models = self.get_all_models(tier)
         costs = {}
 
@@ -214,49 +178,12 @@ class TDDModelConfig:
 # Pre-configured TDD Profiles
 # ═══════════════════════════════════════════════════════
 
-# Budget Profile: Best value — DeepSeek for tests (strong test-writing), Qwen for implementation
-TDD_BUDGET_PROFILE = TDDModelConfig(
-    test_generation="deepseek/deepseek-v4-flash",  # $0.27/$1.10 — strong test writer
-    implementation="openai/gpt-4o-mini",  # $0.66/$1.00 — fast coder
-    test_review="deepseek/deepseek-v4-flash",  # $0.27/$1.10 — good analyser
-    refactoring="openai/gpt-4o-mini",  # $0.66/$1.00
-)
-
-# Balanced Profile: Best value (default)
-TDD_BALANCED_PROFILE = TDDModelConfig(
-    test_generation="anthropic/claude-sonnet-5",  # $3.00/$15.00
-    implementation="openai/gpt-4o-mini",  # $0.66/$1.00
-    test_review="anthropic/claude-sonnet-5",  # $3.00/$15.00
-    refactoring="openai/gpt-4o-mini",  # $0.66/$1.00
-)
-
-# Premium Profile: Maximum quality
-TDD_PREMIUM_PROFILE = TDDModelConfig(
-    test_generation="openai/gpt-5.4-pro",  # $30.00/$180.00
-    implementation="openai/gpt-5.4-pro",  # $30.00/$180.00
-    test_review="openai/gpt-5.4-pro",  # $30.00/$180.00
-    refactoring="openai/gpt-5.4-pro",  # $30.00/$180.00
-)
-
-# Python-Specialized Profile (pytest)
-TDD_PYTHON_PROFILE = TDDModelConfig(
-    test_generation="anthropic/claude-sonnet-5",  # Best pytest knowledge
-    implementation="openai/gpt-4o-mini",  # Cost-effective
-    test_review="anthropic/claude-sonnet-5",  # Best test analysis
-    refactoring="openai/gpt-4o-mini",
-    python_test_generation="anthropic/claude-sonnet-5",
-    python_implementation="openai/gpt-4o-mini",
-)
-
-# JavaScript-Specialized Profile (Jest)
-TDD_JAVASCRIPT_PROFILE = TDDModelConfig(
-    test_generation="anthropic/claude-sonnet-5",  # Best Jest knowledge
-    implementation="openai/gpt-4o-mini",  # Cost-effective
-    test_review="anthropic/claude-sonnet-5",  # Best test analysis
-    refactoring="openai/gpt-4o-mini",
-    javascript_test_generation="anthropic/claude-sonnet-5",
-    javascript_implementation="openai/gpt-4o-mini",
-)
+# No profile names a model of its own, so all of them follow the routing.
+TDD_BUDGET_PROFILE = TDDModelConfig()
+TDD_BALANCED_PROFILE = TDDModelConfig()
+TDD_PREMIUM_PROFILE = TDDModelConfig()
+TDD_PYTHON_PROFILE = TDDModelConfig()
+TDD_JAVASCRIPT_PROFILE = TDDModelConfig()
 
 
 # ═══════════════════════════════════════════════════════

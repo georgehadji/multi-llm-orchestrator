@@ -33,7 +33,7 @@ Citations: `orchestrator/domain/model_registry.py`, `ModelRegistry`
 
 ## If you change this
 
-- **Hits:** `orchestrator/phase_aware_models.py` for the id constants; the audit scripts `scripts/audit_openrouter_models.py` and `scripts/validate_models.py`; tests `tests/unit/test_openrouter_model_audit.py` and `tests/unit/test_openrouter_dead_id_remap.py`.
+- **Hits:** the audit script `scripts/audit_openrouter_models.py`; tests `tests/unit/test_openrouter_model_audit.py` and `tests/unit/test_openrouter_dead_id_remap.py`.
 - **Does not hit:** `ROUTING_TABLE`, `FALLBACK_CHAIN`, or the prices a run charges.
 - **An `UNAVAILABLE_MODELS` entry reroutes live calls.** Every call through the two clients above goes to the replacement, with one exception: `UnifiedClient.call` never replaces an image model with a `Model` member that is not one, or the reverse. [Model](Model.md) says how such a call is charged.
 - **Calls it does not reroute:** `orchestrator/structured_outputs.py`, `StructuredClient`, which the first decomposition path uses, and `orchestrator/infrastructure/image_client.py`, `ImageGenClient`. Both call OpenRouter directly.

@@ -222,6 +222,7 @@ class UnifiedClient:
 
         # Raises when the active policies refuse a model; bound by the container.
         self.enforce_policy: Any = None
+        self.policy_allows: Callable[[Model], bool] = lambda model: True
         # Says whether the active policies forbid training; bound by the container.
         self.forbids_training: Callable[[], bool] = lambda: False
 
@@ -278,6 +279,10 @@ class UnifiedClient:
         if get_provider(model) == "deepseek":
             return self._may_use_deepseek_direct()
         return self._uses_openai_direct(model_id)
+
+    def allows(self, model: Model) -> bool:
+        """True when a configured key reaches *model* and the active policies permit it."""
+        return self.is_available(model) and self.policy_allows(model)
 
     def _may_use_deepseek_direct(self) -> bool:
         """DeepSeek's own API does not rule out training on what it receives."""
