@@ -4,10 +4,15 @@ PersuasionDefenseStage — Post-generation hallucination verification
 Author: Georgios-Chrysovalantis Chatzivantsidis
 
 ARA Phase 3: Runs PersuasionDefense on CODE_GEN outputs to catch
-unsupported claims before delivery. Wraps the PersuasionDefensePipeline
+unsupported claims. Wraps the PersuasionDefensePipeline
 from ara_pipelines.py into a pipeline stage.
 
-Extract claims -> NLI verify -> conflict surface -> decide pass/fail.
+Extract claims -> NLI verify -> conflict surface -> record the verdict.
+
+The verdict does not block delivery yet. Until DA-46 was fixed the check could not
+read the answers it asks for, so how often it rejects good code is unknown.
+``claim_check.would_block`` in the task result says what blocking would have done;
+decide with real runs.
 """
 
 from __future__ import annotations
@@ -25,8 +30,8 @@ class PersuasionDefenseStage:
     """Post-generation hallucination verification for code tasks.
 
     Runs PersuasionDefense on CODE_GEN task outputs to verify
-    factual claims against supported context. Flags outputs with
-    unverified claims for revision.
+    factual claims against the output and the request. Records the
+    result on the task; never stops it.
     """
 
     # Pipeline stage ordering — lower values run first
@@ -63,20 +68,12 @@ class PersuasionDefenseStage:
 
             result = await self._ara.execute_task_with_pipeline(
                 task=verify_task,
+                context=ctx.task.prompt[:4000],
                 method=ReasoningMethod.PERSUASION_DEFENSE,
             )
 
-            # Store verification metadata
-            ctx_meta = getattr(ctx, "metadata", {}) or {}
-            ctx_meta["persuasion_defense"] = {
-                "claims": result.metadata.get("claims", 0),
-                "verified": result.metadata.get("verified", 0),
-                "conflicts": result.metadata.get("conflicts", 0),
-            }
-            ctx.metadata = ctx_meta
-
             # A run that could not verify returns 0.0 for "not evaluated". That
-            # says nothing about the output, so it must not block delivery.
+            # says nothing about the output, so there is no verdict to record.
             if (
                 result.metadata.get("execution_mode") == "fallback_standard"
                 or result.status == TaskStatus.FAILED
@@ -84,18 +81,22 @@ class PersuasionDefenseStage:
                 logger.warning("PersuasionDefense could not verify task %s", ctx.task.id)
                 return ctx
 
-            # Block delivery if verification score is critically low
-            if result.score < 0.5:
+            checked = result.metadata.get("checked", 0)
+            ctx.claim_check = {
+                "score": result.score,
+                "claims": result.metadata.get("claims", 0),
+                "checked": checked,
+                "verified": result.metadata.get("verified", 0),
+                "conflicts": result.metadata.get("conflicts", 0),
+                "unsupported": result.metadata.get("unsupported", []),
+                "would_block": checked > 0 and result.score < 0.5,
+            }
+            if ctx.claim_check["would_block"]:
                 logger.warning(
-                    "PersuasionDefense BLOCKED task %s: score=%.3f, claims=%d, verified=%d, conflicts=%d",
+                    "PersuasionDefense would block task %s (recorded only): %s",
                     ctx.task.id,
-                    result.score,
-                    result.metadata.get("claims", 0),
-                    result.metadata.get("verified", 0),
-                    result.metadata.get("conflicts", 0),
+                    ctx.claim_check,
                 )
-                ctx.should_abort = True
-                ctx.abort_reason = "verification_failed"
 
         except Exception as exc:
             logger.warning("PersuasionDefense failed for task %s: %s", ctx.task.id, exc)

@@ -103,7 +103,13 @@ class ResumptionService:
                     if earlier is not None and stopped_by_budget(earlier):
                         # A new attempt must not replace a better answer already paid for.
                         best = max(result, earlier, key=_quality)
-                        result = _dc.replace(best, metadata=result.metadata)
+                        # Why the run stopped is the new attempt's; the claim check
+                        # belongs to the answer it read.
+                        metadata = {
+                            **result.metadata,
+                            "claim_check": best.metadata.get("claim_check"),
+                        }
+                        result = _dc.replace(best, metadata=metadata)
                     self._results[task_id] = result
                     # M7: build a new state instead of mutating in place
                     import dataclasses as _dc

@@ -33,6 +33,7 @@ _ATTEMPT_FIELDS = (
     "reviewer_model",
     "deterministic_check_passed",
     "preflight_result",
+    "claim_check",
 )
 
 
@@ -62,6 +63,7 @@ class PipelineContext:
         evaluation_failed: If True, evaluator raised an exception (score=0.0 forced).
         evaluation_error: Error message when evaluation_failed is True.
         deterministic_check_passed: False when a hard validator rejected the output.
+        claim_check: What the claim check found in the output, or None.
         before_veto: Score and critique from before that rejection, or None.
     """
 
@@ -94,6 +96,7 @@ class PipelineContext:
     evaluation_error: str = ""
     deterministic_check_passed: bool = True
     before_veto: tuple[float, str] | None = None
+    claim_check: dict[str, Any] | None = None
 
     def reset_for_retry(self) -> None:
         """Reset mutable state for a retry attempt while preserving task context."""
@@ -109,6 +112,7 @@ class PipelineContext:
         self.before_veto = None
         self.deterministic_check_passed = True
         self.preflight_result = None
+        self.claim_check = None
 
     @property
     def rank(self) -> tuple[bool, bool, float]:
@@ -152,6 +156,7 @@ class PipelineContext:
                 self.preflight_result is None or getattr(self.preflight_result, "passed", True)
             ),
             task_type=self.task.type.value,
+            metadata={"claim_check": self.claim_check} if self.claim_check else {},
         )
 
 

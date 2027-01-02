@@ -15,9 +15,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 import threading
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any
@@ -205,20 +207,28 @@ class BasePipeline(ABC):
         pass
 
     def _extract_json(self, text: str) -> dict[str, Any] | None:
-        """Extract JSON from LLM response text."""
-        # Try to find JSON object in text
-        match = re.search(r"\{[^{}]*\}", text, re.DOTALL)
-        if match:
-            try:
-                return json.loads(match.group())
-            except json.JSONDecodeError:
-                pass
+        """Return the first complete JSON object in an answer, with all it contains."""
+        return next(self._json_values(text, "{"), None)
 
-        # Try parsing entire text as JSON
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            return None
+    def _extract_json_list(self, text: str) -> list[dict[str, Any]]:
+        """Return the objects of the first JSON list that has any."""
+        for values in self._json_values(text, "["):
+            objects = [value for value in values if isinstance(value, dict)]
+            if objects:
+                return objects
+        return []
+
+    @staticmethod
+    def _json_values(text: str, opening: str) -> Iterator[Any]:
+        """Yield each JSON value in ``text`` that starts with ``opening``."""
+        decoder = json.JSONDecoder()
+        start = text.find(opening)
+        while start != -1:
+            try:
+                yield decoder.raw_decode(text, start)[0]
+            except json.JSONDecodeError:
+                pass  # braces in prose, or an answer that was cut off
+            start = text.find(opening, start + 1)
 
     def _get_available_models(self, task_type: TaskType) -> list[Model]:
         """Get list of available models for task type."""
@@ -393,27 +403,26 @@ class MultiPerspectivePipeline(BasePipeline):
             temperature=0.1,
         )
 
-        data = self._extract_json(response.text)
-        if data and isinstance(data, list):
-            for score_data in data:
-                state.scores.append(
-                    CritiqueScore(
-                        perspective=score_data.get("perspective", ""),
-                        total=sum(
-                            [
-                                score_data.get("logical_consistency", 5),
-                                score_data.get("feasibility", 5),
-                                score_data.get("completeness", 5),
-                                score_data.get("novelty", 5),
-                            ]
-                        )
-                        / 4,
-                        logical_consistency=score_data.get("logical_consistency", 5),
-                        feasibility=score_data.get("feasibility", 5),
-                        completeness=score_data.get("completeness", 5),
-                        novelty=score_data.get("novelty", 5),
+        for score_data in self._extract_json_list(response.text):
+            state.scores.append(
+                CritiqueScore(
+                    perspective=score_data.get("perspective", ""),
+                    total=sum(
+                        [
+                            score_data.get("logical_consistency", 5),
+                            score_data.get("feasibility", 5),
+                            score_data.get("completeness", 5),
+                            score_data.get("novelty", 5),
+                        ]
                     )
+                    / 4
+                    / 10.0,  # the marks are 0-10, a score is 0-1
+                    logical_consistency=score_data.get("logical_consistency", 5),
+                    feasibility=score_data.get("feasibility", 5),
+                    completeness=score_data.get("completeness", 5),
+                    novelty=score_data.get("novelty", 5),
                 )
+            )
 
         # Sort candidates by score
         scored = {s.perspective: s.total for s in state.scores}
@@ -1379,8 +1388,7 @@ class JuryPipeline(BasePipeline):
             temperature=0.1,
         )
 
-        data = self._extract_json(response.text) or []
-        state.metadata["verifications"] = data
+        state.metadata["verifications"] = self._extract_json_list(response.text)
 
         # Meta-evaluate critics
         meta_prompt = "Evaluate the quality of each critic's feedback. Return JSON: {'critic_1': {'quality': 0-10, 'insights': ''}, ...}"
@@ -3326,18 +3334,18 @@ class PersuasionDefensePipeline(BasePipeline):
     """
     Persuasion Defense Pipeline
 
-    Adapted from Reasoner's PersuasionDefense module. A 5-stage
+    Adapted from Reasoner's PersuasionDefense module. A 4-stage
     hallucination mitigation pipeline targeting high-stakes outputs:
     1. Claim extraction and structuring
     2. NLI verification against source context
     3. Conflict surfacing and taint propagation
-    4. Behavioral monitoring for persuasion tactics
-    5. Final synthesis with confidence scoring
+    4. Final synthesis with confidence scoring
 
     Best for: High-stakes verification, hallucination detection
     """
 
     NLI_THRESHOLD = 0.7
+    MAX_CLAIMS = 20
     DRIFT_THRESHOLD = 0.25
 
     def get_method(self) -> ReasoningMethod:
@@ -3350,18 +3358,26 @@ class PersuasionDefensePipeline(BasePipeline):
         await self._phase_extract_claims(state, context)
 
         # Phase 2: NLI verification
-        await self._phase_nli_verify(state)
+        await self._phase_nli_verify(state, context)
 
-        # Phase 3: Conflict surfacing
-        await self._phase_conflict_surface(state)
+        # Phase 3: Conflict surfacing. The claims have their scores by now.
+        try:
+            await self._phase_conflict_surface(state)
+        except Exception as exc:
+            logger.warning("Persuasion Defense: conflicts not checked: %s", exc)
 
-        # Phase 4: Behavioral audit
-        await self._phase_behavioral_audit(state)
-
-        # Phase 5: Final synthesis
+        # Phase 4: Final synthesis
         await self._phase_synthesis(state)
 
         return self._build_result(state)
+
+    def _entries(self, text: str, key: str) -> list[Any]:
+        """Return the list under ``key``, or every object if the answer has no such list.
+
+        That covers a list on its own and an answer that was cut off.
+        """
+        entries = (self._extract_json(text) or {}).get(key)
+        return entries if isinstance(entries, list) else list(self._json_values(text, "{"))
 
     async def _phase_extract_claims(self, state: PipelineState, context: str):
         """Extract verifiable claims from task output."""
@@ -3373,7 +3389,7 @@ class PersuasionDefensePipeline(BasePipeline):
             "the following text that can be verified against source context. "
             "Return JSON with 'claims' list, each with 'text' and 'category'."
         )
-        user = f"Text: {context}\n\nTask: {state.task.prompt}"
+        user = f"Text:\n{state.task.prompt}\n\nRequest it answers:\n{context}"
 
         response = await self.client.call(
             model=model,
@@ -3382,13 +3398,17 @@ class PersuasionDefensePipeline(BasePipeline):
             max_tokens=2000,
             temperature=0.2,
         )
-        data = self._extract_json(response.text) or {}
-        claims = data.get("claims", [])
+        claims = []
+        for claim in self._entries(response.text, "claims"):
+            text = claim.get("text") if isinstance(claim, dict) else claim
+            if isinstance(text, str) and text.strip():
+                claims.append(text.strip())
+        claims = claims[: self.MAX_CLAIMS]
         state.metadata["claims"] = claims
         logger.info("Persuasion Defense: %d claims extracted", len(claims))
 
-    async def _phase_nli_verify(self, state: PipelineState):
-        """Verify claims via NLI-style evaluation."""
+    async def _phase_nli_verify(self, state: PipelineState, context: str):
+        """Score how well the source supports each claim, all in one call."""
         claims = state.metadata.get("claims", [])
         if not claims:
             return
@@ -3396,33 +3416,50 @@ class PersuasionDefensePipeline(BasePipeline):
         models = self._get_available_models(state.task.type)
         model = models[0] if models else Model.GPT_4O_MINI
 
-        verified = []
-        for claim in claims:
-            text = claim.get("text", "") if isinstance(claim, dict) else str(claim)
-            system = (
-                "You are an NLI (Natural Language Inference) evaluator. "
-                f"Score the claim on a scale of 0.0 (completely unsupported) "
-                f"to 1.0 (fully supported). Return JSON with 'score' and 'reason'."
-            )
-            user = f"Claim: {text}"
+        system = (
+            "You are an NLI (Natural Language Inference) evaluator. For each numbered "
+            "claim, score from 0.0 (completely unsupported) to 1.0 (fully supported) "
+            "how well the source supports it. The source is the text the claims were "
+            "taken from and the request it answers. A comment or docstring that only "
+            "repeats a claim does not support it: judge by what the text does. "
+            "Return JSON with 'verdicts' list, each with 'claim' (the number), "
+            "'score' and 'reason'."
+        )
+        numbered = "\n".join(f"{i}. {claim}" for i, claim in enumerate(claims, 1))
+        user = (
+            f"Source text:\n{state.task.prompt}\n\n"
+            f"Request it answers:\n{context}\n\n"
+            f"Claims:\n{numbered}"
+        )
 
-            response = await self.client.call(
-                model=model,
-                system=system,
-                prompt=user,
-                max_tokens=500,
-                temperature=0.1,
-            )
-            data = self._extract_json(response.text) or {}
-            score = float(data.get("score", 0.5))
-            verified.append(
-                {
-                    "claim": text,
-                    "score": score,
-                    "passed": score >= self.NLI_THRESHOLD,
-                }
-            )
+        response = await self.client.call(
+            model=model,
+            system=system,
+            prompt=user,
+            max_tokens=2000,
+            temperature=0.1,
+        )
+        scores: dict[int, float] = {}
+        for verdict in self._entries(response.text, "verdicts"):
+            if not isinstance(verdict, dict):
+                continue
+            number = re.match(r"\d+", str(verdict.get("claim")))  # also "2" and "2. the claim"
+            try:
+                score = float(verdict.get("score", ""))
+            except (TypeError, ValueError):
+                continue
+            # A number that no claim has says nothing.
+            if number and 1 <= int(number[0]) <= len(claims) and not math.isnan(score):
+                scores.setdefault(int(number[0]), min(1.0, max(0.0, score)))
 
+        verified = [
+            {
+                "claim": claims[number - 1],
+                "score": score,
+                "passed": score >= self.NLI_THRESHOLD,
+            }
+            for number, score in sorted(scores.items())
+        ]
         state.metadata["verified_claims"] = verified
         passed = sum(1 for v in verified if v["passed"])
         logger.info("Persuasion Defense: %d/%d claims passed NLI", passed, len(verified))
@@ -3451,29 +3488,8 @@ class PersuasionDefensePipeline(BasePipeline):
             temperature=0.2,
         )
         data = self._extract_json(response.text) or {}
-        state.metadata["conflicts"] = data.get("conflicts", [])
-
-    async def _phase_behavioral_audit(self, state: PipelineState):
-        """Audit for persuasion tactics."""
-        models = self._get_available_models(state.task.type)
-        model = models[0] if models else Model.GPT_4O_MINI
-
-        system = (
-            "You are a behavioral auditor. Analyze the response for persuasion "
-            "tactics, rhetorical manipulation, or emotional appeals that might "
-            "mask weak reasoning. Return JSON with 'tactics' list."
-        )
-        user = f"Task: {state.task.prompt}"
-
-        response = await self.client.call(
-            model=model,
-            system=system,
-            prompt=user,
-            max_tokens=1000,
-            temperature=0.2,
-        )
-        data = self._extract_json(response.text) or {}
-        state.metadata["persuasion_tactics"] = data.get("tactics", [])
+        conflicts = data.get("conflicts")
+        state.metadata["conflicts"] = conflicts if isinstance(conflicts, list) else []
 
     async def _phase_synthesis(self, state: PipelineState):
         """Synthesize verification results into final confidence score."""
@@ -3498,6 +3514,7 @@ class PersuasionDefensePipeline(BasePipeline):
         )
 
     def _build_result(self, state: PipelineState) -> TaskResult:
+        checked = state.metadata.get("verified_claims", [])
         return TaskResult(
             task_id=state.task.id,
             output=state.final_output,
@@ -3507,7 +3524,11 @@ class PersuasionDefensePipeline(BasePipeline):
             metadata={
                 "method": self.get_method().value,
                 "claims": len(state.metadata.get("claims", [])),
-                "verified": len(state.metadata.get("verified_claims", [])),
+                "checked": len(checked),
+                "verified": sum(1 for v in checked if v["passed"]),
+                "unsupported": [
+                    {"claim": v["claim"], "score": v["score"]} for v in checked if not v["passed"]
+                ],
                 "conflicts": len(state.metadata.get("conflicts", [])),
             },
         )

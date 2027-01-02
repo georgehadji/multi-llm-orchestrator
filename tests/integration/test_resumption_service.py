@@ -15,6 +15,7 @@ pytestmark = pytest.mark.integration
 
 from orchestrator.budget import Budget
 from orchestrator.models import (
+    Model,
     ProjectState,
     ProjectStatus,
     Task,
@@ -241,3 +242,39 @@ async def test_resume_returns_new_state():
     from orchestrator.models import ProjectState
 
     assert isinstance(returned, ProjectState)
+
+
+async def test_a_kept_answer_keeps_its_own_claim_check():
+    """A weaker new attempt must not put its claim check on the earlier answer."""
+    from orchestrator.application.resumption_service import ResumptionService
+
+    def answer(output: str, score: float, **metadata) -> TaskResult:
+        return TaskResult(
+            task_id="t1",
+            output=output,
+            score=score,
+            model_used=Model.GPT_4O_MINI,
+            status=TaskStatus.DEGRADED,
+            metadata=metadata,
+        )
+
+    earlier = answer(
+        "earlier", 0.6, stop_reason="budget_exhausted", claim_check={"would_block": False}
+    )
+    later = answer("later", 0.3, stop_reason="max_iterations", claim_check={"would_block": True})
+    task = Task(id="t1", type=TaskType.CODE_GEN, prompt="write it")
+    results: dict = {}
+    service = ResumptionService(
+        budget=_make_budget(),
+        results=results,
+        execute_task_fn=AsyncMock(return_value=later),
+        determine_final_status_fn=MagicMock(return_value=ProjectStatus.PARTIAL_SUCCESS),
+    )
+
+    await service.resume(_make_state(tasks={"t1": task}, results={"t1": earlier}))
+
+    assert results["t1"].output == "earlier"
+    assert results["t1"].metadata == {
+        "stop_reason": "max_iterations",
+        "claim_check": {"would_block": False},
+    }
