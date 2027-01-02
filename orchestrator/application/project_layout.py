@@ -69,7 +69,9 @@ PYTHON = LayoutKind(
         "path from the project root, such as `from app.database import Base`, and "
         "only files listed above. Do not write a stand-in for another file. "
         "Settings need a default that works on a developer's computer: the address of a "
-        "server such as Redis comes from a setting, and its default is on localhost.\n\n"
+        "server such as Redis comes from a setting, and its default is on localhost. Redis, if the project uses it, runs while the tests "
+        "run: what goes through it is tested with the real server at that address, not with a "
+        "stand-in, and such a test is skipped only when no connection is possible.\n\n"
         f"{SAFE_SETTINGS}"
     ),
 )
@@ -130,6 +132,7 @@ def is_planned(tasks: Mapping[str, Task]) -> bool:
 
 # The plan may call a task by another name, such as data_extraction for a JSON file.
 _OTHER_WRITERS = (TaskType.DATA_EXTRACT, TaskType.WRITING)
+REVIEWS = (TaskType.CODE_REVIEW, TaskType.EVALUATE)
 _PROSE = ("", ".md", ".txt", ".rst")
 
 
@@ -167,6 +170,16 @@ def share_layout(tasks: dict[str, Task], request: str = "") -> bool:
         task.context = "\n\n".join(
             filter(None, [str(task.context or ""), _briefing(task.target_path, listing, kind)])
         )
+    for tid, task in tasks.items():
+        if task.type in REVIEWS and tid not in planned:
+            for other in planned:
+                _depend(tasks, tid, other)
+            note = (
+                f"The project has exactly these files, and all of them are written:\n{listing}\n\n"
+                "You may see only some of them, or only the start of a long one. Never call a "
+                "file of this list missing, and do not judge code that you do not see."
+            )
+            task.context = "\n\n".join(filter(None, [str(task.context or ""), note]))
     return True
 
 

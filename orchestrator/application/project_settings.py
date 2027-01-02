@@ -174,10 +174,18 @@ def _allows_all(value: ast.expr | None) -> bool:
     )
 
 
+# As the default_factory of a setting.
+_EMPTY = {"list": "[]", "dict": "{}", "set": "[]", "tuple": "[]", "str": '""'}
+
+
 def _shown(value: ast.expr | None) -> str:
     if value is None:
         return ""
     if isinstance(value, ast.Constant):
         return str(value.value) or '""'
+    if isinstance(value, ast.Name) and value.id in _EMPTY:
+        return _EMPTY[value.id]
+    if any(isinstance(node, (ast.Lambda, ast.Call, ast.Name)) for node in ast.walk(value)):
+        return "set in the code"
     text = ast.unparse(value)
     return text if len(text) <= 60 else "set in the code"

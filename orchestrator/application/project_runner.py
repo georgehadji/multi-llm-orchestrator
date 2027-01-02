@@ -33,7 +33,7 @@ from ..models import RESUMABLE_STATUSES, ProjectState, ProjectStatus, TaskStatus
 from ..policy import PolicySet
 from ..resilience import RetryTemplate
 from ..unified_events.core import ProjectCompletedEvent, ProjectStartedEvent
-from .project_layout import is_planned, share_layout
+from .project_layout import REVIEWS, is_planned, share_layout
 from .project_runner_deps import ProjectRunnerCallables, ProjectRunState
 from .run_events import publish
 from .static_site import StaticSite
@@ -520,7 +520,18 @@ class ProjectRunner:
         report = await finish(state)
         self._run_state.delivery = report
         # A repair can change what the tasks' results add up to.
-        state.status = self._callables.determine_final_status(state)
+        judged = state
+        if report.confirmed:
+            # A review only reads the code, and the tests ran it. A low score of a review
+            # stands in the report and does not overrule them.
+            kept = {
+                tid: task
+                for tid, task in state.tasks.items()
+                if task.type not in REVIEWS or state.results[tid].status != TaskStatus.DEGRADED
+            }
+            results = {tid: result for tid, result in state.results.items() if tid in kept}
+            judged = dataclasses.replace(state, tasks=kept, results=results)
+        state.status = self._callables.determine_final_status(judged)
         if not report.ok and state.status == ProjectStatus.SUCCESS:
             state.status = ProjectStatus.COMPLETED_DEGRADED
         for line in report.lines():

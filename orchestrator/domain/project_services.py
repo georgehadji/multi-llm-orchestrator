@@ -50,4 +50,5 @@ def start_command(service: Service) -> str:
     """Return the command that starts *service* on a developer's computer, or ""."""
     if not service.image:
         return ""
-    return f"docker run -d -p {service.port}:{service.port} {service.image}"
+    # Without an address, Docker opens the port to the whole local network, with no password.
+    return f"docker run -d -p 127.0.0.1:{service.port}:{service.port} {service.image}"

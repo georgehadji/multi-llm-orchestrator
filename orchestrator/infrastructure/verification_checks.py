@@ -361,7 +361,7 @@ def _make_build_check(sandbox: SandboxPort | None = None) -> VerificationCheck:
         if returncode == 0:
             return True, ""
         error = stderr.strip().splitlines()[-1] if stderr.strip() else "Import failed"
-        if returncode in _DOCKER_FAILED or error.startswith("ModuleNotFoundError"):
+        if returncode in _DOCKER_FAILED or _LACKS_LIBRARY.search(error):
             # Either the code never ran, or it needs the project's own libraries and
             # files, which are not in this container. The finished project is tried
             # out with both later.
@@ -373,6 +373,10 @@ def _make_build_check(sandbox: SandboxPort | None = None) -> VerificationCheck:
 
 # A time limit, and the exit codes of docker run when the command did not start.
 _DOCKER_FAILED = {-1, 125, 126, 127}
+# A library can also say in its own words that another one is not there.
+_LACKS_LIBRARY = re.compile(
+    r"^ModuleNotFoundError|No module named|librar(?:y|ies) (?:is|are) (?:required|(?:not )?installed)"
+)
 
 _DANGEROUS_BUILTINS: dict[str, str] = {
     "eval": "eval() can execute arbitrary code",
