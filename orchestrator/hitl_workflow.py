@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from .meta_orchestrator import StrategyProposal
+from .crosscutting.jsonl import read_jsonl, upsert_jsonl
 from .crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.hitl")
@@ -467,12 +468,9 @@ class HITLWorkflow:
             return
 
         try:
-            with open(requests_file) as f:
-                for line in f:
-                    if line.strip():
-                        data = json.loads(line)
-                        request = ApprovalRequest.from_dict(data)
-                        self._requests[request.request_id] = request
+            for data in read_jsonl(requests_file):
+                request = ApprovalRequest.from_dict(data)
+                self._requests[request.request_id] = request
 
             logger.info(f"Loaded {len(self._requests)} approval requests from disk")
         except Exception as e:
@@ -485,22 +483,7 @@ class HITLWorkflow:
     def _persist_request(self, request: ApprovalRequest):
         """Persist request to disk."""
         requests_file = self._get_storage_path() / "approval_requests.jsonl"
-
-        # Read existing, update/add, write back
-        requests = []
-        if requests_file.exists():
-            with open(requests_file) as f:
-                for line in f:
-                    if line.strip():
-                        data = json.loads(line)
-                        if data["request_id"] != request.request_id:
-                            requests.append(data)
-
-        requests.append(request.to_dict())
-
-        with open(requests_file, "w") as f:
-            for req in requests:
-                f.write(json.dumps(req) + "\n")
+        upsert_jsonl(requests_file, "request_id", request.to_dict())
 
     def _determine_impact_level(self, proposal: StrategyProposal) -> ImpactLevel:
         """

@@ -37,7 +37,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import json
 import logging
 import math
 import time
@@ -46,8 +45,9 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from ..meta.orchestrator import ExecutionArchive, StrategyProposal
+from ..crosscutting.jsonl import read_jsonl, upsert_jsonl
 from ..crosscutting.paths import cache_root
+from ..meta.orchestrator import ExecutionArchive, StrategyProposal
 
 logger = logging.getLogger("orchestrator.ab_testing")
 
@@ -424,12 +424,9 @@ class ABTestingEngine:
             return
 
         try:
-            with open(experiments_file) as f:
-                for line in f:
-                    if line.strip():
-                        data = json.loads(line)
-                        experiment = Experiment.from_dict(data)
-                        self._experiments[experiment.experiment_id] = experiment
+            for data in read_jsonl(experiments_file):
+                experiment = Experiment.from_dict(data)
+                self._experiments[experiment.experiment_id] = experiment
 
             logger.info(f"Loaded {len(self._experiments)} experiments from disk")
         except Exception as e:
@@ -438,22 +435,7 @@ class ABTestingEngine:
     def _persist_experiment(self, experiment: Experiment):
         """Persist experiment to disk."""
         experiments_file = self._storage_path / "experiments.jsonl"
-
-        # Read existing, update/add, write back
-        experiments = []
-        if experiments_file.exists():
-            with open(experiments_file) as f:
-                for line in f:
-                    if line.strip():
-                        data = json.loads(line)
-                        if data["experiment_id"] != experiment.experiment_id:
-                            experiments.append(data)
-
-        experiments.append(experiment.to_dict())
-
-        with open(experiments_file, "w") as f:
-            for exp in experiments:
-                f.write(json.dumps(exp) + "\n")
+        upsert_jsonl(experiments_file, "experiment_id", experiment.to_dict())
 
     async def create_experiment(
         self,

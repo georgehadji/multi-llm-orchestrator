@@ -11,11 +11,12 @@ import ast
 import logging
 import re
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from ..domain.project_commands import MIGRATION_SETTINGS
 from ..domain.pypi_names import IMPORT_TO_PYPI, requirements_for
 from ..models import Task, TaskType
 
@@ -27,8 +28,11 @@ LAYOUT_RULES = """FILE PLAN (required if the project needs code, else ignore thi
   file, and no two tasks write the same file.
 - Plan every file the project imports, settings and database setup included. Put the code in
   one package named "app". Put Alembic files in "migrations/", and plan "alembic.ini" too.
-- A web service needs "app/main.py", which creates `app`, includes every router and creates
-  missing database tables at startup.
+- A web service needs "app/main.py", which creates `app`, includes every router and, only if
+  the project has no Alembic migrations, creates missing database tables at startup.
+- With Alembic, the migrations alone create the tables: no other file calls `create_all`,
+  except the tests for their own temporary database. "migrations/env.py" takes the database
+  address from the project's settings.
 - "dependencies" must list the tasks that write the files which this task's file imports.
 - Tests are code_generation tasks too, with a target_path such as "tests/test_auth.py".
   Never plan a test, a check or a review as an evaluation task.
@@ -36,6 +40,13 @@ LAYOUT_RULES = """FILE PLAN (required if the project needs code, else ignore thi
   Nothing can be installed or run, so do not plan a task for that.
 - Every prompt says what its file must define, by name, so that other files can import it.
   Keep each prompt under 120 words."""
+
+SAFE_SETTINGS = """Settings that protect the project:
+- A secret, such as the key that signs tokens, never has a fixed default value. When its
+  environment variable is not set, generate a random one at startup (`secrets.token_urlsafe`)
+  and log a warning that names the variable.
+- The websites that may call the API (CORS) come from a setting whose default is an empty
+  list. Never allow "*"."""
 
 # Written from the finished code, after the tasks.
 _GENERATED = {"requirements.txt", "requirements-dev.txt", "README.md"}
@@ -141,7 +152,7 @@ def add_writer(tasks: dict[str, Task], path: str, importers: Mapping[str, str]) 
     task = Task(
         id=tid,
         type=TaskType.CODE_GEN,
-        prompt=f"Write {path}. These files import it, so define every name that they use, "
+        prompt=f"Write {path}. These files need it, so provide everything that they use, "
         f"the way they use it:\n\n{uses}",
         acceptance_threshold=like.acceptance_threshold,
         max_output_tokens=like.max_output_tokens,
@@ -161,7 +172,8 @@ def _briefing(path: str, listing: str) -> str:
         "file, in one code block, and no other file. Import project files by their "
         "path from the project root, such as `from app.database import Base`, and "
         "only files listed above. Do not write a stand-in for another file. "
-        "Settings need a default that works on a developer's computer."
+        "Settings need a default that works on a developer's computer.\n\n"
+        f"{SAFE_SETTINGS}"
     )
 
 
@@ -222,6 +234,22 @@ def _order_entry_and_tests(tasks: Mapping[str, Task], planned: Mapping[str, Task
 # ── The finished files ────────────────────────────────────────────────────────
 
 
+def is_migration(path: str) -> bool:
+    """True for a file of the migration tool."""
+    return bool(_TOOL_DIRS & set(PurePosixPath(path).parts[:-1]))
+
+
+def first_migration(files: Iterable[str]) -> str:
+    """Return the first file that changes the database, or "" when there is none."""
+    found = (p for p in files if p.endswith(".py") and PurePosixPath(p).parent.name == "versions")
+    return min((p for p in found if not p.endswith("__init__.py")), default="")
+
+
+def has_migrations(files: Iterable[str]) -> bool:
+    """True when migrations create the tables of this project."""
+    return bool(first_migration(files))
+
+
 def project_files(state: Any) -> dict[str, str]:
     """Return path -> content of every planned file that has been written."""
     from ..assembler import _ext_of, _render_content_for_ext  # imports this module in turn
@@ -261,7 +289,7 @@ def web_entry(files: Mapping[str, str]) -> str:
     found = []
     for path, text in files.items():
         if path.endswith(".py") and not is_test(path):
-            for node in _parse(text).body:
+            for node in parse_python(text).body:
                 if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(
                     node.value, ast.Call
                 ):
@@ -281,7 +309,8 @@ def web_entry(files: Mapping[str, str]) -> str:
 # ── Checking them against each other ──────────────────────────────────────────
 
 
-def _parse(text: str) -> ast.Module:
+def parse_python(text: str) -> ast.Module:
+    """Return the syntax tree of *text*, empty when it cannot be read."""
     try:
         return ast.parse(text)
     except (SyntaxError, ValueError):
@@ -306,7 +335,7 @@ def _statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
 def defined_names(text: str) -> set[str] | None:
     """Return the names a module defines, or None when that cannot be known."""
     names: set[str] = set()
-    for node in _statements(_parse(text).body):
+    for node in _statements(parse_python(text).body):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.add(node.name)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -376,6 +405,11 @@ def check_files(files: Mapping[str, str], planned: Mapping[str, Task]) -> list[P
                     absent = _absent_file(module, names, modules, packages) if top in local else ""
                     problems.append(Problem(path, message, absent))
 
+    if has_migrations(files) and MIGRATION_SETTINGS not in files:
+        absent = MIGRATION_SETTINGS
+        problems.append(
+            Problem(first_migration(files), f"needs {absent}, which is missing", absent)
+        )
     uses_fastapi = any("fastapi" in text for p, text in files.items() if p.endswith(".py"))
     if uses_fastapi and not web_entry(files):
         entry = next((p for p in files if p.endswith("main.py")), "")

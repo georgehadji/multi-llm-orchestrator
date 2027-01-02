@@ -876,6 +876,7 @@ class ProjectProbeResult:
     """What happened when a finished project was tried out. None means: not tried."""
 
     installed: bool | None = None
+    migrated: bool | None = None  # also None for a project without migrations
     started: bool | None = None
     tests_ok: bool | None = None
     tests_passed: int = 0
