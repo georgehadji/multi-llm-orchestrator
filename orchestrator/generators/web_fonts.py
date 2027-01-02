@@ -19,10 +19,17 @@ _BROWSER = (
     "Chrome/130.0.0.0 Safari/537.36"
 )
 # A font without one of the weights is refused as a whole, so fewer are asked for next.
-_WEIGHTS = (":wght@400;500;600;700", ":wght@400;700", "")
+_WEIGHTS = (
+    ":wght@400;500;600;700;800;900",
+    ":wght@400;500;600;700;800",
+    ":wght@400;500;600;700",
+    ":wght@400;700",
+    "",
+)
 _ALPHABETS = frozenset({"latin", "latin-ext", "greek", "greek-ext", "cyrillic"})
 _FACE = re.compile(r"/\*\s*([\w-]+)\s*\*/\s*(@font-face\s*{[^}]*})")
 _ADDRESS = re.compile(r"url\((https://[^)]+)\)")
+_FAMILY_WEIGHT = re.compile(r"font-family:\s*['\"]([^'\"]+)['\"][^}]*?font-weight:\s*(\d+)")
 # Every computer has these or a close relative. There is nothing to fetch.
 SYSTEM_FONTS = frozenset(
     {"arial", "courier", "courier new", "georgia", "helvetica", "system-ui", "times new roman"}
@@ -56,6 +63,14 @@ async def _save(client: httpx.AsyncClient, family: str, folder: Path) -> str:
             saved[address[1]] = name
         css.append(face.replace(address[1], f"{folder.name}/{saved[address[1]]}"))
     return "\n".join(css)
+
+
+def loaded_weights(css: str) -> dict[str, list[str]]:
+    """The weights of each family that *css* loads. Any other weight is drawn by the browser."""
+    weights: dict[str, set[str]] = {}
+    for family, weight in _FAMILY_WEIGHT.findall(css):
+        weights.setdefault(family, set()).add(weight)
+    return {family: sorted(found) for family, found in weights.items()}
 
 
 async def save_fonts(families: Iterable[str], site: Path) -> str:

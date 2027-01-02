@@ -150,12 +150,14 @@ class ProjectFinisher:
             state.results.update(best[1])
             problems, probe = await self._look(state)
         files = project_files(state)
-        absent = missing_parts(files, f"{state.project_description}\n{state.success_criteria}")
+        web = _web(state, files)
+        request = f"{state.project_description}\n{state.success_criteria}"
+        absent = missing_parts(files, request, web)
         return DeliveryReport(
             problems=[*map(str, problems), *absent],
             probe=probe,
             entry=web_entry(files),
-            web=_web(state, files),
+            web=web,
             made=self._made,
             unpaid=[
                 task.target_path

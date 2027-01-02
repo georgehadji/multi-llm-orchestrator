@@ -35,13 +35,22 @@ _PLANNING_RULES = f"""FILE PLAN (required if the project needs code, else ignore
   of "data/products.json" with that "slug" (or "id"). Do not plan those pages. The script runs
   after the files are written.
 - Keep logic that can be tested, such as prices and filters, in modules that do not touch the
-  page. Put a header and footer that every page shares in one module, such as "js/layout.js".
+  page. A module that every page loads, such as "js/layout.js", adds only behaviour: it opens
+  the menu and counts the cart. It does not write the header, the menu or the footer.
+- "index.html" holds the header, menu and footer in its HTML. Every other page depends on it
+  and copies them, with the same classes, so that they show at once and without scripts.
 - One stylesheet, "css/styles.css", sets the colours, fonts and shared parts of every page. Its
   author chooses the look, so a prompt names colours or fonts only if the project does.
-- Plan every file that another file uses, pictures included. Plan at most eight pictures, and
-  let several products share one.
-- "dependencies" must list the tasks that write the files which this task's file uses. Styles,
-  data and scripts come before the pages.
+- Plan every file that another file uses, pictures included. Every product, article or person
+  has its own picture, one task each, named after its slug or id. The prompt says what it
+  shows, in the right kind, shape and colour: a boot is not a sneaker. Only if there are more
+  than 40, things of the same kind, shape and colour share one. Plan no second picture of a
+  thing, unless the project asks for it.
+- On a page about one thing, the picture stands beside the name, price and button on a desktop
+  screen, and all of them are visible without scrolling. Say so in the prompts of the page and
+  of the styles.
+- "dependencies" must list the tasks that write the files which this task's file uses. Data
+  and scripts come before the pages, and the styles come last, when the pages exist.
 - Plan two to four tests of the logic for Node's own test runner, such as
   "tests/cart.test.js". They are code_generation tasks. Never plan a test, a check or a review
   as an evaluation task.
@@ -61,7 +70,14 @@ _WRITING_RULES = (
     "with `fetch`, and build its address with `new URL('../data/...', import.meta.url)`. A "
     "module with logic does nothing with the page while it is imported, so that tests can "
     "import it in Node. Every page has a language, a title, a viewport tag and a main heading, "
-    "works at 375 pixels wide without scrolling sideways, and can be used with a keyboard. A "
+    "works at 375 pixels wide without scrolling sideways, and can be used with a keyboard. The "
+    "header, menu and footer are in the HTML of every page, not added by a script. Nothing may "
+    "move while a page loads: every picture has `width` and `height`, and the styles reserve "
+    "the height of everything that a script fills in, such as with `min-height`. A path of "
+    "links, such as Home / Shoes / Boot, shows no list numbers. A picture leaves room for the "
+    "text beside it, and is never taller than the screen. Styles fit the HTML as it is, also "
+    "the HTML that scripts make: every class that a link, a button or a layout has gets its "
+    "rules under that very name. A "
     "page that needs something from its address shows a helpful message without it. Put text "
     "from data or visitors on the page with `textContent`, not `innerHTML`. Tests use "
     "`node:test` and `node:assert/strict` only. "

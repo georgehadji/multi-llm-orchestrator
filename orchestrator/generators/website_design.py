@@ -23,6 +23,30 @@ from .website_palette import contrast_ratio, readable_on
 
 logger = logging.getLogger(__name__)
 
+# The one column that all sections share. Each section is written alone, so each would choose
+# its own width. ``!important`` keeps a section's own class on the same element from moving it.
+GRID_CLASS = "site-width"
+GRID_CSS = f"""\
+:root {{ --page-width: 1200px; --page-gutter: clamp(1.25rem, 4vw, 3rem); }}
+.{GRID_CLASS} {{
+  width: min(100% - 2 * var(--page-gutter), var(--page-width)) !important;
+  max-width: none !important;
+  margin-inline: auto !important;
+  padding-inline: 0 !important;
+}}
+.{GRID_CLASS} .{GRID_CLASS} {{ width: 100% !important; }}
+:not(.{GRID_CLASS}):has(> .{GRID_CLASS}) {{
+  max-width: none !important;
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
+}}"""
+GRID_RULE = (
+    f'Put the content of the section in <div class="{GRID_CLASS}">, directly inside the section, '
+    "and the content of a <header> with the menu in one of its own. styles.css gives this class "
+    "the column that all sections share: set no width, side margin or side padding on it. "
+    "Backgrounds that fill the window go on the element around it; narrower text goes inside it."
+)
+
 _COLOURS = (
     "primary",
     "on_primary",
@@ -189,7 +213,9 @@ How to decide:
 5. Give each section its own layout, so that neighbours differ. No row of equal icon cards, no
    small label above headings, no gradient text, no numbers such as 01 and 02.
 6. The signature is one thing that plain HTML and CSS can show and that suits this business only.
-7. Plan no quotes, figures, people, photos or features that the request does not give.
+7. styles.css puts every section in one centred column of at most 1200px, so its left edge is the
+   same everywhere. Plan full-width backgrounds if you like, but no section with other margins.
+8. Plan no quotes, figures, people, photos or features that the request does not give.
 
 Return only a JSON object:
 {{"direction": "its name and, in one sentence, why it fits",
@@ -230,6 +256,8 @@ async def choose_design(
     return design
 
 
+_HEADER = re.compile(r"<header\b.*?</header\s*>", re.S | re.I)
+_ON_GRID = re.compile(rf"""\bclass\s*=\s*["'][^"']*(?<![\w-]){GRID_CLASS}(?![\w-])""", re.I)
 _BACKGROUND_CLIP = re.compile(r"background-clip\s*:\s*text", re.I)
 _SIDE_BAR = re.compile(r"border-(?:left|inline-start)\s*:\s*(?:[3-9]|\d\d)px\s+solid", re.I)
 _PICTOGRAPH = re.compile("[\U0001f300-\U0001faff\u2600-\u27bf]")
@@ -244,6 +272,13 @@ _SHOWN = re.compile(r"<(script|style)\b.*?</\1\s*>|<[^>]+>", re.S | re.I)
 def refused(html: str) -> list[str]:
     """Habits in a section that the design skills refuse and that can be told from its code."""
     faults = []
+    menus = [h for h in _HEADER.findall(html) if re.search(r"<nav\b", h, re.I)]
+    rest = html
+    for menu in menus:
+        rest = rest.replace(menu, "")
+    parts = [part for part in (*menus, rest) if _SHOWN.sub(" ", part).strip()]
+    if not all(_ON_GRID.search(part) for part in parts):
+        faults.append(f"content outside the shared column. {GRID_RULE}")
     if _BACKGROUND_CLIP.search(html):
         faults.append("text filled with a gradient. Use weight or size instead")
     if _SIDE_BAR.search(html):

@@ -332,7 +332,7 @@ class CritiqueCycle:
                 data = json.loads(json_match.group())
                 score = float(data.get("score", 0.5))
                 return max(0.0, min(1.0, score))
-        except (json.JSONDecodeError, TypeError, ValueError):
+        except (json.JSONDecodeError, TypeError, ValueError):  # TypeError: the score is null
             pass
 
         score_match = re.search(r"score[:\s]+([0-9.]+)", critique_text, re.IGNORECASE)

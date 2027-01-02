@@ -51,9 +51,33 @@ const server = http.createServer((request, response) => {
     return;
   }
   const type = TYPES[path.extname(file)] || 'application/octet-stream';
-  response.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
-  fs.createReadStream(file).pipe(response);
+  const send = () => {
+    response.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
+    fs.createReadStream(file).pipe(response);
+  };
+  // On a real connection the page shows before its scripts, data and pictures are there.
+  setTimeout(send, /\\.(html|css)$/.test(file) ? 0 : 120);
 });
+
+// Runs in the page before its own scripts. Notes what moves, and what the scripts fill in.
+function watch() {
+  const name = (e) => e.tagName.toLowerCase() + (e.id ? `#${e.id}` : e.classList[0] ? `.${e.classList[0]}` : '');
+  window.__moved = 0;
+  window.__filled = new Set();
+  new PerformanceObserver((list) => {
+    for (const shift of list.getEntries()) if (!shift.hadRecentInput) window.__moved += shift.value;
+  }).observe({ type: 'layout-shift', buffered: true });
+  new MutationObserver((changes) => {
+    if (document.readyState === 'loading') return;
+    for (const { target, addedNodes } of changes) {
+      if (target.nodeType === 1 && document.body?.contains(target) && [...addedNodes].some((n) => n.nodeType === 1)) {
+        window.__filled.add(name(target));
+      }
+    }
+  }).observe(document, { childList: true, subtree: true });
+}
+
+const BUY = /add to (the )?(cart|bag|basket)|buy|καλάθι|αγορ/i;
 
 function checkSyntax(folder) {
   for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
@@ -72,6 +96,7 @@ function checkSyntax(folder) {
 async function open(browser, name, width) {
   const context = await browser.newContext({ viewport: { width, height: 800 } });
   const page = await context.newPage();
+  await page.addInitScript(watch);
   const where = `at ${width} pixels wide:`;
   page.on('dialog', (dialog) => dialog.dismiss().catch(() => {}));
   page.on('pageerror', (error) => {
@@ -99,21 +124,41 @@ async function open(browser, name, width) {
     await page.goto(`http://127.0.0.1:8765/${name}`, { waitUntil: 'load', timeout: 20000 });
     await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(300);
-    const seen = await page.evaluate(() => {
+    const aboutOne = /(^|\\/)products?([/.]|$)/.test(name);
+    const seen = await page.evaluate(({ buy, aboutOne }) => {
       const wide = document.documentElement.scrollWidth;
       const limit = document.documentElement.clientWidth;
       const boxes = [...document.body.querySelectorAll('*')]
         .filter((e) => e.getBoundingClientRect().right > limit + 1);
       const first = boxes[0];
       const sheet = [...document.styleSheets].find((s) => s.href)?.href;
+      const button = [...document.querySelectorAll('main button, main a, main input[type=submit]')]
+        .find((e) => new RegExp(buy, 'i').test(e.innerText || e.value || '') && e.checkVisibility());
+      const numbered = [...document.querySelectorAll('nav ol > li')].some((e) => {
+        const style = getComputedStyle(e);
+        return style.display === 'list-item' && style.listStyleType === 'decimal';
+      });
       return {
+        moved: window.__moved,
+        filled: [...window.__filled].slice(0, 5).join(', '),
+        hidden: aboutOne && button ? Math.round(button.getBoundingClientRect().bottom + scrollY - innerHeight) : 0,
+        numbered,
         text: document.body.innerText.trim().length,
         wide, limit,
         widest: first ? `<${first.tagName.toLowerCase()} class="${first.getAttribute('class') || ''}">` : '',
         sheet: sheet ? ` (${sheet}:1)` : '',
       };
-    });
+    }, { buy: BUY.source, aboutOne });
     if (!seen.text) report(name, `${where} the page shows no text`);
+    if (seen.moved > 0.1) {
+      report(name, `${where} the content moves while the page loads (layout shift ${seen.moved.toFixed(2)}, at most 0.1). `
+        + (seen.filled ? `Reserve the height of what scripts fill in: ${seen.filled}` : 'Give every picture a width and height')
+        + seen.sheet);
+    }
+    if (width > 1000 && seen.hidden > 0) {
+      report(name, `${where} the buy button is ${seen.hidden} pixels below the screen. Put the picture beside the name, price and button, and limit its height${seen.sheet}`);
+    }
+    if (seen.numbered) report(name, `the path of links shows list numbers. Use list-style: none${seen.sheet}`);
     if (seen.wide > seen.limit + 1) {
       report(name, `${where} the page is ${seen.wide} pixels wide and scrolls sideways, because of ${seen.widest}${seen.sheet}`);
     }
