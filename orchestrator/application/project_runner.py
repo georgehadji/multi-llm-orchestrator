@@ -33,6 +33,7 @@ from ..models import RESUMABLE_STATUSES, ProjectState, ProjectStatus, TaskStatus
 from ..policy import PolicySet
 from ..resilience import RetryTemplate
 from .project_layout import is_planned, share_layout
+from .web_project import is_next_request
 from .project_runner_deps import ProjectRunnerCallables, ProjectRunState
 from ..unified_events.core import ProjectCompletedEvent, ProjectStartedEvent
 from .run_events import publish
@@ -69,6 +70,10 @@ def _detect_primary_language(description: str) -> str:
         desc_lower,
     ):
         return "julia"
+
+    # Its description names Tailwind and layouts too, and it is not written in CSS.
+    if is_next_request(desc_lower):
+        return "typescript"
 
     # A named Python stack settles it, unless a web language is named as well: an
     # "interactive Python CLI" is not JavaScript. Nor does it settle what a page is
@@ -360,7 +365,7 @@ class ProjectRunner:
                         _project_context = _PContext(
                             project_type=(
                                 "frontend"
-                                if _primary_lang in ("html", "css", "javascript")
+                                if _primary_lang in ("html", "css", "javascript", "typescript")
                                 else "backend"
                             ),
                             tech_stack=[_primary_lang] if _primary_lang else [],
@@ -394,6 +399,8 @@ class ProjectRunner:
                         for task in tasks.values():
                             if (
                                 not getattr(task, "target_language", "")
+                                # Each file of a plan names its own kind.
+                                and not (task.target_path and _primary_lang == "typescript")
                                 and task.type == TaskType.CODE_GEN
                             ):
                                 task.target_language = _primary_lang
@@ -412,7 +419,7 @@ class ProjectRunner:
                             )
 
                 if app_profile is None and precomposed_tasks is None:
-                    if share_layout(tasks):
+                    if share_layout(tasks, project_description):
                         logger.info("The tasks write one project, each its own file")
 
                 targets = getattr(self._run_ctx, "quality_targets", None) or {}

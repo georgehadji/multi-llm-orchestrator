@@ -80,6 +80,8 @@ class DockerSandbox:
         *,
         memory: str = _MEMORY_LIMIT,
         scratch: Mapping[str, str] | None = None,
+        copied: str = "",
+        pids: str = _PIDS_LIMIT,
     ) -> None:
         """Initialize the sandbox.
 
@@ -88,10 +90,14 @@ class DockerSandbox:
                 ``ORCH_SANDBOX_IMAGE`` or ``python:3.12-slim``.
             memory: Most memory the container may use.
             scratch: More writable folders in the container, with the size of each.
+            copied: A folder of the image that the run gets its own writable copy of.
+            pids: Most processes and threads that may run at once.
         """
         self.image = image or os.environ.get("ORCH_SANDBOX_IMAGE", DEFAULT_SANDBOX_IMAGE)
         self._memory = memory
         self._scratch = dict(scratch or {})
+        self._copied = copied
+        self._pids = pids
 
     async def exec(
         self,
@@ -124,7 +130,7 @@ class DockerSandbox:
             "--network=none",
             "--read-only",
             "--cap-drop=ALL",
-            f"--pids-limit={_PIDS_LIMIT}",
+            f"--pids-limit={self._pids}",
             f"--memory={self._memory}",
             "--tmpfs",
             "/tmp:rw,size=64m",  # nosec B108 - container-internal tmpfs mount, not a host path
@@ -135,6 +141,9 @@ class DockerSandbox:
         ]
         for path, size in self._scratch.items():
             cmd.extend(["--tmpfs", f"{path}:rw,exec,size={size}"])
+        if self._copied:
+            # A volume without a name starts as a copy, and --rm removes it.
+            cmd.extend(["--mount", f"type=volume,dst={self._copied}"])
         if hasattr(os, "getuid"):
             # Without its capabilities, root in the container cannot read a private
             # folder of the user who started this, and temporary folders are private.
@@ -158,10 +167,10 @@ class DockerSandbox:
                 proc.communicate(), timeout=timeout_s
             )
         except asyncio.TimeoutError:
-            await _stop(proc, name)
+            await _stop(proc, name, bool(self._copied))
             return -1, "", f"Timeout after {timeout_s}s"
         except asyncio.CancelledError:
-            await _stop(proc, name)
+            await _stop(proc, name, bool(self._copied))
             raise
         except FileNotFoundError:
             return 127, "", "docker executable not found"
@@ -173,7 +182,9 @@ class DockerSandbox:
         return proc.returncode or 0, stdout, stderr
 
 
-async def _stop(client: asyncio.subprocess.Process | None, name: str) -> None:
+async def _stop(
+    client: asyncio.subprocess.Process | None, name: str, volumes: bool = False
+) -> None:
     """Stop a run. Killing the docker client alone leaves its container running."""
     if client is not None:
         try:
@@ -182,12 +193,13 @@ async def _stop(client: asyncio.subprocess.Process | None, name: str) -> None:
             pass
     # In a thread: another cancellation or the end of the event loop would stop a task.
     loop = asyncio.get_running_loop()
-    await asyncio.shield(loop.run_in_executor(None, _remove_container, name))
+    arguments = (name, True) if volumes else (name,)
+    await asyncio.shield(loop.run_in_executor(None, _remove_container, *arguments))
     if client is not None:
         await client.wait()
 
 
-def _remove_container(name: str) -> None:
+def _remove_container(name: str, volumes: bool = False) -> None:
     """Remove a container, which the daemon may still be creating.
 
     ``docker rm --force`` succeeds for a name that does not exist, so only the name
@@ -198,7 +210,7 @@ def _remove_container(name: str) -> None:
     while time.monotonic() < deadline:
         try:
             rm = subprocess.run(
-                ["docker", "rm", "--force", name],
+                ["docker", "rm", "--force", *(["--volumes"] if volumes else []), name],
                 capture_output=True,
                 text=True,
                 timeout=_REMOVE_TIMEOUT_S,

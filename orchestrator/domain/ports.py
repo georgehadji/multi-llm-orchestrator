@@ -877,6 +877,7 @@ class ProjectProbeResult:
 
     installed: bool | None = None
     migrated: bool | None = None  # also None for a project without migrations
+    built: bool | None = None  # also None for a project without a build step
     started: bool | None = None
     tests_ok: bool | None = None
     tests_passed: int = 0
@@ -917,6 +918,10 @@ class ProjectProbePort(Protocol):
         requirements: list[str],
         entry: str,
         test_requirements: list[str],
+    ) -> ProjectProbeResult | None: ...
+
+    async def try_out_web(
+        self, files: Mapping[str, str], pages: list[str], has_tests: bool
     ) -> ProjectProbeResult | None: ...
 
 
