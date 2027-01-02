@@ -205,3 +205,29 @@ def test_the_first_stylesheet_of_a_plan_chooses_the_design():
     add_design_advice(tasks, "An online shop for shoes in plain HTML")
     assert "E-commerce" in tasks["css/styles.css"].prompt
     assert tasks["index.html"].prompt == tasks["css/print.css"].prompt == "Write it."
+
+
+async def test_a_planned_site_gets_the_advice(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+
+    from orchestrator.application import decomposer_service as service
+    from orchestrator.models import Model
+
+    plan = {
+        path: Task(id=path, type=TaskType.CODE_GEN, prompt="Write it.", target_path=path)
+        for path in ("index.html", "css/styles.css")
+    }
+    monkeypatch.setattr(service, "_structured_plan", AsyncMock(return_value=plan))
+    monkeypatch.setattr(service, "plan_gaps", lambda *_: [])
+    tasks = await service.decompose_project(
+        project="A website for a dental clinic in plain HTML",
+        criteria="It works",
+        model=Model.GPT_4O_MINI,
+        client=MagicMock(),
+        decomposer=MagicMock(),
+        policy=None,
+        api_health={},
+        record_failure_fn=MagicMock(),
+        charge_fn=MagicMock(),
+    )
+    assert "Dental Practice" in tasks["css/styles.css"].prompt
