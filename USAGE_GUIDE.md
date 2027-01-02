@@ -1501,6 +1501,12 @@ the end of the run, the README and `delivery` in `summary.json` say whether it i
 passes its tests. The command exits with 1 when it does not. Without Docker nothing is started, and
 the check says that.
 
+**Apps from `--project`.** The finished app is checked in Docker too: its `requirements.txt` or
+`package.json` is installed in an image, then its tests are run and it is started (a JavaScript app
+is built), without network access. Nothing of it runs directly on your machine. Without Docker the
+app is still written, and the command says `NOT CHECKED` with the reason. `node_modules` is not in
+the output folder: run `npm install` there yourself.
+
 ### 3. Export Metrics for Analysis
 
 ```python

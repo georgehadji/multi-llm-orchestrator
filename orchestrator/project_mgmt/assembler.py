@@ -25,14 +25,12 @@ import ast
 import asyncio
 import logging
 import re
-from collections.abc import Coroutine
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 
 from ..domain.pypi_names import requirements_for
+from ..domain.sync_bridge import run_to_end
 from ..domain.testing_models import Workspace
 from ..infrastructure.artifact_emitters.cicd_emitter import CicdEmitter
 from ..infrastructure.artifact_emitters.docker_emitter import DockerEmitter
@@ -42,21 +40,11 @@ from ..code_post_processor import post_process_code
 logger = logging.getLogger("orchestrator.project_assembler")
 
 
-def _run_to_end(coro: Coroutine[Any, Any, list[str]]) -> list[str]:
-    """Run *coro* from this synchronous code, also when the caller's event loop runs.
-
-    Every CLI build writes its output from inside a coroutine, where ``asyncio.run``
-    raises. A thread of its own has no running loop.
-    """
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, coro).result()
-
-
 def emit_docker_files(root: Path, run_command: str = "") -> list[str]:
     """Write a Dockerfile and what belongs to it; *run_command* starts the program."""
     profile = SimpleNamespace(project_name=root.name, run_command=run_command)
     workspace = Workspace(root=root, framework="python")
-    return _run_to_end(DockerEmitter().emit(workspace, profile=profile))
+    return run_to_end(DockerEmitter().emit(workspace, profile=profile))
 
 
 @dataclass
@@ -1503,7 +1491,7 @@ ci: format-check lint type-check test security-check
         grouping, and security jobs that can actually fail the build.
         """
         workspace = Workspace(root=self.output_dir, framework="python")
-        written = _run_to_end(CicdEmitter().emit(workspace, profile=None))
+        written = run_to_end(CicdEmitter().emit(workspace, profile=None))
         logger.info("Generated %d CI/CD artifact(s) via CicdEmitter", len(written))
         return written
 
@@ -1966,7 +1954,6 @@ import logging
 import sys
 import json
 from types import SimpleNamespace
-from typing import Any
 from contextvars import ContextVar
 from datetime import datetime
 

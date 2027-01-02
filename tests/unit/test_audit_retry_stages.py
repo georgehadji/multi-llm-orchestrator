@@ -137,34 +137,6 @@ def test_cut_off_python_is_reported_as_truncated(code):
     assert "truncated" in result.details
 
 
-def test_pytest_validator_is_skipped_without_pytest(monkeypatch):
-    import importlib.util
-
-    find_spec = importlib.util.find_spec
-    monkeypatch.setattr(
-        importlib.util, "find_spec", lambda name, *a: None if name == "pytest" else find_spec(name)
-    )
-    monkeypatch.setattr(validators.subprocess, "run", MagicMock(side_effect=AssertionError))
-
-    assert validators.validate_pytest("x = 1").passed
-
-
-@pytest.mark.parametrize(
-    "code",
-    [
-        "from .models import User",
-        "import os\nKEY = os.environ['AUDIT_TEST_UNSET_KEY']",
-        "import xml.not_a_real_module",
-    ],
-)
-def test_code_that_needs_its_project_passes_the_import_check(code):
-    assert validators.validate_pytest(code).passed
-
-
-def test_code_that_fails_on_import_does_not_pass():
-    assert not validators.validate_pytest("x = 1 / 0").passed
-
-
 def test_ruff_does_not_veto_style():
     code = (
         "def f(text):\n    try:\n        return [l for l in text]\n    except:\n        return 0\n"

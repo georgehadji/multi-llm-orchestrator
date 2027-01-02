@@ -15,8 +15,8 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-from ...domain.ports import ProjectProbeResult
-from .docker_sandbox import DockerSandbox
+from ...domain.ports import AppTrial, CommandOutcome, ProjectProbeResult
+from .docker_sandbox import DockerSandbox, _docker_available
 
 logger = logging.getLogger("orchestrator.infrastructure.sandboxes.project_probe")
 
@@ -27,8 +27,36 @@ COPY requirements.txt /requirements.txt
 RUN pip install --no-cache-dir -r /requirements.txt
 """
 
-_PIP_ERROR = re.compile(r"(?:^|\s)(?:ERROR:|error:) (?!failed to)", re.M)
-_NO_NETWORK = re.compile(r"Retrying \(|Temporary failure in name resolution|Network is unreachable")
+# The libraries go in a folder above the app's, where Node looks next. Their install
+# scripts do not run: the manifest is the app's own file, and this step has network access.
+_NODE_DOCKERFILE = """FROM node:22-slim
+WORKDIR /app
+COPY package.json /app/package.json
+RUN npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+"""
+# runtime: (Dockerfile, name of its manifest, where the app runs, memory, writable folders)
+_RUNTIMES: dict[str, tuple[str, str, str, str, dict[str, str]]] = {
+    "python": (_DOCKERFILE, "requirements.txt", "/tmp/project", "512m", {}),  # nosec B108
+    "node": (
+        _NODE_DOCKERFILE,
+        "package.json",
+        "/app/project",
+        "3g",
+        {"/app/project": "1g"},
+    ),
+}
+
+# Only the installer itself can say that a library is wrong. Anything else, such as a
+# lost connection, is no fault of the project.
+_INSTALLER_ERROR = re.compile(
+    r"(?:^|\s)(?:ERROR:|error:) (?!failed to)"
+    r"|npm error code E(?!CONN|TIMEDOUT|AI_AGAIN|NOTFOUND|NETUNREACH|SOCKET)",
+    re.M,
+)
+_NO_NETWORK = re.compile(
+    r"Retrying \(|Temporary failure in name resolution|Network is unreachable"
+    r"|EAI_AGAIN|ENOTFOUND|ENETUNREACH"
+)
 
 # Starts the server and asks it for its API description. Runs inside the container.
 _START = """
@@ -71,21 +99,13 @@ class DockerProjectProbe:
         test_requirements: list[str],
     ) -> ProjectProbeResult | None:
         """Install, start (*entry* is "module:app") and test *files*; None without Docker."""
-        from . import resolve_sandbox  # that module imports this one
-
-        try:
-            # Asks the docker command line, which can take seconds.
-            await asyncio.to_thread(resolve_sandbox, tier="docker")
-        except RuntimeError:
+        # Asks the docker command line, which can take seconds.
+        if not await asyncio.to_thread(_docker_available):
             return None
-        image, error = await self._image([*requirements, *test_requirements])
+        manifest = "\n".join([*requirements, *test_requirements]) + "\n"
+        image, error = await self._image("python", manifest)
         if error:
-            # Only pip itself can say that a library is wrong. Anything else, such as a
-            # lost connection, is no fault of the project.
-            blame = _PIP_ERROR.search(error) and not _NO_NETWORK.search(error)
-            if not blame:
-                logger.warning("The project's libraries could not be installed: %s", error)
-            return ProjectProbeResult(installed=False if blame else None, error=_errors(error))
+            return ProjectProbeResult(installed=_blame(error), error=_errors(error))
 
         result = ProjectProbeResult(installed=True)
         sandbox = DockerSandbox(image)
@@ -123,26 +143,70 @@ class DockerProjectProbe:
                     result.error = text[-3000:]
         return result
 
-    async def _image(self, requirements: list[str]) -> tuple[str, str]:
-        """Return (image with *requirements* installed, error). It is kept for later runs."""
-        text = "\n".join(requirements) + "\n"
-        name = "orch-project-" + hashlib.sha256((_DOCKERFILE + text).encode()).hexdigest()[:16]
+    async def run_commands(
+        self, folder: Path, runtime: str, manifest: str, commands: list[str]
+    ) -> AppTrial | None:
+        """Install *manifest* and run *commands* in a copy of *folder*; None without Docker.
+
+        *runtime* is "python" or "node". Each command gets a new copy.
+        """
+        # Asks the docker command line, which can take seconds.
+        if not await asyncio.to_thread(_docker_available):
+            return None
+        image, error = await self._image(runtime, manifest)
+        if error:
+            return AppTrial(installed=_blame(error), error=_errors(error))
+
+        trial = AppTrial(installed=True)
+        _, _, workdir, memory, scratch = _RUNTIMES[runtime]
+        sandbox = DockerSandbox(image, memory=memory, scratch=scratch)
+        # A program may wait for its user, so its input stays open and empty.
+        prepare = (
+            f"mkdir -p {workdir} && find . -mindepth 1 -maxdepth 1 ! -name node_modules "
+            f"! -name .git ! -name .venv -exec cp -r -t {workdir} {{}} + && "
+            f"mkdir -p {workdir}/node_modules && cd {workdir} && mkfifo /tmp/stdin && "
+            "export HOME=/tmp CI=1 NEXT_TELEMETRY_DISABLED=1 && "
+            "{ sleep 3600 > /tmp/stdin & } && "
+        )
+        for command in commands:
+            code, out, err = await sandbox.exec(
+                ["sh", "-c", f"{prepare} {{ {command}\n}} < /tmp/stdin"],
+                cwd=folder.resolve(),
+                timeout_s=_RUN_TIMEOUT_S,
+            )
+            text = f"{err}\n{out}".strip()
+            blocked = code != 0 and bool(_NO_NETWORK.search(text))
+            trial.outcomes.append(CommandOutcome(code, text[-3000:], needs_network=blocked))
+        return trial
+
+    async def _image(self, runtime: str, manifest: str) -> tuple[str, str]:
+        """Return (image with *manifest* installed, error). It is kept for later runs."""
+        dockerfile, manifest_name = _RUNTIMES[runtime][:2]
+        name = "orch-project-" + hashlib.sha256((dockerfile + manifest).encode()).hexdigest()[:16]
         code, _ = await _docker("image", "inspect", name, timeout_s=30.0)
         if code == 0:
             return name, ""
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            (Path(folder) / "Dockerfile").write_text(_DOCKERFILE, encoding="utf-8")
-            (Path(folder) / "requirements.txt").write_text(text, encoding="utf-8")
-            logger.info("Installing the project's %d libraries in Docker", len(requirements))
+            (Path(folder) / "Dockerfile").write_text(dockerfile, encoding="utf-8")
+            (Path(folder) / manifest_name).write_text(manifest, encoding="utf-8")
+            logger.info("Installing the project's libraries in Docker")
             code, log = await _docker("build", "-t", name, folder, timeout_s=_BUILD_TIMEOUT_S)
         if code == 0:
             return name, ""
         return "", log or "docker build failed"
 
 
+def _blame(log: str) -> bool | None:
+    """Return False (not installable) for the project's own fault, None for any other."""
+    if _INSTALLER_ERROR.search(log) and not _NO_NETWORK.search(log):
+        return False
+    logger.warning("The project's libraries could not be installed: %s", log)
+    return None
+
+
 def _errors(log: str) -> str:
     """Return the lines of a build log that say what went wrong."""
-    errors = [line for line in log.splitlines() if "ERROR" in line or "error:" in line]
+    errors = [line for line in log.splitlines() if re.search("ERROR|error:|npm error", line)]
     return "\n".join(errors[-8:]) or log[-1500:]
 
 

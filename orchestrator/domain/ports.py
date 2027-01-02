@@ -20,7 +20,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import AsyncIterator, Mapping
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -884,9 +884,31 @@ class ProjectProbeResult:
     error: str = ""
 
 
+@dataclass(frozen=True)
+class CommandOutcome:
+    """How one command of a generated app ended."""
+
+    code: int
+    output: str = ""
+    needs_network: bool = False  # it failed because the sandbox has no network
+
+
+@dataclass
+class AppTrial:
+    """What happened when an app's own commands were run. None means: not known."""
+
+    installed: bool | None = None
+    error: str = ""
+    outcomes: list[CommandOutcome] = field(default_factory=list)
+
+
 @runtime_checkable
 class ProjectProbePort(Protocol):
     """Installs, starts and tests a project in isolation, or returns None when it cannot."""
+
+    async def run_commands(
+        self, folder: Path, runtime: str, manifest: str, commands: list[str]
+    ) -> AppTrial | None: ...
 
     async def try_out(
         self,

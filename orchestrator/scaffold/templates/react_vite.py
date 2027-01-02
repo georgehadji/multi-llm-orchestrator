@@ -13,7 +13,7 @@ FILES: dict[str, str] = {
     "package.json": """{
   "name": "my-react-app",
   "version": "0.1.0",
-  "private": True,
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -43,20 +43,20 @@ FILES: dict[str, str] = {
     "tsconfig.json": """{
   "compilerOptions": {
     "target": "ES2020",
-    "useDefineForClassFields": True,
+    "useDefineForClassFields": true,
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "module": "ESNext",
-    "skipLibCheck": True,
+    "skipLibCheck": true,
     "moduleResolution": "bundler",
-    "allowImportingTsExtensions": True,
-    "resolveJsonModule": True,
-    "isolatedModules": True,
-    "noEmit": True,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
     "jsx": "react-jsx",
-    "strict": True,
-    "noUnusedLocals": True,
-    "noUnusedParameters": True,
-    "noFallthroughCasesInSwitch": True
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
   "references": [{"path": "./tsconfig.node.json"}]
@@ -64,11 +64,11 @@ FILES: dict[str, str] = {
 """,
     "tsconfig.node.json": """{
   "compilerOptions": {
-    "composite": True,
-    "skipLibCheck": True,
+    "composite": true,
+    "skipLibCheck": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "allowSyntheticDefaultImports": True
+    "allowSyntheticDefaultImports": true
   },
   "include": ["vite.config.ts"]
 }

@@ -64,12 +64,15 @@ FILES: dict[str, str] = {
     "src/__init__.py": "",
     "tests/__init__.py": "",
     "tests/test_cli.py": (
+        "import subprocess\n"
         "import sys\n"
-        "from cli import main\n\n\n"
-        "def test_cli_runs() -> None:\n"
-        '    result = main(["--help"])\n'
-        "    # --help returns 0 on success (argparse exits before main returns)\n"
-        "    assert result == 0\n"
+        "from pathlib import Path\n\n\n"
+        "def test_cli_shows_its_help() -> None:\n"
+        '    cli = Path(__file__).parent.parent / "cli.py"\n'
+        "    result = subprocess.run(\n"
+        '        [sys.executable, str(cli), "--help"], capture_output=True, text=True\n'
+        "    )\n"
+        "    assert result.returncode == 0, result.stderr\n"
     ),
     "pyproject.toml": (
         "[project]\n"

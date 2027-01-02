@@ -106,7 +106,7 @@ Return ONLY valid JSON with this structure (no markdown, no explanation):
 """
 
 _CAPABILITY_LIBRARY = """\
-Available validators: python_syntax, json_schema, pytest, ruff, latex, length
+Available validators: python_syntax, json_schema, ruff, latex, length
 Available routing targets: eu_safe_only, high_quality, any
 Available escalation actions: human_review, abort, fallback_model
 """

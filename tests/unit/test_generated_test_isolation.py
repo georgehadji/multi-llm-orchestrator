@@ -2,13 +2,18 @@
 
 import json
 import subprocess
+import sys
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
 from orchestrator.application.decomposer import Decomposer
+from orchestrator.domain.ports import ProjectProbeResult
 from orchestrator.domain.task_factory import OFFERED_VALIDATORS
+from orchestrator.engine_core import container
 from orchestrator.infrastructure.state import _task_from_dict, _task_to_dict
 from orchestrator.models import Model, TaskType
 from orchestrator.output_writer import _ext_for, _render_content
@@ -18,34 +23,58 @@ from orchestrator.structured_outputs import TaskInput
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.parametrize("name", ["AUDIT_FAKE_API_KEY", "DATABASE_URL", "AUDIT_PLAIN_NAME"])
-def test_generated_code_does_not_see_the_users_environment(monkeypatch, name):
-    monkeypatch.setenv(name, "audit-fake-value")
-    code = (
-        "import os\n"
-        "found = [k for k, v in os.environ.items() if v == 'audit-fake-value']\n"
-        "assert not found, found\n"
-    )
+class _Probe:
+    """Runs the tests of this file, whose code is known, without Docker."""
 
-    result = validators.validate_pytest(code)
+    used = 0
 
-    assert result.passed, result.details
-    assert "passed" in result.details
+    async def try_out(self, files, requirements, entry, test_requirements):
+        _Probe.used += 1
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            for name, text in {**files, "pytest.ini": ""}.items():
+                (Path(folder) / name).write_text(text, encoding="utf-8")
+            done = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q", "--tb=short"],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+            )
+        ok = done.returncode == 0
+        return ProjectProbeResult(installed=True, tests_ok=ok, error="" if ok else done.stdout)
 
 
-def test_generated_code_gets_a_temporary_home(monkeypatch, tmp_path):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    (tmp_path / "marker").write_text("x")
-    code = (
-        "import pathlib, tempfile\n"
-        "assert not (pathlib.Path.home() / 'marker').exists()\n"
-        "tempfile.TemporaryFile().close()\n"
-    )
+@pytest.fixture
+def probe(monkeypatch):
+    _Probe.used = 0
+    monkeypatch.setattr(container, "build_project_probe", _Probe)
 
-    result = validators.validate_pytest(code)
 
-    assert result.passed, result.details
+@pytest.mark.parametrize("trial", [None, ProjectProbeResult(installed=None, error="no network")])
+def test_generated_code_is_not_run_when_docker_cannot_isolate_it(monkeypatch, trial):
+    async def try_out(*_args):
+        return trial
+
+    monkeypatch.setattr(container, "build_project_probe", lambda: SimpleNamespace(try_out=try_out))
+    monkeypatch.setattr(subprocess, "run", MagicMock(side_effect=AssertionError("ran it here")))
+    monkeypatch.setattr(subprocess, "Popen", MagicMock(side_effect=AssertionError("ran it here")))
+
+    result = validators.validate_pytest("x = 1 / 0")
+
+    assert result.passed
+    assert result.details.startswith("Not run")
+
+
+def test_code_that_needs_other_libraries_is_not_run(probe):
+    result = validators.validate_pytest("import fastapi\nx = 1 / 0")
+
+    assert result.passed and not _Probe.used
+
+
+async def test_pytest_validator_works_while_an_event_loop_runs(probe):
+    [bad] = validators.run_validators("x = 1 / 0", ["pytest"])
+    [good] = await validators.async_run_validators("x = 1", ["pytest"])
+
+    assert (bad.passed, good.passed) == (False, True)
 
 
 @pytest.mark.parametrize(
@@ -58,38 +87,12 @@ def test_generated_code_gets_a_temporary_home(monkeypatch, tmp_path):
         "import sys\nsys.exit(0)",
         "DATA = open('config.json').read()",
         "from queue import TaskQueue",
+        "from .models import User",
+        "import xml.not_a_real_module",
     ],
 )
-def test_scripts_and_project_files_are_not_rejected_for_running_alone(code):
+def test_scripts_and_project_files_are_not_rejected_for_running_alone(probe, code):
     assert validators.validate_pytest(code).passed
-
-
-def test_settings_of_a_folder_above_do_not_reach_the_test_run(monkeypatch, tmp_path):
-    (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --no-such-option\n")
-    monkeypatch.setattr(validators.tempfile, "tempdir", str(tmp_path))
-
-    assert validators.validate_pytest("x = 1").passed
-    assert not validators.validate_pytest("x = 1 / 0").passed
-
-
-def test_code_is_not_rejected_when_pytest_cannot_start(monkeypatch):
-    failed = subprocess.CompletedProcess([], 1, stdout="", stderr="python: No module named pytest")
-    monkeypatch.setattr(validators.subprocess, "run", lambda *_, **__: failed)
-
-    assert validators.validate_pytest("x = 1").passed
-
-
-def test_broken_code_that_leaves_a_process_behind_is_rejected():
-    code = (
-        "import subprocess, sys\n"
-        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(4)'],"
-        " stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
-        "raise ValueError('broken')\n"
-    )
-
-    [result] = validators.run_validators(code, ["pytest"])
-
-    assert not result.passed
 
 
 @pytest.mark.parametrize(
@@ -196,7 +199,7 @@ def test_json_that_the_validator_accepts_is_written_as_json(answer):
     assert json.loads(_render_content(TaskType.DATA_EXTRACT, answer, ".json")) == {"a": 1}
 
 
-def test_missing_setting_is_not_a_code_error():
+def test_missing_setting_is_not_a_code_error(probe):
     assert validators.validate_pytest("import os\nX = os.getenv('NO_SUCH_KEY').strip()").passed
 
 
@@ -213,7 +216,7 @@ def test_json_validator_does_not_judge_a_python_file():
         "x = 1  # not from environ\nx.missing",
     ],
 )
-def test_reading_settings_does_not_excuse_broken_code(code):
+def test_reading_settings_does_not_excuse_broken_code(probe, code):
     assert not validators.validate_pytest(code).passed
 
 
