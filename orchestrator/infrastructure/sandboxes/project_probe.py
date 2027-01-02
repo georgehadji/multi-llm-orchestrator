@@ -286,7 +286,7 @@ class DockerProjectProbe:
                 code, text = await run("python -m pytest -q --tb=short -p no:cacheprovider")
                 result.tests_passed = _count(r"(\d+) passed", text)
                 result.tests_failed = _count(r"(\d+) failed", text) + _count(r"(\d+) error", text)
-                result.tests_summary = text.splitlines()[-1] if text else f"exit code {code}"
+                result.tests_summary = _pytest_summary(text) or f"exit code {code}"
                 if code != 0 and run.lacks_service(text):
                     lost = ", ".join(
                         LABELS[n] for n, s in result.services.items() if s == "missing"
@@ -478,6 +478,14 @@ def _errors(log: str) -> str:
     """Return the lines of a build log that say what went wrong."""
     errors = [line for line in log.splitlines() if re.search("ERROR|error:|npm error", line)]
     return "\n".join(errors[-8:]) or log[-1500:]
+
+
+def _pytest_summary(text: str) -> str:
+    """Return the line with the counts. Warnings of plugins can come after it."""
+    lines = text.splitlines()
+    counted = re.compile(r"\d+ (?:passed|failed|errors?|skipped|deselected)\b.* in [\d.]+s")
+    found = next((line for line in reversed(lines) if counted.search(line)), "")
+    return (found or (lines[-1] if lines else "")).strip("= ")
 
 
 def _count(pattern: str, text: str) -> int:

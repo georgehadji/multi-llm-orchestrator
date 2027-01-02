@@ -105,7 +105,9 @@ def test_what_only_tests_or_text_mention_is_not_needed():
 def test_the_readme_says_how_to_start_redis(tmp_path):
     write_planned_project(tmp_path, _state(CHAT))
     readme = (tmp_path / "README.md").read_text()
-    assert readme.index("docker run -d -p 6379:6379 redis:") < readme.index("uvicorn app.main")
+    assert readme.index("docker run -d -p 127.0.0.1:6379:6379 redis:") < readme.index(
+        "uvicorn app.main"
+    )
     write_planned_project(tmp_path / "b", _state(DATABASE))
     assert "PostgreSQL must be running" in (tmp_path / "b" / "README.md").read_text()
 

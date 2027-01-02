@@ -21,6 +21,7 @@ from ..domain.upstream_context import with_upstream_context
 from ..models import ProjectState, Task, TaskResult, TaskStatus, TaskType
 from .plan_check import missing_parts
 from .project_layout import (
+    REVIEWS,
     Problem,
     add_writer,
     check_files,
@@ -64,6 +65,14 @@ class DeliveryReport:
     made: dict[str, str] = field(default_factory=dict)
     """Pages that the project's own script wrote, path -> content."""
 
+    notes: list[str] = field(default_factory=list)
+    """What the reader should know although it breaks nothing."""
+
+    @property
+    def confirmed(self) -> bool:
+        """True when the project's own tests ran and nothing is known to be broken."""
+        return self.ok and self.probe is not None and self.probe.tests_ok is True
+
     @property
     def ok(self) -> bool:
         """False when something is known to be broken."""
@@ -105,7 +114,7 @@ class DeliveryReport:
                 f"The budget of ${self.budget_usd:.2f} ran out before these files were written: "
                 f"{', '.join(self.unpaid)}. A new run needs a higher budget.",
             )
-        return [*tried, *(f"Problem: {problem}" for problem in self.problems)]
+        return [*tried, *self.notes, *(f"Problem: {problem}" for problem in self.problems)]
 
     def to_dict(self) -> dict[str, Any]:
         """Return the report for summary.json."""
@@ -113,6 +122,7 @@ class DeliveryReport:
             "ok": self.ok,
             "entry": self.entry,
             "problems": self.problems,
+            "notes": self.notes,
             "not_written_for_lack_of_budget": self.unpaid,
             "probe": dataclasses.asdict(self.probe) if self.probe else None,
         }
@@ -171,6 +181,7 @@ class ProjectFinisher:
             entry=web_entry(files),
             web=web,
             made=self._made,
+            notes=_notes(state, files),
             unpaid=[
                 task.target_path
                 for tid, task in _writers(state).items()
@@ -322,6 +333,24 @@ class ProjectFinisher:
             state.results[tid] = new
             repaired = True
         return repaired
+
+
+def _notes(state: ProjectState, files: dict[str, str]) -> list[str]:
+    """Name the test scripts that pytest does not run, and the reviews that were not happy."""
+    scripts = [
+        path
+        for path, text in files.items()
+        if path.endswith(".py")
+        and (is_test(path) or "locust" in path)
+        and "__main__" in text
+        and not re.search(r"^\s*(?:async )?def test_", text, re.M)
+    ]
+    notes = [f"Not run: {path}. Start it by hand." for path in scripts]
+    for tid, task in state.tasks.items():
+        result = state.results.get(tid)
+        if result and task.type in REVIEWS and result.status == TaskStatus.DEGRADED:
+            notes.append(f"Review {tid} scored {result.score:.2f}, below its bar. It ran no code.")
+    return notes
 
 
 def _web(state: ProjectState, files: dict[str, str]) -> WebKind | None:
