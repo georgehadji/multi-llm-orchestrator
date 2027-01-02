@@ -298,7 +298,7 @@ class PreflightValidator:
 
         # Code generation should have code blocks
         if task_type == "code_gen" or task_type == "code_generation":
-            if "```" not in response and "def " not in response and "class " not in response:
+            if not any(mark in response for mark in ("```", "def ", "class ", "function ")):
                 return CheckResult(
                     check_type=CheckType.FORMAT,
                     passed=False,

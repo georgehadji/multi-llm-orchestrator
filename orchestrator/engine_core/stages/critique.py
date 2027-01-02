@@ -206,6 +206,7 @@ class CritiqueStage:
                 ".tsx": "typescript",
                 ".js": "typescript",
                 ".jsx": "typescript",
+                ".jl": "julia",
             }
             return ext_map.get(ext, "python")
         return "python"

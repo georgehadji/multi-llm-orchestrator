@@ -60,8 +60,12 @@ _ONLY_PYTHON = re.compile(
     r"from[ \t]+[\w.]+[ \t]+import[ \t]+[\w(*])",
     re.M,
 )
-# Markup, a console session, or JavaScript, TypeScript and Swift declarations.
-_NOT_PYTHON = re.compile(r"\A\s*(?:<|>>>)|^(?:export|const|let|var)[ \t]+\w", re.M)
+# Markup, a console session, JavaScript, TypeScript and Swift declarations, or Julia.
+_NOT_PYTHON = re.compile(
+    r"\A\s*(?:<|>>>)|^(?:export|const|let|var)[ \t]+\w|"
+    r"^(?:using[ \t]+[.A-Z]|(?:mutable[ \t]+)?struct[ \t]+\w|println\()",
+    re.M,
+)
 # A line that ends in "name {" or ") {", or a lone "end": Kotlin, Swift, Ruby, CSS and so on.
 _OTHER_LANGUAGE = re.compile(r"[\w)][ \t]*\{[ \t]*$|^[ \t]*end[ \t]*$", re.M)
 # Lines that other languages share with Python, but prose and markup do not.
@@ -93,6 +97,18 @@ def _language(info: str) -> str:
     return "" if tag in _PLAIN_TAGS else tag
 
 
+def _includes_julia(source: str) -> bool:
+    """Tell a short Julia script, include("map.jl"), from the Python that it also parses as."""
+    return any(
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Name)
+        and node.value.func.id == "include"
+        and [str(getattr(arg, "value", ""))[-3:] for arg in node.value.args] == [".jl"]
+        for node in ast.parse(source).body
+    )
+
+
 def _python_source(artifact: str) -> str | None:
     """Return the source if the artifact is one Python module, valid or broken, else None."""
     source = strip_code_block(artifact)
@@ -112,7 +128,7 @@ def _python_source(artifact: str) -> str | None:
     problem = ""
     try:
         compile(source, "<verify>", "exec")
-        return source
+        return None if _includes_julia(source) else source
     except (SyntaxError, ValueError) as exc:
         problem = str(exc)
 
