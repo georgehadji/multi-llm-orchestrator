@@ -885,6 +885,8 @@ class ProjectProbeResult:
     tests_summary: str = ""
     error: str = ""
     tests_error: str = ""  # only when it is told apart from *error*
+    services: dict[str, str] = field(default_factory=dict)
+    """Server that the project needs -> "used", "unused", or "missing" during the check."""
 
 
 @dataclass(frozen=True)
@@ -919,6 +921,7 @@ class ProjectProbePort(Protocol):
         requirements: list[str],
         entry: str,
         test_requirements: list[str],
+        services: Mapping[str, Mapping[str, str]] | None = None,
     ) -> ProjectProbeResult | None: ...
 
     async def try_out_site(

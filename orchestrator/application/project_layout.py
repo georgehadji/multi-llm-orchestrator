@@ -68,7 +68,8 @@ PYTHON = LayoutKind(
         "Import project files by their "
         "path from the project root, such as `from app.database import Base`, and "
         "only files listed above. Do not write a stand-in for another file. "
-        "Settings need a default that works on a developer's computer.\n\n"
+        "Settings need a default that works on a developer's computer: the address of a "
+        "server such as Redis comes from a setting, and its default is on localhost.\n\n"
         f"{SAFE_SETTINGS}"
     ),
 )

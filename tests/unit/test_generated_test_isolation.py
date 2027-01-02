@@ -28,7 +28,7 @@ class _Probe:
 
     used = 0
 
-    async def try_out(self, files, requirements, entry, test_requirements):
+    async def try_out(self, files, requirements, entry, test_requirements, services=None):
         _Probe.used += 1
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             for name, text in {**files, "pytest.ini": ""}.items():

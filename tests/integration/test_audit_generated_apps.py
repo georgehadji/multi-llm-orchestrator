@@ -698,7 +698,7 @@ class _Probe:
     def __init__(self, result):
         self.result, self.files = result, None
 
-    async def try_out(self, files, requirements, entry, test_requirements):
+    async def try_out(self, files, requirements, entry, test_requirements, services=None):
         self.files = files
         return self.result
 
