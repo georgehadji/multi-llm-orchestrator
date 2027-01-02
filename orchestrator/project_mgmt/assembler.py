@@ -29,8 +29,10 @@ from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+from ..domain.pypi_names import requirements_for
 from ..domain.testing_models import Workspace
 from ..infrastructure.artifact_emitters.cicd_emitter import CicdEmitter
 from ..infrastructure.artifact_emitters.docker_emitter import DockerEmitter
@@ -48,6 +50,13 @@ def _run_to_end(coro: Coroutine[Any, Any, list[str]]) -> list[str]:
     """
     with ThreadPoolExecutor(max_workers=1) as pool:
         return pool.submit(asyncio.run, coro).result()
+
+
+def emit_docker_files(root: Path, run_command: str = "") -> list[str]:
+    """Write a Dockerfile and what belongs to it; *run_command* starts the program."""
+    profile = SimpleNamespace(project_name=root.name, run_command=run_command)
+    workspace = Workspace(root=root, framework="python")
+    return _run_to_end(DockerEmitter().emit(workspace, profile=profile))
 
 
 @dataclass
@@ -1118,186 +1127,6 @@ filename = "src/{self.project_name}/__init__.py"
 
     def _extract_dependencies(self) -> list[str]:
         """Extract external package dependencies from module imports."""
-        stdlib_modules = {
-            "abc",
-            "argparse",
-            "ast",
-            "asyncio",
-            "base64",
-            "binascii",
-            "bisect",
-            "bz2",  # Added
-            "calendar",
-            "collections",
-            "concurrent",
-            "contextlib",
-            "contextvars",
-            "copy",
-            "csv",
-            "ctypes",
-            "dataclasses",
-            "datetime",
-            "decimal",
-            "difflib",
-            "dis",
-            "enum",
-            "errno",
-            "faulthandler",
-            "fcntl",
-            "filecmp",
-            "fileinput",
-            "fnmatch",
-            "fractions",
-            "ftplib",
-            "functools",
-            "gc",
-            "getopt",
-            "getpass",
-            "gettext",
-            "glob",
-            "graphlib",
-            "grp",
-            "gzip",  # Added
-            "hashlib",
-            "heapq",  # Added
-            "hmac",
-            "html",
-            "http",
-            "idlelib",
-            "imaplib",
-            "imghdr",
-            "imp",
-            "importlib",
-            "inspect",
-            "io",
-            "ipaddress",
-            "itertools",
-            "json",
-            "keyword",
-            "lib2to3",
-            "linecache",
-            "locale",
-            "logging",
-            "lzma",  # Added
-            "mailbox",
-            "mailcap",
-            "marshal",
-            "math",
-            "mimetypes",
-            "mmap",
-            "modulefinder",
-            "multiprocessing",
-            "netrc",
-            "nis",
-            "nntplib",
-            "numbers",
-            "operator",
-            "optparse",
-            "os",
-            "ossaudiodev",
-            "pathlib",
-            "pdb",
-            "pickle",
-            "pickletools",
-            "pipes",
-            "pkgutil",
-            "platform",
-            "plistlib",
-            "poplib",
-            "posix",
-            "posixpath",
-            "pprint",
-            "profile",
-            "pstats",
-            "pty",
-            "pwd",
-            "py_compile",
-            "pyclbr",
-            "pydoc",
-            "queue",
-            "quopri",
-            "random",
-            "re",
-            "readline",
-            "reprlib",
-            "resource",
-            "rlcompleter",
-            "runpy",
-            "sched",
-            "secrets",
-            "select",
-            "selectors",
-            "shelve",
-            "shlex",
-            "shutil",
-            "signal",
-            "site",
-            "smtpd",
-            "smtplib",
-            "sndhdr",
-            "socket",
-            "socketserver",
-            "spwd",
-            "sqlite3",
-            "ssl",
-            "stat",
-            "statistics",
-            "string",
-            "stringprep",
-            "struct",  # Added
-            "subprocess",
-            "sunau",
-            "symtable",
-            "sys",
-            "sysconfig",
-            "syslog",
-            "tabnanny",
-            "tarfile",
-            "telnetlib",
-            "tempfile",
-            "termios",
-            "test",
-            "textwrap",
-            "threading",
-            "time",
-            "timeit",
-            "tkinter",
-            "token",
-            "tokenize",
-            "trace",
-            "traceback",
-            "tracemalloc",
-            "tty",
-            "turtle",
-            "turtledemo",
-            "types",
-            "typing",
-            "unicodedata",
-            "unittest",
-            "urllib",
-            "uu",
-            "uuid",
-            "venv",
-            "warnings",
-            "wave",
-            "weakref",
-            "webbrowser",
-            "winreg",
-            "winsound",
-            "wsgiref",
-            "xdrlib",
-            "xml",
-            "xmlrpc",
-            "zipapp",
-            "zipfile",
-            "zipimport",
-            "zlib",  # Added
-            "zoneinfo",
-            "builtins",
-            "__future__",
-            "typing_extensions",
-        }
-
         # Placeholder names that LLMs hallucinate
         # NOTE: Also includes frontend/React component names that get mistakenly
         # extracted as Python dependencies when project type detection fails
@@ -1547,42 +1376,11 @@ filename = "src/{self.project_name}/__init__.py"
             "communication_diagram",
             "collaboration_diagram",
         }
-
-        external = set()
-        for module in self.modules:
-            for imp in module.imports:
-                pkg = imp.split(".")[0]
-                if pkg not in stdlib_modules and not pkg.startswith("_"):
-                    # Skip placeholder names
-                    if pkg.lower() in placeholder_names:
-                        logger.warning(f"  Skipping placeholder dependency: {pkg}")
-                        continue
-                    external.add(pkg)
-
-        # Map common package names to PyPI names
-        pypi_mapping = {
-            "PIL": "pillow>=10.0.0",
-            "sklearn": "scikit-learn>=1.3.0",
-            "yaml": "pyyaml>=6.0.1",
-            "cv2": "opencv-python>=4.8.0",
-            "dateutil": "python-dateutil>=2.8.2",
-            "dotenv": "python-dotenv>=1.0.0",
-            "requests": "requests>=2.31.0",
-            "numpy": "numpy>=1.24.0",
-            "pandas": "pandas>=2.0.0",
-        }
-
-        result = []
-        for pkg in sorted(external):
-            pypi_name = pypi_mapping.get(pkg, f"{pkg}>=1.0.0")
-            result.append(pypi_name)
-
-        # Always include pydantic-settings for config layer
-        if "pydantic" not in external:
-            result.append("pydantic-settings>=2.0.0")
-            result.append("pydantic>=2.0.0")
-
-        return sorted(result)
+        sources = {f"{module.name}.py": module.content for module in self.modules}
+        local = {module.name for module in self.modules} | {self.project_name, "src"}
+        # The generated config module needs pydantic-settings.
+        sources["config.py"] = "import pydantic_settings"
+        return requirements_for(sources, local | placeholder_names)
 
     def _generate_makefile(self) -> list[str]:
         """Generate comprehensive Makefile with all development tasks."""
@@ -1694,8 +1492,7 @@ ci: format-check lint type-check test security-check
         only place that owns Dockerfile emission; ``verifier.py`` delegates
         to the same emitter.
         """
-        workspace = Workspace(root=self.output_dir, framework="python")
-        written = _run_to_end(DockerEmitter().emit(workspace, profile=None))
+        written = emit_docker_files(self.output_dir)
         logger.info("Generated %d Docker artifacts via DockerEmitter", len(written))
         return written
 
@@ -2168,6 +1965,7 @@ from __future__ import annotations
 import logging
 import sys
 import json
+from types import SimpleNamespace
 from typing import Any
 from contextvars import ContextVar
 from datetime import datetime

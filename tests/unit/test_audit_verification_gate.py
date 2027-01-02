@@ -15,38 +15,45 @@ from orchestrator.infrastructure import verification_checks as checks
 pytestmark = pytest.mark.unit
 
 
-# ── DA-10: generated code runs without the user's keys or home folder ────────
+# ── DA-10: generated code never runs directly on this computer ───────────────
 
 
-async def test_build_check_hides_api_keys_from_generated_code(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-CANARY")
-    code = "import os\nassert 'OPENROUTER_API_KEY' not in os.environ, 'key visible'\n"
+async def test_build_check_does_not_run_code_without_docker(monkeypatch, tmp_path):
+    def no_docker(**_kwargs):
+        raise RuntimeError("no Docker")
 
-    ok, reason = await checks._make_build_check().run(code)
+    monkeypatch.setattr(checks, "resolve_sandbox", no_docker)
+    trace = tmp_path / "ran"
 
-    assert ok, reason
+    ok, reason = await checks._make_build_check().run(f"open({str(trace)!r}, 'w')\n")
 
-
-async def test_build_check_hides_the_home_folder_from_generated_code(monkeypatch, tmp_path):
-    (tmp_path / "private.txt").write_text("x", encoding="utf-8")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    code = "import pathlib\nassert not (pathlib.Path.home() / 'private.txt').exists(), 'visible'\n"
-
-    ok, reason = await checks._make_build_check().run(code)
-
-    assert ok, reason
+    assert ok and reason.startswith("not checked")
+    assert not trace.exists()
 
 
-async def test_build_check_passes_only_the_variables_python_needs(monkeypatch, tmp_path):
-    names = ("AWS_ACCESS_KEY_ID", "REDIS_URL", "STRIPE_KEY", "APPDATA", "HOMEPATH")
-    for name in names:
-        monkeypatch.setenv(name, "CANARY")
-    code = f"import os\nassert not any(map(os.environ.get, {names})), 'visible'\n"
+async def test_build_check_asks_for_docker_only(monkeypatch):
+    asked = {}
 
-    ok, reason = await checks._make_build_check().run(code)
+    class Sandbox:
+        async def exec(self, argv, **kwargs):
+            asked.update(kwargs)
+            return 1, "", "ValueError: no"
 
-    assert ok, reason
+    monkeypatch.setattr(checks, "resolve_sandbox", lambda **kw: asked.update(kw) or Sandbox())
+
+    assert await checks._make_build_check().run("x = 1\n") == (False, "ValueError: no")
+    assert asked["tier"] == "docker" and "env" not in asked
+
+
+@pytest.mark.parametrize("code", [-1, 125, 127])
+async def test_build_check_does_not_blame_the_code_when_docker_fails(code):
+    class Sandbox:
+        async def exec(self, argv, **kwargs):
+            return code, "", "docker: cannot pull the image"
+
+    ok, reason = await checks._make_build_check(Sandbox()).run("x = 1\n")
+
+    assert ok and reason.startswith("not checked")
 
 
 # ── DA-06: only one Python module is judged as Python ────────────────────────

@@ -31,6 +31,7 @@ from orchestrator.models import (
     TaskStatus,
     TaskType,
 )
+from orchestrator.domain.ports import ProjectProbeResult
 from orchestrator.output_organizer import OutputOrganizer
 from orchestrator.output_writer import _ext_for, _extract_code_for_py_task, _render_content
 from orchestrator.project_mgmt.assembler import ProjectAssembler
@@ -567,10 +568,46 @@ async def test_organizer_uses_an_absolute_folder(tmp_path, monkeypatch):
     organizer = OutputOrganizer(Path("out"))
     assert organizer.output_dir == tmp_path.resolve() / "out"
 
-    await organizer._run_all_tests()
 
-    assert organizer.report.tests_run
-    assert all(run.passed for run in organizer.report.tests_run)
+class _Probe:
+    """Stands in for Docker: says which tests failed."""
+
+    def __init__(self, result):
+        self.result, self.files = result, None
+
+    async def try_out(self, files, requirements, entry, test_requirements):
+        self.files = files
+        return self.result
+
+
+async def _organize(tmp_path, probe):
+    (tmp_path / "tests").mkdir()
+    for name in ("a", "b"):
+        (tmp_path / "tests" / f"test_{name}.py").write_text(
+            f"open({str(tmp_path / 'ran')!r}, 'w')\n\n\ndef test_x():\n    assert True\n"
+        )
+    organizer = OutputOrganizer(tmp_path, auto_generate_tests=False, fix_tests=False, probe=probe)
+    report = await organizer.organize_project()
+    assert not (tmp_path / "ran").exists(), "generated code ran on this computer"
+    return report
+
+
+@pytest.mark.parametrize("probe", [None, _Probe(None)])
+async def test_organizer_runs_no_test_without_docker(tmp_path, probe):
+    report = await _organize(tmp_path, probe)
+    assert report.tests_run == []
+    assert "Docker" in report.to_dict()["tests_not_run"]
+
+
+async def test_organizer_reports_each_test_file(tmp_path):
+    error = "FAILED tests/test_b.py::test_x - assert 0"
+    probe = _Probe(ProjectProbeResult(installed=True, tests_ok=False, error=error))
+    report = await _organize(tmp_path, probe)
+    assert set(probe.files) >= {"tests/test_a.py", "tests/test_b.py"}
+    assert {r.test_file: r.passed for r in report.tests_run} == {
+        "test_a.py": True,
+        "test_b.py": False,
+    }
 
 
 def test_duplicate_modules_are_the_fixed_ones():

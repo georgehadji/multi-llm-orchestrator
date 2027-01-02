@@ -18,7 +18,7 @@ NullAdapters for testing:
 from __future__ import annotations
 
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from pathlib import Path
@@ -869,6 +869,32 @@ class SandboxPort(Protocol):
         env: dict[str, str],
         timeout_s: float,
     ) -> tuple[int, str, str]: ...
+
+
+@dataclass
+class ProjectProbeResult:
+    """What happened when a finished project was tried out. None means: not tried."""
+
+    installed: bool | None = None
+    started: bool | None = None
+    tests_ok: bool | None = None
+    tests_passed: int = 0
+    tests_failed: int = 0
+    tests_summary: str = ""
+    error: str = ""
+
+
+@runtime_checkable
+class ProjectProbePort(Protocol):
+    """Installs, starts and tests a project in isolation, or returns None when it cannot."""
+
+    async def try_out(
+        self,
+        files: Mapping[str, str],
+        requirements: list[str],
+        entry: str,
+        test_requirements: list[str],
+    ) -> ProjectProbeResult | None: ...
 
 
 @runtime_checkable

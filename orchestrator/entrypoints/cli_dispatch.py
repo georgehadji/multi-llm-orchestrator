@@ -24,8 +24,10 @@ from typing import Any
 from orchestrator.budget import Budget
 from orchestrator.domain.exceptions import PolicyError
 from orchestrator.engine import Orchestrator
+from orchestrator.engine_core.container import build_project_probe
 from orchestrator.models import ProjectStatus
 from orchestrator.output_organizer import organize_project_output
+from orchestrator.application.project_layout import is_planned
 from orchestrator.output_writer import write_output_dir
 from orchestrator.progress import ProgressRenderer
 from orchestrator.project_mgmt.file import load_project_file
@@ -399,6 +401,24 @@ async def _load_final_state(orch: Any, status: str = "") -> Any:
     return state
 
 
+async def _finish_planned(path: Path, delivery: Any) -> None:
+    """Tidy a planned project and print its check; exit with 1 when it does not work.
+
+    Its tests are part of the plan and have run in Docker, if at all. So none are made up
+    from the function names, and none of its code runs directly on this computer.
+    """
+    await organize_project_output(path, auto_generate_tests=False, run_tests=False)
+    if delivery is None:
+        safe_print("PROJECT CHECK: not done, because not every task was run")
+        sys.exit(1)
+    print("\nPROJECT CHECK")
+    for line in delivery.lines():
+        safe_print(f"  {line}")
+    if not delivery.ok:
+        safe_print("The project does not work yet.")
+        sys.exit(1)
+
+
 async def _async_list_projects() -> None:
     sm = StateManager()
     try:
@@ -458,10 +478,17 @@ async def _async_resume(args: Any) -> None:
         )
     _print_results(state, orch)
     output_dir = args.output_dir or _default_output_dir(args.resume)
-    path = write_output_dir(state, output_dir, project_id=args.resume)
+    path = write_output_dir(state, output_dir, project_id=args.resume, delivery=orch.delivery)
     print(f"\nOutput written to: {path}")
-    org_report = await organize_project_output(path, auto_generate_tests=True, run_tests=True)
+    if is_planned(state.tasks):
+        await _finish_planned(path, orch.delivery)
+        return
+    org_report = await organize_project_output(
+        path, auto_generate_tests=True, run_tests=True, probe=build_project_probe()
+    )
     safe_print(f"  ✅ Tasks moved: {len(org_report.tasks_moved)}")
+    if org_report.tests_not_run:
+        safe_print(f"  Tests not run: {org_report.tests_not_run}")
     if org_report.tests_run:
         passed = sum(1 for r in org_report.tests_run if r.passed)
         safe_print(f"  ✅ Tests: {passed}/{len(org_report.tests_run)} passed")
@@ -556,8 +583,13 @@ async def _async_file_project(args: Any) -> None:
     _print_results(state, orch)
 
     if state:
-        path = write_output_dir(state, output_dir, project_id=actual_project_id)
+        path = write_output_dir(
+            state, output_dir, project_id=actual_project_id, delivery=orch.delivery
+        )
         print(f"\nOutput written to: {path}")
+        if is_planned(state.tasks) and not (result.assemble or result.task_paths):
+            await _finish_planned(path, orch.delivery)
+            return
 
         from orchestrator.assembler import assemble_project
 
@@ -566,10 +598,13 @@ async def _async_file_project(args: Any) -> None:
             auto_generate_tests=True,
             run_tests=True,
             fix_tests=getattr(args, "fix_tests", True),
+            probe=build_project_probe(),
             max_fix_iterations=getattr(args, "max_fix_iterations", 3),
             min_pass_rate=getattr(args, "min_pass_rate", 0.7),
         )
         safe_print(f"  ✅ Tasks moved: {len(org_report.tasks_moved)}")
+        if org_report.tests_not_run:
+            safe_print(f"  Tests not run: {org_report.tests_not_run}")
         if org_report.tests_run:
             passed = sum(1 for r in org_report.tests_run if r.passed)
             safe_print(f"  ✅ Tests: {passed}/{len(org_report.tests_run)} passed")
@@ -706,10 +741,13 @@ async def _async_new_project(args: Any) -> None:
                 auto_generate_tests=True,
                 run_tests=True,
                 fix_tests=getattr(args, "fix_tests", True),
+                probe=build_project_probe(),
                 max_fix_iterations=getattr(args, "max_fix_iterations", 3),
                 min_pass_rate=getattr(args, "min_pass_rate", 0.7),
             )
             safe_print(f"  ✅ Tasks moved: {len(org_report.tasks_moved)}")
+            if org_report.tests_not_run:
+                safe_print(f"  Tests not run: {org_report.tests_not_run}")
             if org_report.tests_run:
                 passed = sum(1 for r in org_report.tests_run if r.passed)
                 safe_print(f"  ✅ Tests: {passed}/{len(org_report.tests_run)} passed")
@@ -770,11 +808,20 @@ async def _async_new_project(args: Any) -> None:
     state = await _load_final_state(orch, status)
     _print_results(state, orch)
     output_dir = args.output_dir or _default_output_dir(orch.current_project_id)
-    path = write_output_dir(state, output_dir, project_id=orch.current_project_id)
+    path = write_output_dir(
+        state, output_dir, project_id=orch.current_project_id, delivery=orch.delivery
+    )
     print(f"\nOutput written to: {path}")
+    if is_planned(state.tasks):
+        await _finish_planned(path, orch.delivery)
+        return
 
-    org_report = await organize_project_output(path, auto_generate_tests=True, run_tests=True)
+    org_report = await organize_project_output(
+        path, auto_generate_tests=True, run_tests=True, probe=build_project_probe()
+    )
     safe_print(f"  ✅ Tasks moved: {len(org_report.tasks_moved)}")
+    if org_report.tests_not_run:
+        safe_print(f"  Tests not run: {org_report.tests_not_run}")
     if org_report.tests_run:
         passed = sum(1 for r in org_report.tests_run if r.passed)
         safe_print(f"  ✅ Tests: {passed}/{len(org_report.tests_run)} passed")
@@ -918,10 +965,13 @@ async def _async_speckit_project(args: Any) -> None:
         auto_generate_tests=True,
         run_tests=True,
         fix_tests=getattr(args, "fix_tests", True),
+        probe=build_project_probe(),
         max_fix_iterations=getattr(args, "max_fix_iterations", 3),
         min_pass_rate=getattr(args, "min_pass_rate", 0.7),
     )
     safe_print(f"  ✅ Tasks moved: {len(org_report.tasks_moved)}")
+    if org_report.tests_not_run:
+        safe_print(f"  Tests not run: {org_report.tests_not_run}")
     if org_report.tests_run:
         passed = sum(1 for r in org_report.tests_run if r.passed)
         safe_print(f"  ✅ Tests: {passed}/{len(org_report.tests_run)} passed")

@@ -114,6 +114,11 @@ def _build_tracing_cfg(args: Any) -> Any:
     return None
 
 
+def _rest(state: Any, tasks_usd: float) -> float:
+    """What the run spent outside its tasks."""
+    return max(0.0, float(state.budget.spent_usd) - tasks_usd)
+
+
 def _print_results(state: Any, orch: Any = None) -> None:
     """Print execution summary for a completed project."""
     print("\n" + "=" * 60)
@@ -129,12 +134,18 @@ def _print_results(state: Any, orch: Any = None) -> None:
             else "FAIL" if result.status.value == "failed" else "~"
         )
         safe_print(
-            f"  {emoji} {tid}: score={result.score:.3f} "
+            f"  {emoji} {tid}: "
+            f"score={'none' if 'not_scored' in result.metadata else f'{result.score:.3f}'} "
             f"[{result.model_used.value}] "
             f"iters={result.iterations} "
             f"cost=${result.cost_usd:.4f}"
         )
 
+    tasks_usd = sum(result.cost_usd for result in state.results.values())
+    print(f"  Planning and other calls outside the tasks: ${_rest(state, tasks_usd):.4f}")
+    degraded = sum(r.status.value == "degraded" for r in state.results.values())
+    if degraded:
+        print(f"  {degraded} of {len(state.results)} tasks scored below their target")
     print("=" * 60)
 
     if orch is not None and hasattr(orch, "meta_v2") and orch.meta_v2:

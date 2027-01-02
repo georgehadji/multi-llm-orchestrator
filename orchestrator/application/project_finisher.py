@@ -1,0 +1,223 @@
+"""Make the files of a planned project fit together, and say whether the project works.
+
+Runs after the tasks. It checks the files against each other, tries the project out in
+Docker when that is possible, and lets the author of a file fix what is wrong with it.
+"""
+
+from __future__ import annotations
+
+import copy
+import dataclasses
+import logging
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..domain.ports import ProjectProbePort, ProjectProbeResult
+from ..domain.pypi_names import imported_names
+from ..domain.upstream_context import with_upstream_context
+from ..models import ProjectState, Task, TaskResult, TaskStatus, TaskType
+from .project_layout import (
+    Problem,
+    check_files,
+    defined_names,
+    is_test,
+    project_files,
+    requirements,
+    web_entry,
+)
+
+logger = logging.getLogger("orchestrator.application.project_finisher")
+
+MAX_ROUNDS = 3
+_FRAME = re.compile(r'(?:File "/tmp/project/|^)([\w./-]+\.py)(?:", line |:)\d+', re.M)
+
+_NO_PACKAGE = re.compile(r"No matching distribution found for ([\w.-]+)")
+
+
+@dataclass
+class DeliveryReport:
+    """Whether the finished project works, and how far that was tried."""
+
+    problems: list[str] = field(default_factory=list)
+    probe: ProjectProbeResult | None = None
+    entry: str = ""
+
+    @property
+    def ok(self) -> bool:
+        """False when something is known to be broken."""
+        return not self.problems
+
+    def lines(self) -> list[str]:
+        """Return the report as text, one finding per line."""
+        if self.probe is None:
+            tried = ["Not installed, started or tested: that needs Docker."]
+        elif self.probe.installed is None:
+            tried = [f"Not started or tested: the install was cut short: {self.probe.error}"]
+        else:
+            words = {True: "yes", False: "NO", None: "not tried"}
+            tried = [
+                f"Installs: {words[self.probe.installed]}",
+                f"Starts: {words[self.probe.started]}",
+                f"Tests: {self.probe.tests_summary or 'not run'}",
+            ]
+        return [*tried, *(f"Problem: {problem}" for problem in self.problems)]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the report for summary.json."""
+        return {
+            "ok": self.ok,
+            "entry": self.entry,
+            "problems": self.problems,
+            "probe": dataclasses.asdict(self.probe) if self.probe else None,
+        }
+
+
+class ProjectFinisher:
+    """Checks a planned project and has its broken files repaired, within the budget."""
+
+    def __init__(
+        self,
+        execute_task: Callable[[Task], Awaitable[TaskResult]],
+        budget: Any,
+        probe: ProjectProbePort | None = None,
+    ) -> None:
+        self._execute_task = execute_task
+        self._budget = budget
+        self._probe = probe
+
+    async def finish(self, state: ProjectState) -> DeliveryReport:
+        """Repair *state*'s results in place where needed; return what is left."""
+        best: tuple[int, dict[str, TaskResult]] | None = None
+        for round_number in range(MAX_ROUNDS + 1):
+            problems, probe = await self._look(state)
+            if best is None or len(problems) < best[0]:
+                best = len(problems), dict(state.results)
+            if not problems or round_number == MAX_ROUNDS:
+                break
+            logger.warning(
+                "The project does not fit together (round %d): %s",
+                round_number + 1,
+                "; ".join(map(str, problems[:10])),
+            )
+            if not await self._repair(state, problems):
+                break
+        if best is not None and len(problems) > best[0]:
+            state.results.update(best[1])
+            problems, probe = await self._look(state)
+        return DeliveryReport(
+            problems=[str(problem) for problem in problems],
+            probe=probe,
+            entry=web_entry(project_files(state)),
+        )
+
+    async def _look(self, state: ProjectState) -> tuple[list[Problem], ProjectProbeResult | None]:
+        files = project_files(state)
+        problems = check_files(files, _writers(state))
+        if problems or self._probe is None:
+            return problems, None
+        run, dev = requirements(files)
+        entry = web_entry(files)
+        try:
+            probe = await self._probe.try_out(files, run, entry, dev)
+        except Exception as exc:
+            logger.warning("The project could not be tried out: %s", exc)
+            return [], None
+        if probe is None or probe.installed is None:
+            return [], probe
+        if not probe.installed:
+            wrong = _not_on_pypi(probe.error, files)
+            return (
+                wrong or [Problem("", f"the libraries cannot be installed: {probe.error}")],
+                probe,
+            )
+        if probe.started is False:
+            main = entry.split(":")[0].replace(".", "/") + ".py"
+            path = _blame(probe.error, files) or main
+            return [Problem(path, f"the server does not start:\n{probe.error}")], probe
+        if probe.tests_ok is False:
+            path = _blame(probe.error, files)
+            return [Problem(path, f"tests fail ({probe.tests_summary}):\n{probe.error}")], probe
+        return [], probe
+
+    async def _repair(self, state: ProjectState, problems: list[Problem]) -> bool:
+        """Let the writer of each broken file write it again. False when nothing was done."""
+        writers = {task.target_path: tid for tid, task in _writers(state).items()}
+        by_path: dict[str, list[str]] = {}
+        for problem in problems:
+            if problem.path in writers:
+                by_path.setdefault(problem.path, []).append(problem.message)
+        order = {tid: n for n, tid in enumerate(state.execution_order)}
+        repaired = False
+        for path in sorted(by_path, key=lambda p: order.get(writers[p], 0)):
+            if self._budget.remaining_usd <= 0 or not self._budget.time_remaining():
+                logger.warning("No budget or time left to repair %s", path)
+                break
+            tid = writers[path]
+            files = project_files(state)
+            messages = by_path[path]
+            if repaired:
+                # An earlier repair of this round may have solved it: a file that
+                # imports from a broken one looks broken itself.
+                now = check_files(files, _writers(state))
+                messages = [problem.message for problem in now if problem.path == path]
+                if not messages:
+                    continue
+            task = with_upstream_context(copy.copy(state.tasks[tid]), state.tasks, state.results)
+            task.revision_context = (
+                f"The file {path} is written, but the project does not work with it:\n- "
+                + "\n- ".join(messages)
+                + f"\n\nWhat the project's files define:\n{_contents(files)}\n\n"
+                f"The file as it is now:\n```\n{files.get(path, '')}```\n\n"
+                "Return the whole corrected file. Change only what these problems need."
+            )
+            old = state.results.get(tid)
+            new = await self._execute_task(task)
+            if old is not None:
+                new.cost_usd += old.cost_usd
+                if new.status == TaskStatus.FAILED or not new.output.strip():
+                    old.cost_usd = new.cost_usd
+                    continue
+            state.results[tid] = new
+            repaired = True
+        return repaired
+
+
+def _writers(state: ProjectState) -> dict[str, Task]:
+    """Return the task that wrote each planned file last."""
+    last = {
+        task.target_path: tid
+        for tid in state.execution_order or list(state.tasks)
+        if (task := state.tasks.get(tid)) and task.type == TaskType.CODE_GEN and task.target_path
+    }
+    return {tid: state.tasks[tid] for tid in last.values()}
+
+
+def _blame(log: str, files: dict[str, str]) -> str:
+    """Return the project file nearest to the error, application code before tests."""
+    seen = [path.removeprefix("./") for path in _FRAME.findall(log)]
+    known = [path for path in seen if files.get(path)]
+    return next((p for p in reversed(known) if not is_test(p)), known[-1] if known else "")
+
+
+def _not_on_pypi(log: str, files: dict[str, str]) -> list[Problem]:
+    """Return the files that import a package which pip does not find."""
+    lost = {name.lower() for name in _NO_PACKAGE.findall(log)}
+    return [
+        Problem(path, f"imports {name}, which is neither on PyPI nor a file of this project")
+        for path, text in files.items()
+        if path.endswith(".py")
+        for name in sorted(imported_names(text))
+        if name.lower() in lost
+    ]
+
+
+def _contents(files: dict[str, str]) -> str:
+    """List the public names of each Python file."""
+    lines = []
+    for path, text in files.items():
+        if path.endswith(".py") and text.strip():
+            names = sorted(n for n in defined_names(text) or () if not n.startswith("_"))
+            lines.append(f"- {path}: {', '.join(names[:40])}")
+    return "\n".join(lines)

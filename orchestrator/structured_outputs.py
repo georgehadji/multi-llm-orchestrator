@@ -55,13 +55,18 @@ class TaskInput(BaseModel):
         default="",
         description="Target programming language: python, html, css, javascript, typescript, etc.",
     )
+    target_path: str = Field(
+        default="",
+        description="The one file this task writes, relative to the project root. Needed when "
+        "the project has a file plan.",
+    )
     hard_validators: list[str] = Field(default_factory=list, description=VALIDATOR_INSTRUCTION)
 
-    @field_validator("hard_validators", "target_language", mode="before")
+    @field_validator("hard_validators", "target_language", "target_path", mode="before")
     @classmethod
     def ignore_malformed(cls, v: Any, info: ValidationInfo) -> Any:
-        """These two are optional, so a wrong type must not reject the whole answer."""
-        if info.field_name == "target_language":
+        """These are optional, so a wrong type must not reject the whole answer."""
+        if info.field_name in ("target_language", "target_path"):
             return v if isinstance(v, str) else ""
         return [name for name in v if isinstance(name, str)] if isinstance(v, list) else []
 
@@ -95,6 +100,7 @@ class TaskInput(BaseModel):
             dependencies=self.dependencies,
             acceptance_threshold=self.acceptance_threshold,
             target_language=self.target_language,
+            target_path=self.target_path,
             hard_validators=offered_validators(self.hard_validators, TaskType(self.type)),
             max_output_tokens=max_output_tokens(TaskType(self.type)),
         )
@@ -274,8 +280,9 @@ class TaskDecomposer(StructuredClient):
         # Each word in description roughly correlates to task complexity
         word_count = len(project_desc.split())
 
-        # Estimate number of tasks (rough heuristic: 1 task per 50 words, min 3)
-        estimated_tasks = max(3, math.ceil(word_count / 50))
+        # Estimate number of tasks (rough heuristic: 1 task per 50 words). A plan with
+        # one task per file is long even for a short description.
+        estimated_tasks = max(12, math.ceil(word_count / 50))
 
         # Each task needs ~300 tokens for complete JSON representation
         tokens_per_task = 300
@@ -417,7 +424,8 @@ EXAMPLE:
       "type": "code_generation",
       "prompt": "Create project structure...",
       "dependencies": [],
-      "acceptance_threshold": 0.85
+      "acceptance_threshold": 0.85,
+      "target_path": ""
     }}
   ],
   "execution_order": ["task_001"]

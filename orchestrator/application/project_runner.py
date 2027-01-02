@@ -32,6 +32,7 @@ from typing import Any
 from ..models import RESUMABLE_STATUSES, ProjectState, ProjectStatus, TaskStatus, TaskType
 from ..policy import PolicySet
 from ..resilience import RetryTemplate
+from .project_layout import is_planned, share_layout
 from .project_runner_deps import ProjectRunnerCallables, ProjectRunState
 from ..unified_events.core import ProjectCompletedEvent, ProjectStartedEvent
 from .run_events import publish
@@ -252,6 +253,7 @@ class ProjectRunner:
 
             # Publish project_id to run_state so downstream callbacks can read it
             self._run_state.project_id = project_id
+            self._run_state.delivery = None
 
             # Honour a per-run constitution (--from-speckit path): swap it into
             # the already-wired ConstitutionGate pipeline stage so protect_paths/
@@ -305,6 +307,7 @@ class ProjectRunner:
                     logger.info("Resuming project %s from checkpoint", project_id)
                     await self._publish_started(project_id, existing)
                     state = await self._resumption_svc.resume(existing)
+                    await self._finish(state)
                     await self._state_mgr.save_project(project_id, state)
                     self._callables.log_summary(state)
                     await self._publish_completed(project_id, state)
@@ -408,6 +411,10 @@ class ProjectRunner:
                                 injected,
                             )
 
+                if app_profile is None and precomposed_tasks is None:
+                    if share_layout(tasks):
+                        logger.info("The tasks write one project, each its own file")
+
                 targets = getattr(self._run_ctx, "quality_targets", None) or {}
                 for task in tasks.values():
                     task.acceptance_threshold = targets.get(task.type, task.acceptance_threshold)
@@ -460,6 +467,7 @@ class ProjectRunner:
                 # Final status and persistence
                 state.execution_order = execution_order
                 state.status = self._callables.determine_final_status(state)
+                await self._finish(state)
                 await self._state_mgr.save_project(project_id, state)
                 self._callables.log_summary(state)
 
@@ -494,6 +502,20 @@ class ProjectRunner:
                 if not self._run_state.entered:
                     await self._state_mgr.close()
                     await self._cache.close()
+
+    async def _finish(self, state: ProjectState) -> None:
+        """Check, and where needed repair, the files of a planned project."""
+        finish = self._callables.finish_project
+        if finish is None or not is_planned(state.tasks) or len(state.results) < len(state.tasks):
+            return
+        report = await finish(state)
+        self._run_state.delivery = report
+        # A repair can change what the tasks' results add up to.
+        state.status = self._callables.determine_final_status(state)
+        if not report.ok and state.status == ProjectStatus.SUCCESS:
+            state.status = ProjectStatus.COMPLETED_DEGRADED
+        for line in report.lines():
+            (logger.info if report.ok else logger.warning)("Project check: %s", line)
 
     async def _publish_started(self, project_id: str, state: ProjectState) -> None:
         await publish(

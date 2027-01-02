@@ -358,7 +358,7 @@ def run_cli(make, tmp_path, monkeypatch):
     """Run one of the three CLI paths that read the finished project's state."""
 
     async def no_tests_run(*_a, **_k):
-        return SimpleNamespace(tasks_moved=[], tests_run=[])
+        return SimpleNamespace(tasks_moved=[], tests_run=[], tests_not_run="")
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "organize_project_output", no_tests_run)

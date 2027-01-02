@@ -48,7 +48,7 @@ class PreflightStage:
         )
         ctx.preflight_result = pf_result
         if result != ctx.output and not await self._keeps_tests_passing(ctx, result):
-            # The revision is written without sight of the original, so it can undo it.
+            # It undoes what the tests had made right.
             result, new_score = ctx.output, score
         if result == ctx.output:
             ctx.score = new_score if ctx.before_veto is None else min(new_score, ctx.score)

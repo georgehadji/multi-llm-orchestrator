@@ -21,9 +21,15 @@ from orchestrator.engine_core.stages.generate import GenerateStage
 from orchestrator.engine_core.stages.self_consistency import EnhancedSelfConsistencyStage
 from orchestrator.engine_core.stages.validate import ValidateStage
 from orchestrator.engine_core.state_coordinator import StateCoordinator
+from orchestrator.engine_core.validator import TaskValidator
 from orchestrator.infrastructure.llm_client import APIResponse
+from orchestrator.infrastructure.sandboxes import SubprocessSandbox
 from orchestrator.infrastructure.state import StateManager
-from orchestrator.infrastructure.verification_checks import _make_build_check, _make_syntax_check
+from orchestrator.infrastructure.verification_checks import (
+    _make_build_check,
+    _make_syntax_check,
+    _make_type_check,
+)
 from orchestrator.models import (
     Model,
     ProjectState,
@@ -34,6 +40,7 @@ from orchestrator.models import (
     TaskType,
 )
 from orchestrator.project_mgmt.assembler import ProjectAssembler
+from orchestrator.quality.preflight import PreflightAction, PreflightValidator
 
 pytestmark = pytest.mark.integration
 
@@ -178,10 +185,18 @@ async def test_the_project_is_assembled_from_inside_a_running_loop(tmp_path):
 
 
 async def test_a_library_that_is_not_installed_here_does_not_fail_the_build_check():
-    check = _make_build_check()
+    check = _make_build_check(SubprocessSandbox())
     passed, reason = await check.run("```python\nimport no_such_library_xyz\n```")
     assert passed and "no_such_library_xyz" in reason
     assert not (await check.run("```python\nundefined_name\n```"))[0]
+
+
+async def test_the_type_check_does_not_use_this_repositorys_strict_settings():
+    code = "from a_library_not_here import Base\n\n\nclass Item(Base):\n    name = 'x'\n"
+    ok, reason = await _make_type_check().run(code)
+    assert ok, reason
+    ok, reason = await _make_type_check().run("def f() -> int:\n    return 'x'\n")
+    assert not ok and "return-value" in reason
 
 
 async def test_output_that_fails_the_syntax_gate_is_reported_as_failing_it():
@@ -214,3 +229,35 @@ async def test_the_project_files_quality_targets_reach_the_tasks(tmp_path, monke
         await orch.state_mgr.close()
         await orch.cache.close()
     assert state.tasks["t1"].acceptance_threshold == 0.91
+
+
+_AUTH_CODE = """
+SECRET_KEY = "change-me-in-production"
+def test_login(session, client):
+    session.exec("SELECT 1")
+    body = {"username": "ada", "password": "correct-horse"}
+    for n in range(3): assert n < 4 > 2, f"{{{n}}}"
+"""
+
+
+@pytest.mark.parametrize("prompt", ["Write the login tests", "Bewerk het bestand alsjeblieft"])
+def test_preflight_lets_ordinary_auth_code_pass(prompt):
+    context = {"task_type": "code_generation", "user_request": prompt}
+    result = PreflightValidator().validate(_AUTH_CODE, context)
+    assert result.action == PreflightAction.PASS, result.reason or result.enrichment
+
+
+@pytest.mark.parametrize("bad", ["x = eval(text)", "KEY = 'sk-ant-abcdefghijklmnopqrstuvwxyz'"])
+def test_preflight_still_blocks_eval_and_real_keys_in_code(bad):
+    result = PreflightValidator().validate(_AUTH_CODE + bad, {"task_type": "code_generation"})
+    assert result.action == PreflightAction.BLOCK
+
+
+async def test_a_preflight_revision_sees_what_it_revises():
+    client = _Client({Model.GPT_4O: CODE})
+    client.call = AsyncMock(return_value=APIResponse(text=CODE, model=Model.GPT_4O))
+    validator = TaskValidator(client, Budget(), preflight_validator=PreflightValidator())
+    task = _task(context="FILES: app/database.py")
+    await validator.run_preflight_check(task, "x = eval(text)  # the old code", 0.9, Model.GPT_4O)
+    prompt = client.call.call_args.args[1]
+    assert "the old code" in prompt and "app/database.py" in prompt and "write add()" in prompt

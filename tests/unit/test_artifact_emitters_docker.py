@@ -158,7 +158,8 @@ class TestEmit:
 
         text = (tmp_path / "Dockerfile").read_text(encoding="utf-8")
         assert "HEALTHCHECK" in text
-        assert "curl -f http://localhost:8000/health" in text
+        assert "--retries=3 \\\n    CMD python -c " in text  # one instruction on two lines
+        assert "'/health'" in text and "curl" not in text  # the slim image has no curl
         assert "USER appuser" in text
 
     async def test_lockfile_written_when_resolved(self, tmp_path):

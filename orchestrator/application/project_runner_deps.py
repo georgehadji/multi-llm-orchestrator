@@ -67,6 +67,9 @@ class ProjectRunnerCallables:
     flush_telemetry_fn: Callable[..., Awaitable[None]] | None = None
     """Async callable to persist telemetry snapshots after completion (run_job)."""
 
+    finish_project: Callable[..., Awaitable[Any]] | None = None
+    """``ProjectFinisher.finish``: check and repair a planned project's files."""
+
     constitution_gate: Any = None
     """ConstitutionGate pipeline stage (container.constitution_gate), if wired.
 
@@ -89,6 +92,9 @@ class ProjectRunState:
 
     architecture_rules: str = ""
     """Architecture rules generated for the current project."""
+
+    delivery: Any = None
+    """DeliveryReport of the latest run, or None when it had no file plan."""
 
     entered: bool = False
     """True while the Orchestrator is inside an ``async with`` block.

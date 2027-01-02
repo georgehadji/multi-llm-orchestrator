@@ -178,7 +178,12 @@ class PythonRuntimeTemplate(RuntimeTemplate):
     def get_healthcheck(self) -> Optional[Dict[str, Any]]:
         """Get Python health check."""
         return {
-            "cmd": "curl -f http://localhost:8000/health || exit 1",
+            # The slim images have no curl. A server without /health answers 404: it is up.
+            "cmd": (
+                'python -c "import http.client, sys; '
+                "c = http.client.HTTPConnection('127.0.0.1', 8000, timeout=2); "
+                "c.request('GET', '/health'); sys.exit(c.getresponse().status >= 500)\""
+            ),
             "interval": "30s",
             "timeout": "3s",
             "retries": 3,
@@ -456,7 +461,7 @@ class DockerfileBuilder:
                 retries = healthcheck.get("retries", 3)
 
                 self._add_line(
-                    f"HEALTHCHECK --interval={interval} --timeout={timeout} --retries={retries}"
+                    f"HEALTHCHECK --interval={interval} --timeout={timeout} --retries={retries} \\"
                 )
                 self._add_line(f"    CMD {cmd}")
 
@@ -475,7 +480,8 @@ class DockerfileBuilder:
         self._add_line(
             f"RUN (addgroup --system {user} 2>/dev/null || true) && "
             f"(adduser --system --uid {uid} --ingroup {user} {user} 2>/dev/null || "
-            f"adduser -S -u {uid} {user} 2>/dev/null || true)"
+            f"adduser -S -u {uid} {user} 2>/dev/null || true) && "
+            f"(chown {user} . 2>/dev/null || true)"
         )
         return self.add_user(user)
 

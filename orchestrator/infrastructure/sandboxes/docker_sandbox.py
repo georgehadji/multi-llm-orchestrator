@@ -122,6 +122,8 @@ class DockerSandbox:
             "-v",
             f"{cwd}:/workspace:ro",
         ]
+        for report in cwd.glob(".orch-*-report.json"):  # see TestRunnerBase.run
+            cmd.extend(["-v", f"{report}:/workspace/{report.name}:rw"])
         for key, value in {**(env or {}), **_DETERMINISM_PINS}.items():
             cmd.extend(["-e", f"{key}={value}"])
         cmd.append(self.image)
