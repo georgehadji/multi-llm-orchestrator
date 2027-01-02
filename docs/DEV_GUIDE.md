@@ -83,7 +83,7 @@ Two independent budget mechanisms usable together:
 
 ## Configuration
 
-**Env vars:** Required API keys: `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`. Optional OpenRouter optimizations: `USE_JSON_SCHEMA_RESPONSES`, `USE_MODEL_VARIANTS`, `USE_NATIVE_FALLBACKS`, `USE_PROVIDER_SORTING`, `USE_RESPONSE_HEALING` (server-side JSON repair for non-streaming structured-output requests). Copy `.env.example` to `.env`.
+**Env vars:** One of `OPENROUTER_API_KEY` (every model), `OPENAI_API_KEY` or `DEEPSEEK_API_KEY` (that vendor's models only) is required. Optional OpenRouter optimizations: `USE_JSON_SCHEMA_RESPONSES`, `USE_MODEL_VARIANTS`, `USE_NATIVE_FALLBACKS`, `USE_PROVIDER_SORTING`, `USE_RESPONSE_HEALING` (server-side JSON repair for non-streaming structured-output requests). Copy `.env.example` to `.env`.
 
 ---
 

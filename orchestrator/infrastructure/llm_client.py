@@ -22,6 +22,7 @@ _REQUEST_TIMEOUT_SECONDS = 300
 _MAX_RETRIES = 3
 _OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/"
 _DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+_OPENAI_BASE_URL = "https://api.openai.com/v1"
 
 # Caching for API clients
 _CLIENT_CACHE: dict[str, "AsyncInstructor[AsyncOpenAI]"] = {}
@@ -134,6 +135,9 @@ class UnifiedClient:
     """
     Unified, health-aware client for multiple LLM providers via OpenRouter.
 
+    Without an OpenRouter key, only the vendors whose own key is set can be
+    reached: OpenAI and DeepSeek. ``is_available`` says which models those are.
+
     Handles:
     - API key management
     - Automatic retries on transient errors
@@ -161,6 +165,7 @@ class UnifiedClient:
         cost_service: CostService | None = None,
         openrouter_api_key: str | None = None,
         deepseek_api_key: str | None = None,
+        openai_api_key: str | None = None,
         cache: Any = None,
         max_concurrency: int | None = None,
         telemetry: Any = None,
@@ -175,6 +180,9 @@ class UnifiedClient:
                                 read from the OPENROUTER_API_KEY env var.
             deepseek_api_key: DeepSeek API key. If not provided, it's read from
                               the DEEPSEEK_API_KEY env var.
+            openai_api_key: OpenAI API key. If not provided, it's read from the
+                            OPENAI_API_KEY env var. Used only without an
+                            OpenRouter key.
             telemetry: Optional TelemetryPort-compatible collector. If provided,
                        every call() invocation automatically records latency,
                        cost, and success/failure metrics.
@@ -193,11 +201,12 @@ class UnifiedClient:
         self._or_opts = OpenRouterOptimizations.from_env()
         self._openrouter_api_key = openrouter_api_key or os.environ.get("OPENROUTER_API_KEY")
         self._deepseek_api_key = deepseek_api_key or os.environ.get("DEEPSEEK_API_KEY")
+        self._openai_api_key = openai_api_key or os.environ.get("OPENAI_API_KEY")
         self._api_key = self._openrouter_api_key
-        if not self._openrouter_api_key and not self._deepseek_api_key:
+        if not (self._openrouter_api_key or self._deepseek_api_key or self._openai_api_key):
             raise AuthenticationError(
-                "LLM API key not found. Set OPENROUTER_API_KEY or DEEPSEEK_API_KEY "
-                "environment variable."
+                "LLM API key not found. Set the OPENROUTER_API_KEY (all models), "
+                "OPENAI_API_KEY or DEEPSEEK_API_KEY environment variable."
             )
 
         # Per-provider clients, lazily initialized. Instance-scoped, so close()
@@ -258,9 +267,21 @@ class UnifiedClient:
             return fallback
 
     def is_available(self, model: Model) -> bool:
-        """Check if model is available (always True for OpenRouter models)."""
-        provider = get_provider(model)
-        return provider == "openrouter" or "/" in model.value
+        """True when one of the configured keys can reach *model*, or its replacement."""
+        if self._openrouter_api_key:
+            return get_provider(model) == "openrouter" or "/" in model.value
+        model_id, model = resolve_retired(model.value, model)
+        if get_provider(model) == "deepseek":
+            return bool(self._deepseek_api_key)
+        return self._uses_openai_direct(model_id)
+
+    def _uses_openai_direct(self, model_id: str) -> bool:
+        """OpenAI is called directly only when there is no OpenRouter key."""
+        return (
+            not self._openrouter_api_key
+            and bool(self._openai_api_key)
+            and _is_openai_chat_model(model_id)
+        )
 
     async def call(
         self,
@@ -327,6 +348,9 @@ class UnifiedClient:
         provider = get_provider(model_enum)
         use_deepseek_direct = provider == "deepseek" and bool(self._deepseek_api_key)
         request_model_id = _to_deepseek_model_id(model_id) if use_deepseek_direct else model_id
+        use_openai_direct = self._uses_openai_direct(model_id)
+        if use_openai_direct:
+            request_model_id = model_id.removeprefix("openai/")
         client = await self._get_client_for_model(model_enum)
         messages = [{"role": "user", "content": prompt}]
         if system:
@@ -340,6 +364,8 @@ class UnifiedClient:
         kwargs.pop("response_schema", None)
         kwargs.pop("fallback_models", None)
         kwargs.pop("policy", None)
+        if use_openai_direct:
+            kwargs["openai_direct"] = True
 
         try:
             async with (await self.circuit_breakers.get(model_id)).context():
@@ -354,7 +380,7 @@ class UnifiedClient:
                         **kwargs,
                     )
                 except Exception:
-                    if not use_deepseek_direct:
+                    if not use_deepseek_direct or not self._openrouter_api_key:
                         raise
                     logger.warning(
                         "DeepSeek direct API call to %s failed; retrying through OpenRouter",
@@ -468,14 +494,16 @@ class UnifiedClient:
         # Opt-in OpenRouter server-side JSON repair for structured-output requests.
         _maybe_add_response_healing(kwargs, getattr(self, "_or_opts", None))
         max_retries = kwargs.pop("max_retries", _MAX_RETRIES)
+        limits: dict[str, Any] = {"max_tokens": max_tokens, "temperature": temperature}
+        if kwargs.pop("openai_direct", False):
+            limits = _openai_limits(model_id, max_tokens, temperature)
         if "response_model" not in kwargs:
             return await client.client.with_options(
                 max_retries=max_retries
             ).chat.completions.create(
                 model=model_id,
                 messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
+                **limits,
                 timeout=timeout,
                 **kwargs,
             )
@@ -483,8 +511,7 @@ class UnifiedClient:
             return await client.chat.completions.create(
                 model=model_id,
                 messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
+                **limits,
                 timeout=timeout,
                 **kwargs,
             )
@@ -502,6 +529,9 @@ class UnifiedClient:
                 "Falling back to OpenRouter."
             )
 
+        if self._uses_openai_direct(model.value):
+            return await self._get_openai_client()
+
         # Grok (x-ai/*) models go through OpenRouter like the rest. A direct xAI
         # client needs api.x.ai plus xAI-native model ids; add it with that mapping.
         # Default to OpenRouter client
@@ -511,7 +541,8 @@ class UnifiedClient:
         """Get or create the shared OpenRouter client."""
         if not self._openrouter_api_key:
             raise AuthenticationError(
-                "OpenRouter API key not found. Set OPENROUTER_API_KEY environment variable."
+                "OpenRouter API key not found. Set OPENROUTER_API_KEY environment variable: "
+                "the other configured keys cannot reach this model."
             )
         if self._default_client is None:
             self._default_client = await self._create_openrouter_client()
@@ -523,6 +554,21 @@ class UnifiedClient:
         if client is None:
             client = await self._create_deepseek_client()
             self._provider_clients["deepseek"] = client
+        return client
+
+    async def _get_openai_client(self) -> "AsyncInstructor[AsyncOpenAI]":
+        """Get or create the direct OpenAI API client."""
+        client = self._provider_clients.get("openai")
+        if client is None:
+            import instructor
+
+            logger.info("Creating new OpenAI client")
+            client = instructor.from_openai(
+                # Explicit, so that an OPENAI_BASE_URL meant for another tool is ignored.
+                AsyncOpenAI(base_url=_OPENAI_BASE_URL, api_key=self._openai_api_key),
+                mode=self._instructor_mode(),
+            )
+            self._provider_clients["openai"] = client
         return client
 
     async def _create_openrouter_client(self) -> "AsyncInstructor[AsyncOpenAI]":
@@ -576,6 +622,33 @@ async def validate_model_available(model: Model) -> bool:
 
 
 _SORT_ALIASES = {":nitro": "throughput", ":floor": "price"}
+
+
+def _is_openai_chat_model(model_id: str) -> bool:
+    """True for models that OpenAI itself serves through Chat Completions.
+
+    gpt-oss is open weights only, and the codex and pro models answer only
+    through the Responses API, which this client does not speak.
+    """
+    name = model_id.removeprefix("openai/")
+    return (
+        name != model_id
+        and name.startswith(("gpt-", "o1", "o3", "o4"))
+        and not name.startswith("gpt-oss")
+        and not name.endswith("-pro")
+        and not any(part in name for part in ("codex", "image", ":"))
+    )
+
+
+def _openai_limits(model_id: str, max_tokens: int, temperature: float) -> dict[str, Any]:
+    """Length and temperature as OpenAI's own API accepts them.
+
+    Reasoning models refuse ``max_tokens`` and any temperature but the default.
+    """
+    limits: dict[str, Any] = {"max_completion_tokens": max_tokens}
+    if model_id.startswith("gpt-4"):
+        limits["temperature"] = temperature
+    return limits
 
 
 def _to_deepseek_model_id(model_id: str) -> str:
