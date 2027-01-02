@@ -19,6 +19,7 @@ from ...models import Model, Task, TaskType
 from ...tdd_config import get_tdd_profile
 from ...testing.first_generator import TestExecutionResult, TestFirstGenerator, TestSpec
 from ..budgeted_client import BudgetedClient
+from ..project_layout import in_plan
 
 logger = logging.getLogger("orchestrator.application.testing.tests_first")
 
@@ -53,6 +54,10 @@ class TestsFirstService:
     def applies_to(self, task: Task) -> bool:
         """True for Python source files, when the run has tests-first switched on."""
         if not get_optimization_config().enable_tdd_first or task.type != TaskType.CODE_GEN:
+            return False
+        if in_plan(task):
+            # Its tests are files of the plan. They run with the whole project, since a
+            # file that imports other files of the project cannot be tested alone.
             return False
         path = PurePosixPath((task.target_path or "").replace("\\", "/"))
         if path.name:

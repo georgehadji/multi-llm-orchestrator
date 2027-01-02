@@ -22,50 +22,9 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-logger = logging.getLogger(__name__)
+from ..domain.pypi_names import IMPORT_TO_PYPI as _IMPORT_TO_PYPI
 
-# Mapping from import name → PyPI package specifier (for cases where they differ)
-_IMPORT_TO_PYPI: dict[str, str] = {
-    "fastapi": "fastapi>=0.110.0",
-    "uvicorn": "uvicorn[standard]>=0.27.0",
-    "pydantic": "pydantic>=2.0.0",
-    "sqlalchemy": "sqlalchemy>=2.0.0",
-    "alembic": "alembic>=1.13.0",
-    "httpx": "httpx>=0.27.0",
-    "requests": "requests>=2.31.0",
-    "aiohttp": "aiohttp>=3.9.0",
-    "click": "click>=8.1.0",
-    "typer": "typer>=0.12.0",
-    "rich": "rich>=13.0.0",
-    "pytest": "pytest>=8.0.0",
-    "flask": "flask>=3.0.0",
-    "django": "django>=5.0.0",
-    "starlette": "starlette>=0.37.0",
-    "celery": "celery>=5.3.0",
-    "redis": "redis>=5.0.0",
-    "boto3": "boto3>=1.34.0",
-    "numpy": "numpy>=1.26.0",
-    "pandas": "pandas>=2.2.0",
-    "PIL": "Pillow>=10.0.0",
-    "cv2": "opencv-python>=4.9.0",
-    "sklearn": "scikit-learn>=1.4.0",
-    "torch": "torch>=2.2.0",
-    "transformers": "transformers>=4.40.0",
-    "dotenv": "python-dotenv>=1.0.0",
-    "yaml": "pyyaml>=6.0.1",
-    "toml": "toml>=0.10.2",
-    "jwt": "PyJWT>=2.8.0",
-    "cryptography": "cryptography>=42.0.0",
-    "psycopg2": "psycopg2-binary>=2.9.9",
-    "pymongo": "pymongo>=4.6.0",
-    "motor": "motor>=3.3.0",
-    "beanie": "beanie>=1.25.0",
-    "loguru": "loguru>=0.7.0",
-    "structlog": "structlog>=24.0.0",
-    "tenacity": "tenacity>=8.2.0",
-    "anyio": "anyio>=4.3.0",
-    "trio": "trio>=0.25.0",
-}
+logger = logging.getLogger(__name__)
 
 # stdlib modules set — available in Python 3.10+
 _STDLIB: frozenset[str] = frozenset(getattr(sys, "stdlib_module_names", frozenset()))

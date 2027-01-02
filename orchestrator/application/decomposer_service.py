@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from ..domain.billing import billed_cost
 from ..models import Model, estimate_cost
+from .project_layout import LAYOUT_RULES
 
 if TYPE_CHECKING:
     from ..models import Task
@@ -22,6 +23,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _INSTRUCTOR_MAX_CHARS = 8_000
+
+
+def _is_python(project_context: Any) -> bool:
+    stack = getattr(project_context, "tech_stack", None)
+    return isinstance(stack, list) and stack[:1] == ["python"]
 
 
 async def decompose_project(
@@ -68,6 +74,9 @@ async def decompose_project(
                     logger.info("Injected target language into decomposition: %s", primary_lang)
         except Exception:
             pass
+
+    if app_profile is None and _is_python(project_context):
+        enhanced_project = f"{enhanced_project}\n\n{LAYOUT_RULES}"
 
     # ── Fast path: Instructor structured decomposition ──────────────────
     try:

@@ -542,6 +542,7 @@ class Orchestrator:
             determine_final_status_fn=self._determine_final_status,
         )
         # M3: ProjectRunner wired via callables + run_state (no host back-ref).
+        from .application.project_finisher import ProjectFinisher
         from .application.project_runner import ProjectRunner as _ProjectRunner
         from .application.project_runner_deps import ProjectRunState as _RunState
 
@@ -559,6 +560,9 @@ class Orchestrator:
             warm_start_fn=self._apply_warm_start,
             flush_telemetry_fn=self._flush_telemetry_snapshots,
             constitution_gate=getattr(self._c, "constitution_gate", None),
+            finish_project=ProjectFinisher(
+                self._execute_task, self.budget, getattr(self._c, "project_probe", None)
+            ).finish,
         )
         self._project_runner = _ProjectRunner(
             callables=_callables,
@@ -651,6 +655,11 @@ class Orchestrator:
     def current_project_id(self) -> str:
         """Id of the latest run, including one that the runner generated."""
         return self._run_state.project_id
+
+    @property
+    def delivery(self) -> Any:
+        """DeliveryReport of the latest run, or None when it had no file plan."""
+        return self._run_state.delivery
 
     # ─────────────────────────────────────────
     # Async Context Manager

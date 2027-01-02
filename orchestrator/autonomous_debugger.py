@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .crosscutting.config import flags
+from .domain.ports import ProjectProbePort
 from .log_config import get_logger
 from .models import ProbabilityFormat, VSConfig
 from orchestrator.domain.step_models import HELPER_CODE_MODEL
@@ -136,10 +137,12 @@ class AutonomousDebugger:
         output_dir: Path,
         max_iterations: int = 3,
         min_pass_rate: float = 0.9,
+        probe: ProjectProbePort | None = None,
     ):
         self.output_dir = Path(output_dir)
         self.max_iterations = max_iterations
         self.min_pass_rate = min_pass_rate
+        self.probe = probe
         self.report = DebugReport(project_path=str(output_dir))
 
     async def debug_and_fix(self, test_results: list[TestResult] | None = None) -> DebugReport:
@@ -785,7 +788,9 @@ class PlaceholderClass:
         """Run tests and return results."""
         from .output_organizer import OutputOrganizer
 
-        organizer = OutputOrganizer(self.output_dir, run_tests=True, fix_tests=False)
+        organizer = OutputOrganizer(
+            self.output_dir, run_tests=True, fix_tests=False, probe=self.probe
+        )
         await organizer._run_all_tests()
         return organizer.report.tests_run
 

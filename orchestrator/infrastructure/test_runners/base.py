@@ -87,6 +87,8 @@ class TestRunnerBase(ABC):
         # Windows, pytest-json-report <1.6 does not write absolute paths.
         if self._uses_report_file():
             report_path = workspace.root / f".orch-{self.framework}-report.json"
+            # Docker sees the folder read-only. The sandbox lets it write this one file.
+            report_path.write_text("", encoding="utf-8")
 
         try:
             argv = self.build_command(workspace, selection, report_path=report_path)
@@ -130,7 +132,7 @@ class TestRunnerBase(ABC):
         report_json: str | None = None
         if report_path is not None and report_path.exists():
             try:
-                report_json = report_path.read_text(encoding="utf-8", errors="replace")
+                report_json = report_path.read_text(encoding="utf-8", errors="replace") or None
             except OSError as exc:  # pragma: no cover - rare
                 logger.warning("Could not read report file %s: %s", report_path, exc)
 

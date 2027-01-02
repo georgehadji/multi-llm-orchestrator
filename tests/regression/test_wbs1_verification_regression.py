@@ -390,6 +390,14 @@ class TestPolicyBehavior:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _build_check_on_this_computer():
+    """The build check, for code that this file wrote itself."""
+    from orchestrator.infrastructure.sandboxes import SubprocessSandbox
+    from orchestrator.infrastructure.verification_checks import _make_build_check
+
+    return _make_build_check(SubprocessSandbox())
+
+
 class TestCheckAdapters:
     """All check adapters must handle valid and invalid input correctly."""
 
@@ -420,17 +428,13 @@ class TestCheckAdapters:
 
     @pytest.mark.asyncio
     async def test_build_check_simple(self):
-        default_checks = _once("default_checks")
-        checks = default_checks()
-        build = next(c for c in checks if c.name == "build")
+        build = _build_check_on_this_computer()
         ok, reason = await build.run("def f(): return 42")
         assert ok is True
 
     @pytest.mark.asyncio
     async def test_build_check_import_error(self):
-        default_checks = _once("default_checks")
-        checks = default_checks()
-        build = next(c for c in checks if c.name == "build")
+        build = _build_check_on_this_computer()
         ok, reason = await build.run("from json import nonexistent_name_abc123")
         assert ok is False
         assert "ImportError" in reason
@@ -438,7 +442,7 @@ class TestCheckAdapters:
     @pytest.mark.asyncio
     async def test_build_check_does_not_blame_code_for_a_library_missing_here(self):
         """The module may be another file of the project, or a library it installs."""
-        build = next(c for c in _once("default_checks")() if c.name == "build")
+        build = _build_check_on_this_computer()
         ok, reason = await build.run("import nonexistent_module_abc123")
         assert ok is True
         assert "not checked" in reason

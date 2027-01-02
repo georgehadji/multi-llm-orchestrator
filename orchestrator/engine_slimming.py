@@ -91,6 +91,7 @@ def build_project_runner_callables(
     warm_start_fn: Any,
     flush_telemetry_fn: Any,
     constitution_gate: Any,
+    finish_project: Any = None,
 ) -> Any:
     """Factory for ProjectRunnerCallables — bundles all callbacks needed by ProjectRunner."""
     from .application.project_runner_deps import ProjectRunnerCallables as _Callables
@@ -108,6 +109,7 @@ def build_project_runner_callables(
         warm_start_fn=warm_start_fn,
         flush_telemetry_fn=flush_telemetry_fn,
         constitution_gate=constitution_gate,
+        finish_project=finish_project,
     )
 
 

@@ -18,11 +18,18 @@ import logging
 import os
 
 from .docker_sandbox import DEFAULT_SANDBOX_IMAGE, DockerSandbox, _docker_available
+from .project_probe import DockerProjectProbe
 from .subprocess_sandbox import SubprocessSandbox
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["DockerSandbox", "SubprocessSandbox", "resolve_sandbox", "require_sandbox"]
+__all__ = [
+    "DockerProjectProbe",
+    "DockerSandbox",
+    "SubprocessSandbox",
+    "resolve_sandbox",
+    "require_sandbox",
+]
 
 
 def resolve_sandbox(*, tier: str | None = None) -> SubprocessSandbox | DockerSandbox:

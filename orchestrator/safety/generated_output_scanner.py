@@ -186,6 +186,12 @@ _RULES: list[tuple[str, Severity, re.Pattern, str]] = [
     ),
 ]
 
+
+def find_real_key(text: str) -> str:
+    """Say which kind of real key *text* holds, or return ""."""
+    return next((detail for _, _, pattern, detail in _RULES if pattern.search(text)), "")
+
+
 # Assignment-style secret: `password = "literal"`, `SECRET: 'literal'`, etc.
 _ASSIGN_SECRET_RE = re.compile(
     r"(?i)\b(password|passwd|secret|api[_-]?key|access[_-]?token|"

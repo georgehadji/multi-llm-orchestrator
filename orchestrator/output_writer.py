@@ -51,7 +51,9 @@ import logging
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
+from .application.project_layout import is_planned
 from .models import ProjectState, TaskType
 
 # Code validation for clean code generation
@@ -294,6 +296,7 @@ def write_output_dir(
     state: ProjectState,
     output_dir: str | Path,
     project_id: str = "",
+    delivery: Any = None,
 ) -> Path:
     """
     Write all task outputs + summary files to output_dir.
@@ -311,6 +314,7 @@ def write_output_dir(
     file_map: dict[str, str] = {}  # task_id -> raw task filename
     extracted_total: dict[str, str] = {}  # rel_path -> content (across all tasks)
 
+    planned = is_planned(state.tasks)
     order = state.execution_order or list(state.results.keys())
     for task_id in order:
         result = state.results.get(task_id)
@@ -319,6 +323,9 @@ def write_output_dir(
             continue
         if not result.output:
             continue  # skip skipped/empty tasks
+        if planned and task.type == TaskType.CODE_GEN and task.target_path:
+            file_map[task_id] = task.target_path  # write_planned_project writes it
+            continue
 
         ext = _ext_for(
             task.type, result.output, target_language=getattr(task, "target_language", "")
@@ -368,7 +375,7 @@ raise RuntimeError(
         logger.info(f"Wrote {filename} ({len(content)} chars, score={result.score:.3f})")
 
         # Improvement 7: extract named files for CODE_GEN tasks
-        if task.type == TaskType.CODE_GEN:
+        if task.type == TaskType.CODE_GEN and not planned:
             named = extract_named_files(result.output)
             if named:
                 extracted_total.update(named)
@@ -386,7 +393,13 @@ raise RuntimeError(
         logger.info("Code Extractor: wrote %d files to %s/app/", len(written), out.name)
         _write_app_readme(app_dir, written, state, project_id)
 
-    _write_summary_json(state, out, file_map, project_id)
+    _write_summary_json(state, out, file_map, project_id, delivery)
+    if planned:
+        from .project_mgmt.planned import write_planned_project
+
+        write_planned_project(out, state, delivery)
+        return out.resolve()
+
     _write_readme(state, out, file_map, project_id, extracted_count=len(extracted_total))
 
     # Improvement 10: Generate integrated project files using ProjectAssembler
@@ -656,6 +669,7 @@ def _write_summary_json(
     out: Path,
     file_map: dict[str, str],
     project_id: str,
+    delivery: Any = None,
 ) -> None:
     """Write summary.json with full task list, outputs, and aggregate totals."""
     tasks_list = []
@@ -694,6 +708,7 @@ def _write_summary_json(
                 "prompt": task.prompt if task else "",
                 "status": s,
                 "score": round(result.score, 4),
+                "scored": "not_scored" not in result.metadata,
                 "model_used": (
                     result.model_used.value
                     if hasattr(result.model_used, "value")
@@ -734,6 +749,7 @@ def _write_summary_json(
         "success_criteria": state.success_criteria,
         "status": state.status.value if hasattr(state.status, "value") else str(state.status),
         "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "delivery": delivery.to_dict() if delivery is not None else None,
         "budget": state.budget.to_dict(),
         "tasks": tasks_list,
         "totals": {

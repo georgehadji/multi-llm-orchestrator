@@ -24,14 +24,18 @@ import json
 import logging
 import re
 import shutil
-import subprocess
-import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .application.project_layout import requirements
+from .domain.ports import ProjectProbePort
 from .log_config import get_logger
 
 logger = get_logger(__name__)
+
+# What a project's tests may read: its code, and its settings and data files.
+_PROJECT_FILES = {".py", ".toml", ".cfg", ".ini", ".json", ".yaml", ".yml", ".html", ".sql", ".csv"}
 
 # Import test fixer for iterative fixing
 try:
@@ -68,6 +72,7 @@ class OrganizationReport:
     tests_created: list[str] = field(default_factory=list)
     tests_run: list[TestResult] = field(default_factory=list)
     tests_moved: list[str] = field(default_factory=list)
+    tests_not_run: str = ""  # the reason, when there are tests that were not run
     errors: list[str] = field(default_factory=list)
     debug_report: dict | None = None  # Added: Autonomous debugger report
     format_report: dict | None = None  # Code formatting / lint-fix outcome
@@ -90,6 +95,7 @@ class OrganizationReport:
                 for r in self.tests_run
             ],
             "tests_moved": self.tests_moved,
+            "tests_not_run": self.tests_not_run or None,
             "errors": self.errors,
             "summary": {
                 "total_tests": len(self.tests_run),
@@ -130,8 +136,8 @@ class OutputOrganizer:
         min_pass_rate: float = 0.7,
         format_code: bool = True,
         security_scan: bool = True,
+        probe: ProjectProbePort | None = None,
     ):
-        # Absolute: pytest runs with this folder as its cwd.
         self.output_dir = Path(output_dir).resolve()
         self.auto_generate_tests = auto_generate_tests
         self.run_tests = run_tests
@@ -141,6 +147,7 @@ class OutputOrganizer:
         self.min_pass_rate = min_pass_rate
         self.format_code = format_code
         self.security_scan = security_scan
+        self.probe = probe  # without one no test is run
 
         # Directories
         self.tasks_dir = self.output_dir / "tasks"
@@ -648,10 +655,10 @@ class OutputOrganizer:
             logger.info("  ℹ No tests found to run")
             return
 
-        # Run each test file
-        for test_file in test_files:
-            result = await self._run_single_test(test_file)
-            self.report.tests_run.append(result)
+        self.report.tests_run += await self._test_in_isolation(sorted(set(test_files)))
+        if self.report.tests_not_run:
+            logger.warning(f"  Tests not run: {self.report.tests_not_run}")
+            return
 
         # Print summary
         passed = sum(1 for r in self.report.tests_run if r.passed)
@@ -668,102 +675,39 @@ class OutputOrganizer:
         else:
             logger.info(f"  ✅ Tests: {passed}/{total} passed")
 
-    async def _run_single_test(self, test_file: Path) -> TestResult:
-        """Run a single test file."""
-        import time
+    async def _test_in_isolation(self, test_files: list[Path]) -> list[TestResult]:
+        """Run the project's tests through the probe; never directly on this computer.
 
-        start_time = time.time()
-
-        try:
-            # Run pytest without coverage to avoid coverage failures masking test results
-            cmd = [
-                sys.executable,
-                "-m",
-                "pytest",
-                str(test_file),
-                "-v",
-                "--tb=short",
-                "--no-header",
-                "-q",
-                "--no-cov",  # Disable coverage to focus on test pass/fail
-            ]
-
-            result = subprocess.run(
-                cmd,
-                cwd=str(self.output_dir),
-                capture_output=True,
-                text=True,
-                timeout=60,
+        The code was written by a model and nobody has read it yet.
+        """
+        start = time.monotonic()
+        files = {
+            path.relative_to(self.output_dir).as_posix(): path.read_text(
+                encoding="utf-8", errors="replace"
             )
-
-            duration = (time.time() - start_time) * 1000
-
-            # Parse pytest output for pass/skip/fail counts
-            output = result.stdout + result.stderr
-
-            # Parse actual test counts from output
-            passed_count = 0
-            failed_count = 0
-            skipped_count = 0
-            error_count = 0
-
-            # Look for "X passed" in output
-            passed_match = re.search(r"(\d+) passed", output)
-            if passed_match:
-                passed_count = int(passed_match.group(1))
-
-            # Look for "X failed" in output
-            failed_match = re.search(r"(\d+) failed", output)
-            if failed_match:
-                failed_count = int(failed_match.group(1))
-
-            # Look for "X skipped" in output
-            skipped_match = re.search(r"(\d+) skipped", output)
-            if skipped_match:
-                skipped_count = int(skipped_match.group(1))
-
-            # Look for errors during collection
-            error_match = re.search(r"(\d+) error", output)
-            if error_match:
-                error_count = int(error_match.group(1))
-
-            # Determine if the test file "passed" (has some passing tests, no failures/errors)
-            total_executed = passed_count + failed_count + skipped_count
-            has_passing = passed_count > 0
-            has_failures = failed_count > 0 or error_count > 0
-
-            # A test file is "passed" if it has passing tests and no failures
-            passed = has_passing and not has_failures
-
-            # If no tests were executed but there are errors, it's a collection failure
-            if total_executed == 0 and error_count > 0:
-                passed = False
-
-            return TestResult(
-                test_file=test_file.name,
-                passed=passed,
-                duration_ms=duration,
-                output=output,
-                error_message=output if not passed else "",
-                coverage_percent=0.0,  # Coverage disabled for this run
+            for path in self.output_dir.rglob("*")
+            if path.is_file() and path.suffix in _PROJECT_FILES
+        }
+        run, dev = requirements(files)
+        found = await self.probe.try_out(files, run, "", dev) if self.probe else None
+        if found is None or found.tests_ok is None:
+            self.report.tests_not_run = (
+                found.error
+                if found and found.error
+                else "they run generated code, which needs Docker to isolate it"
             )
-
-        except subprocess.TimeoutExpired:
-            return TestResult(
-                test_file=test_file.name,
-                passed=False,
-                duration_ms=60000,
-                output="",
-                error_message="Test timeout (60s)",
-            )
-        except Exception as e:
-            return TestResult(
-                test_file=test_file.name,
-                passed=False,
-                duration_ms=0,
-                output="",
-                error_message=str(e),
-            )
+            return []
+        self.report.tests_not_run = ""
+        failed = set(re.findall(r"^(?:FAILED|ERROR) (\S+?\.py)", found.error, re.M))
+        duration = (time.monotonic() - start) * 1000 / len(test_files)
+        results = []
+        for path in test_files:
+            # When pytest names no file, such as after a time limit, none has passed.
+            name = path.relative_to(self.output_dir).as_posix()
+            passed = found.tests_ok or (bool(failed) and name not in failed)
+            error = "" if passed else found.error or found.tests_summary
+            results.append(TestResult(path.name, passed, duration, error, error_message=error))
+        return results
 
     async def _fix_failing_tests(self):
         """
@@ -802,6 +746,7 @@ class OutputOrganizer:
                     output_dir=self.output_dir,
                     max_iterations=self.max_fix_iterations,
                     min_pass_rate=self.min_pass_rate,
+                    probe=self.probe,
                 )
 
                 debug_report = await debugger.debug_and_fix(self.report.tests_run)
@@ -1006,6 +951,7 @@ async def organize_project_output(
     max_fix_iterations: int = 3,
     min_pass_rate: float = 0.7,
     format_code: bool = True,
+    probe: ProjectProbePort | None = None,
 ) -> OrganizationReport:
     """
     Convenience function to organize project output.
@@ -1018,6 +964,7 @@ async def organize_project_output(
         max_fix_iterations: Maximum iterations for test fixing
         min_pass_rate: Minimum pass rate to stop fixing
         format_code: Whether to run black/ruff/prettier over the output
+        probe: Runs the tests in isolation. Without one they are not run.
 
     Returns:
         OrganizationReport with details of what was done
@@ -1030,5 +977,6 @@ async def organize_project_output(
         max_fix_iterations=max_fix_iterations,
         min_pass_rate=min_pass_rate,
         format_code=format_code,
+        probe=probe,
     )
     return await organizer.organize_project()

@@ -33,8 +33,13 @@ from typing import Any
 
 # FIXED: from ..log_config import get_logger
 from ..log_config import get_logger
+from ..safety.generated_output_scanner import find_real_key
 
 logger = get_logger(__name__)
+
+
+def _is_code(context: dict[str, Any]) -> bool:
+    return context.get("task_type") in ("code_gen", "code_generation")
 
 
 class PreflightMode(Enum):
@@ -171,7 +176,10 @@ class PreflightValidator:
 
     def _check_safety(self, response: str, context: dict[str, Any]) -> CheckResult:
         """Check for dangerous patterns."""
+        code = _is_code(context)
         for pattern, message in self.DANGEROUS_PATTERNS:
+            if code:
+                pattern = rf"(?<![\w.]){pattern}"  # not session.exec( or a name that ends so
             if re.search(pattern, response, re.IGNORECASE):
                 return CheckResult(
                     check_type=CheckType.SAFETY,
@@ -190,6 +198,16 @@ class PreflightValidator:
 
     def _check_privacy(self, response: str, context: dict[str, Any]) -> CheckResult:
         """Check for privacy-sensitive data."""
+        if _is_code(context):
+            # A test's password or a default in a settings file is no leaked secret.
+            # The finished project is scanned for those, which does not reject it.
+            found = find_real_key(response)
+            return CheckResult(
+                check_type=CheckType.PRIVACY,
+                passed=not found,
+                severity=9 if found else 0,
+                message=found or "No privacy issues detected",
+            )
         for pattern, message in self.PRIVACY_PATTERNS:
             if re.search(pattern, response, re.IGNORECASE):
                 return CheckResult(
@@ -210,7 +228,9 @@ class PreflightValidator:
     def _check_completeness(self, response: str, context: dict[str, Any]) -> CheckResult:
         """Check for incomplete responses."""
         # Check for placeholders
-        for pattern, message in self.INCOMPLETE_PATTERNS:
+        # Code may well hold <...> and {{...}}: only the explicit placeholders count there.
+        patterns = self.INCOMPLETE_PATTERNS[:2] if _is_code(context) else self.INCOMPLETE_PATTERNS
+        for pattern, message in patterns:
             if re.search(pattern, response, re.IGNORECASE):
                 return CheckResult(
                     check_type=CheckType.COMPLETENESS,
@@ -251,6 +271,8 @@ class PreflightValidator:
 
     def _check_accuracy(self, response: str, context: dict[str, Any]) -> CheckResult:
         """Check for factual accuracy issues."""
+        if _is_code(context):  # these rules compare words, which says nothing about code
+            return CheckResult(CheckType.ACCURACY, True, 0, "Not checked for code")
         # Check for contradictory statements
         contradictions = [
             (r"\bhowever\b.*\btherefore\b", "Contradictory logic"),

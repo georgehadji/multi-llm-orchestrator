@@ -95,17 +95,19 @@ class TestBuildCheck:
 
     @pytest.mark.asyncio
     async def test_passes_importable_code(self):
+        from orchestrator.infrastructure.sandboxes import SubprocessSandbox
         from orchestrator.infrastructure.verification_checks import _make_build_check
 
-        check = _make_build_check()
+        check = _make_build_check(SubprocessSandbox())
         ok, reason = await check.run("def foo(): return 42")
         assert ok is True
 
     @pytest.mark.asyncio
     async def test_fails_runtime_error(self):
+        from orchestrator.infrastructure.sandboxes import SubprocessSandbox
         from orchestrator.infrastructure.verification_checks import _make_build_check
 
-        check = _make_build_check()
+        check = _make_build_check(SubprocessSandbox())
         ok, reason = await check.run("raise RuntimeError('boom')")
         assert ok is False
         assert "RuntimeError" in reason

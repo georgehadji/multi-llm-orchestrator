@@ -24,9 +24,10 @@ import textwrap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
-from ..domain.verification import GENERATED_CODE_ENV
+from .sandboxes import resolve_sandbox
 
 if TYPE_CHECKING:
+    from ..domain.ports import SandboxPort
     from orchestrator.application.verification_gate import VerificationCheck
 
 logger = logging.getLogger("orchestrator.infrastructure.verification_checks")
@@ -270,7 +271,16 @@ def _make_lint_check() -> VerificationCheck:
         if source is None:
             return True, ""
         returncode, stdout, stderr = await _run_command(
-            [sys.executable, "-m", "ruff", "check", "--stdin-filename", "verify.py", "-"],
+            [
+                sys.executable,
+                "-m",
+                "ruff",
+                "check",
+                "--isolated",
+                "--stdin-filename",
+                "verify.py",
+                "-",
+            ],
             # Taking the code out of its fence dropped the last newline (W292).
             input_text=source.rstrip("\n") + "\n",
         )
@@ -283,6 +293,11 @@ def _make_lint_check() -> VerificationCheck:
     return make_check_adapter(
         name="lint", run=_check, command="ruff check --stdin-filename verify.py -"
     )
+
+
+# No config file: the settings of the folder that the orchestrator was started in are
+# not those of the code. Its libraries are not installed here either.
+_MYPY_OPTIONS = ("--config-file=", "--ignore-missing-imports", "--show-error-codes")
 
 
 def _make_type_check() -> VerificationCheck:
@@ -309,7 +324,7 @@ def _make_type_check() -> VerificationCheck:
 
         try:
             returncode, stdout, stderr = await _run_command(
-                [sys.executable, "-m", "mypy", "--show-error-codes", tmp_path],
+                [sys.executable, "-m", "mypy", *_MYPY_OPTIONS, tmp_path],
                 timeout=mypy_timeout,
             )
             if returncode in (0, -2):  # 0 = clean, -2 = not found
@@ -323,42 +338,41 @@ def _make_type_check() -> VerificationCheck:
     )
 
 
-def _make_build_check() -> VerificationCheck:
+def _make_build_check(sandbox: SandboxPort | None = None) -> VerificationCheck:
     """Check artifact can be imported, which executes its import-level code.
 
-    The import runs in the subprocess sandbox, without the user's API keys or
-    home folder in its environment: the code was written by a model and nobody has
-    read it yet. This tier is not a full barrier. Code that looks for them can
-    still read the user's files and, on Linux, the parent's /proc entry.
+    The import runs in Docker, or not at all: the code was written by a model and
+    nobody has read it yet.
     """
-    from .sandboxes import SubprocessSandbox
 
     async def _check(artifact: str) -> tuple[bool, str]:
         source = _python_source(artifact)
         if source is None:
             return True, ""
         try:
-            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-                (Path(td) / "_verify_target.py").write_text(source, encoding="utf-8")
-                returncode, _, stderr = await SubprocessSandbox().exec(
-                    [sys.executable, "-c", "import _verify_target"],
-                    cwd=Path(td),
-                    env={name: "" for name in os.environ if name.upper() not in GENERATED_CODE_ENV},
-                    timeout_s=10.0,
-                )
-        except Exception as exc:
-            return False, f"{type(exc).__name__}: {exc}"
+            box = sandbox or await asyncio.to_thread(resolve_sandbox, tier="docker")
+        except RuntimeError:
+            return True, "not checked: running generated code needs Docker"
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            (Path(td) / "_verify_target.py").write_text(source, encoding="utf-8")
+            returncode, _, stderr = await box.exec(
+                ["python", "-c", "import _verify_target"], cwd=Path(td), timeout_s=60.0
+            )
         if returncode == 0:
             return True, ""
         error = stderr.strip().splitlines()[-1] if stderr.strip() else "Import failed"
-        if error.startswith("ModuleNotFoundError"):
-            # The project's own libraries and files are not in this environment, so
-            # this says nothing about the code. The assembled project is checked later.
+        if returncode in _DOCKER_FAILED or error.startswith("ModuleNotFoundError"):
+            # Either the code never ran, or it needs the project's own libraries and
+            # files, which are not in this container. The finished project is tried
+            # out with both later.
             return True, f"not checked: {error}"
         return False, error
 
-    return make_check_adapter(name="build", run=_check, command="subprocess_import(<verify>)")
+    return make_check_adapter(name="build", run=_check, command="docker_import(<verify>)")
 
+
+# A time limit, and the exit codes of docker run when the command did not start.
+_DOCKER_FAILED = {-1, 125, 126, 127}
 
 _DANGEROUS_BUILTINS: dict[str, str] = {
     "eval": "eval() can execute arbitrary code",

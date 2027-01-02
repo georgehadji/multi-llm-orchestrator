@@ -60,6 +60,7 @@ if TYPE_CHECKING:
 from ..api_clients import UnifiedClient
 from ..budget import Budget
 from ..domain.ports import (
+    ProjectProbePort,
     CachePort,
     EventPort,
     HookRegistryPort,
@@ -193,6 +194,13 @@ def _wire_acr_backend(planner: Any, flags: Any) -> None:
     # else: "off" -> no-op
 
 
+def build_project_probe() -> ProjectProbePort:
+    """Return what installs, starts and tests a generated project. It needs Docker."""
+    from ..infrastructure.sandboxes import DockerProjectProbe
+
+    return DockerProjectProbe()
+
+
 @dataclass
 class ServiceContainer:
     """Holds all wired collaborators for the Orchestrator.
@@ -238,6 +246,7 @@ class ServiceContainer:
     pipeline_executor: Optional[PipelineExecutor] = (
         None  # PipelineExecutor (wired via wire_pipeline_executor)
     )
+    project_probe: Any = None  # tries a finished project out in Docker
     constitution_gate: Optional[ConstitutionGate] = (
         None  # ConstitutionGate (optional, phase -1 stage)
     )
@@ -1136,6 +1145,7 @@ class ServiceContainer:
             skill_store=skill_store,
             snapshotter=snapshotter,
             constitution_gate=constitution_gate,
+            project_probe=build_project_probe(),
         )
 
 

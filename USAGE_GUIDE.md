@@ -1487,7 +1487,19 @@ model that writes the tests. The step runs only in Docker, with an image that ha
 log says so, and the code is never run directly on your machine for it; `ORCH_SANDBOX_TIER` does not
 change this. Libraries the code imports must be in the image, or its tests cannot run.
 A file that imports other files of the project cannot be tested alone, so only reviews judge it.
-Set `tdd_first: false` to switch the step off.
+Set `tdd_first: false` to switch the step off. A project with a file plan (next paragraph) does
+not use the step: its tests are files of the plan.
+
+**One project, many files.** For a Python project (`--file` and `--project --raw-tasks`) the plan
+gives every code task one file, such as `app/routers/tasks.py`, and each task is told about all of
+them. After the last task the files are checked against each other. Then, if Docker runs, the
+project's libraries are installed in an image, the server is started and the project's tests are
+run, without network access and without your keys. What fails goes back to the model that wrote the
+file, up to three times and within the budget. The output folder holds the project itself, with
+`requirements.txt`, a `Dockerfile` and a `README.md` that says how to start it. `PROJECT CHECK` at
+the end of the run, the README and `delivery` in `summary.json` say whether it installs, starts and
+passes its tests. The command exits with 1 when it does not. Without Docker nothing is started, and
+the check says that.
 
 ### 3. Export Metrics for Analysis
 

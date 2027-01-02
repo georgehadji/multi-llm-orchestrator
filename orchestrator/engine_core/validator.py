@@ -230,7 +230,18 @@ class TaskValidator:
 
         try:
             rev_prompt, rev_system = (revision_prompt_builder or RevisionPrompt).build(
-                task.prompt, critique_text, task.type.value
+                "\n\n".join(
+                    filter(
+                        None,
+                        [
+                            str(task.context or ""),
+                            task.prompt,
+                            f"[Your previous response]\n{output}",
+                        ],
+                    )
+                ),
+                critique_text,
+                task.type.value,
             )
 
             gen_response = await self._client.call(
@@ -249,8 +260,7 @@ class TaskValidator:
             failed_score = 0.0 if pf_result.action == PreflightAction.BLOCK else score
             return output, failed_score, pf_result
 
-        # The revision prompt does not contain the original, so the reply can be empty
-        # or not an answer at all. It must not replace output that was valid.
+        # The reply can be empty or not an answer at all. It must not replace output that was valid.
         unusable = not (revised_output and revised_output.strip()) or (
             await hard_validator_failures(task, revised_output)
             and not await hard_validator_failures(task, output)

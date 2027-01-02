@@ -54,7 +54,9 @@ async def run(tmp_path, monkeypatch):
                 kind, text = "repair", repaired
             elif "Adversarial code reviewer" in system:
                 kind, text = "score", '{"score": 0.95, "issues": []}'
-            elif "write add" in prompt and "def add" not in prompt:  # a review shows the code
+            elif "write add" in prompt and (
+                "def add" not in prompt or "[Your previous response]" in prompt
+            ):  # a review shows the code too
                 kind, text = "code", code
             else:
                 kind, text = "other", "fine"
@@ -104,8 +106,8 @@ async def test_failing_code_is_repaired_until_the_tests_pass(run):
 
 
 async def test_a_later_revision_that_breaks_the_tests_is_dropped(run):
-    """Preflight asks for a rewrite of short answers; the scripted one is wrong again."""
-    result, calls, _ = await run(code=BAD)
+    """Preflight asks for a rewrite of an answer with a placeholder; the new one is wrong."""
+    result, calls, _ = await run(code=BAD, repaired=GOOD.replace("a + b", "a + b  # [TODO] docs"))
     assert _kinds(calls).count("code") == 2
     assert "return a + b" in result.output
     assert (result.tests_passed, result.tests_total) == (1, 1)
