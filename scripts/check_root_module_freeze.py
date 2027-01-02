@@ -98,7 +98,6 @@ BASELINE: set[str] = {
     "copy_generator.py",
     "cost.py",
     "dashboard.py",
-    "dashboard_bridge.py",
     "data_sources.py",
     "database_generator.py",
     "dependency_scanner.py",

@@ -48,6 +48,7 @@ from orchestrator.state_mgmt.resume_detector import (
     _score_candidates,
 )
 from orchestrator.visualization import DagRenderer
+from orchestrator.config import BudgetDefaults
 
 logger = logging.getLogger("orchestrator.cli")
 
@@ -108,10 +109,17 @@ def run() -> None:
     parser.add_argument("--project", "-p", type=str, help="Project description")
     parser.add_argument("--criteria", "-c", type=str, help="Success criteria")
     parser.add_argument(
-        "--budget", "-b", type=float, default=8.0, help="Max budget in USD (default: 8.0)"
+        "--budget",
+        "-b",
+        type=float,
+        default=BudgetDefaults.MAX_USD_DEFAULT,
+        help="Max budget in USD (default: %(default)s)",
     )
     parser.add_argument(
-        "--time", type=float, default=5400, help="Max time in seconds (default: 5400)"
+        "--time",
+        type=float,
+        default=BudgetDefaults.MAX_TIME_SECONDS_DEFAULT,
+        help="Max time in seconds (default: %(default)s)",
     )
     parser.add_argument(
         "--project-id", type=str, default="", help="Project ID (auto-generated if empty)"

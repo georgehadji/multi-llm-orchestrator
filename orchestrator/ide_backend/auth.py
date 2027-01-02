@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 
 from orchestrator.domain.security import Permission, Principal
 from orchestrator.safety.api_keys import get_key_store
+from ..crosscutting.env import env_enabled
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -43,8 +44,6 @@ __all__ = [
 ]
 
 AUTH_REQUIRED_ENV = "ORCHESTRATOR_IDE_AUTH_REQUIRED"
-
-_TRUTHY = frozenset({"1", "true", "yes", "on"})
 
 #: The principal every request gets when authentication is off. A real id, so
 #: sessions created in dev have a real owner rather than an empty one.
@@ -69,7 +68,7 @@ class AuthError(Exception):
 
 
 def auth_required() -> bool:
-    return os.getenv(AUTH_REQUIRED_ENV, "").strip().lower() in _TRUTHY
+    return env_enabled(AUTH_REQUIRED_ENV)
 
 
 def bearer_token(headers: Mapping[str, str]) -> str | None:

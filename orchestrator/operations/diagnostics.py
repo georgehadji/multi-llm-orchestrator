@@ -27,6 +27,7 @@ from ..log_config import get_logger
 
 # FIXED: from ..models import Model
 from ..models import Model
+from ..crosscutting.paths import CACHE_HOME_ENV, cache_root
 
 logger = get_logger(__name__)
 
@@ -172,13 +173,13 @@ class SystemDiagnostic:
             self.checks_passed += 1
 
         # Check optional vars
-        if not os.getenv("ORCHESTRATOR_CACHE_DIR"):
+        if not os.getenv(CACHE_HOME_ENV):
             self.issues.append(
                 Issue(
                     component="environment",
-                    description="ORCHESTRATOR_CACHE_DIR not set. Using default.",
+                    description=f"{CACHE_HOME_ENV} not set. Using {cache_root()}.",
                     severity=Severity.INFO,
-                    suggested_fix="Optional: Set ORCHESTRATOR_CACHE_DIR=~/.orchestrator_cache",
+                    suggested_fix=f"Optional: set {CACHE_HOME_ENV} to keep caches and logs elsewhere.",
                 )
             )
 

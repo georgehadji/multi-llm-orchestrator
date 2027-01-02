@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ..config import BudgetDefaults
+
 # ANSI colours (gracefully degraded on Windows without colorama)
 try:
     import colorama
@@ -56,7 +58,7 @@ def _print_divider() -> None:
 
 
 async def run_chat(
-    budget: float = 8.0,
+    budget: float = BudgetDefaults.MAX_USD_DEFAULT,
     dry_run: bool = False,
     output_dir: str = "",
 ) -> None:

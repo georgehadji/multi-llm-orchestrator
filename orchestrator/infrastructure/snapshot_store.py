@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from ..domain.ports import SnapshotPort
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ logger = logging.getLogger(__name__)
 
 def default_snapshot_dir() -> str:
     """Return default snapshot storage directory."""
-    return str(Path.home() / ".orchestrator_cache" / "snapshots")
+    return str(cache_root() / "snapshots")
 
 
 # ── Git-backed snapshot store (primary) ──────────────────────────────────────

@@ -56,7 +56,7 @@ dev = [
     "pytest-asyncio>=0.21,<1.0",
     "pytest-xdist>=3.3,<4.0",
     "pytest-json-report>=1.5,<2.0",  # F-7: machine-readable test output
-    "black>=23.7,<25.0",
+    "black==26.1.0",  # CI installs this exact version; another one formats differently
     "ruff>=0.1.0,<1.0",
     "mypy>=1.5,<2.0",
     "pre-commit>=3.4,<4.0",
@@ -108,10 +108,10 @@ preflight = "orchestrator.engine_core.stages.preflight:PreflightStage"
 self_consistency = "orchestrator.engine_core.stages.self_consistency:EnhancedSelfConsistencyStage"
 
 [project.urls]
-Homepage = "https://github.com/gchatz22/multi-llm-orchestrator"
-Repository = "https://github.com/gchatz22/multi-llm-orchestrator"
-Documentation = "https://github.com/gchatz22/multi-llm-orchestrator/blob/main/README.md"
-Issues = "https://github.com/gchatz22/multi-llm-orchestrator/issues"
+Homepage = "https://github.com/georgehadji/multi-llm-orchestrator"
+Repository = "https://github.com/georgehadji/multi-llm-orchestrator"
+Documentation = "https://github.com/georgehadji/multi-llm-orchestrator/blob/master/README.md"
+Issues = "https://github.com/georgehadji/multi-llm-orchestrator/issues"
 
 [tool.hatch.version]
 path = "orchestrator/__init__.py"
@@ -281,7 +281,7 @@ module = [
     "orchestrator.frontend_security",
     "orchestrator.ab_testing",
     "orchestrator.adaptive_templates",
-    "orchestrator.app_store_validator",
+    "orchestrator.appbuilder.store_validator",
     "orchestrator.output_organizer",
     "orchestrator.output_writer",
     "orchestrator.component_library",
@@ -383,13 +383,3 @@ directory = "coverage_html"
 exclude_dirs = ["tests", "docs"]
 skips = ["B101"]  # Skip assert_used warnings in non-test code
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# Semantic Versioning
-# ═══════════════════════════════════════════════════════════════════════════════
-[tool.bumpversion]
-current_version = "1.2.0"
-commit = true
-tag = true
-
-[[tool.bumpversion.files]]
-filename = "orchestrator/__init__.py"

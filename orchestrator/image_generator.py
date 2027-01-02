@@ -23,6 +23,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import List, Dict, Optional, Any
 from enum import Enum
+from .constants import OPENROUTER_API_BASE
 
 # ═══════════════════════════════════════════════════════════════════
 # IMMUTABLE DATA CLASSES
@@ -391,7 +392,7 @@ class OpenRouterImageFactory(ImageProviderFactory):
         """
         return ImageGenerator(
             model_id=model_id or "recraft/recraftv3",
-            api_endpoint="https://openrouter.ai/api/v1/images/generate",
+            api_endpoint=f"{OPENROUTER_API_BASE}/images/generate",
             cost_per_mp=0.03,
         )
 

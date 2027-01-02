@@ -34,6 +34,7 @@ import aiosqlite
 
 from ..models import Model, Task, TaskType
 from .semantic_cache import SemanticCache
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.cache_optimizer")
 
@@ -52,9 +53,7 @@ class CacheConfig:
     l1_ttl_seconds: int = 3600  # 1 hour
 
     # L2 Disk Cache
-    l2_db_path: Path = field(
-        default_factory=lambda: Path.home() / ".orchestrator_cache" / "cache_l2.db"
-    )
+    l2_db_path: Path = field(default_factory=lambda: cache_root() / "cache_l2.db")
     l2_ttl_hours: int = 24
     l2_max_size_mb: int = 1000
     l2_compression_threshold: int = 1000  # Compress responses > 1KB

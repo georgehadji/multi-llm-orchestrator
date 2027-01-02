@@ -15,6 +15,8 @@ from dataclasses import dataclass
 
 from .goal import Goal, SubGoal, Plan
 
+from .goal import SubGoal
+
 logger = logging.getLogger("orchestrator.planning.decomposer")
 
 MAX_DEPTH = 4
@@ -89,24 +91,6 @@ class GoalDecomposer:
             return results
 
         return [goal]
-
-
-class SubGoal:
-    """A single sub-goal within a plan."""
-
-    def __init__(
-        self,
-        id: str,
-        description: str,
-        is_atomic: bool = False,
-        agent_role: str = "",
-        depends_on: list[str] = None,
-    ):
-        self.id = id
-        self.description = description
-        self.is_atomic = is_atomic
-        self.agent_role = agent_role
-        self.depends_on = depends_on or []
 
 
 class Goal:

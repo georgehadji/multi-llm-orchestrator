@@ -18,6 +18,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ class RestorePointManager:
     """
 
     def __init__(self, storage_dir: str | None = None):
-        self._dir = Path(storage_dir or Path.home() / ".orchestrator_cache" / "restore_points")
+        self._dir = Path(storage_dir or cache_root() / "restore_points")
         self._dir.mkdir(parents=True, exist_ok=True)
         self._points: list[RestorePoint] = []
         self._load()

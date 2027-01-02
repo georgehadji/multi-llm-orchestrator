@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..config import BudgetDefaults
+
 
 def execute(args) -> int:
     """Handle the 'chat' subcommand — launch the interactive session."""
@@ -11,7 +13,7 @@ def execute(args) -> int:
 
     asyncio.run(
         run_chat(
-            budget=getattr(args, "budget", 8.0),
+            budget=getattr(args, "budget", BudgetDefaults.MAX_USD_DEFAULT),
             dry_run=getattr(args, "dry_run", False),
             output_dir=getattr(args, "output_dir", ""),
         )
@@ -29,8 +31,8 @@ def register(subparsers) -> None:
         "--budget",
         "-b",
         type=float,
-        default=8.0,
-        help="Max LLM budget in USD for the build (default: 8.0)",
+        default=BudgetDefaults.MAX_USD_DEFAULT,
+        help="Max LLM budget in USD for the build (default: %(default)s)",
     )
     p.add_argument(
         "--output-dir",

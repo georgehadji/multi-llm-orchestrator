@@ -8,6 +8,7 @@
   "creative_writing": 4096,
   "data_extraction": 2048,
   "summarization": 1024,
+  "evaluation": 2048,
   "testing": {
     "max_repair_iterations": 5,
     "suite_timeout_s": 120,

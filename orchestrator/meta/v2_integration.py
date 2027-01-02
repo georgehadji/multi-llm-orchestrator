@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from typing import TYPE_CHECKING
+from ..crosscutting.paths import cache_root
 
 if TYPE_CHECKING:
     from ..events.ab_testing import ABTestingEngine, Recommendation
@@ -171,7 +172,7 @@ class MetaOptimizationV2:
 
     def _get_storage_path(self) -> Path:
         """Get storage path."""
-        return self.config.storage_path or (Path.home() / ".orchestrator_cache" / "meta_v2")
+        return self.config.storage_path or (cache_root() / "meta_v2")
 
     async def record_project_completion(self, trajectory: ProjectTrajectory):
         """

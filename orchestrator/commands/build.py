@@ -11,6 +11,7 @@ from pathlib import Path
 from ..app_builder import AppBuilder
 from ..budget import Budget
 from ._path_utils import resolve_allowed_path
+from ..config import BudgetDefaults
 
 
 def register(subparsers) -> None:
@@ -43,7 +44,12 @@ def execute(args) -> None:
             app_type_override=args.app_type or None,
             docker=args.docker,
             budget=(
-                Budget(max_usd=_budget, max_time_seconds=_time if _time is not None else 5400.0)
+                Budget(
+                    max_usd=_budget,
+                    max_time_seconds=(
+                        _time if _time is not None else BudgetDefaults.MAX_TIME_SECONDS_DEFAULT
+                    ),
+                )
                 if _budget is not None
                 else None
             ),

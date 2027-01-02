@@ -57,6 +57,7 @@ from typing import Any
 from ..budget import Budget
 from ..models import Model, TaskType, get_provider
 from ..policy import JobSpec, Policy, PolicySet
+from ..config import BudgetDefaults
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Public result type
@@ -124,8 +125,8 @@ def load_project_file(path: str | Path) -> ProjectFileResult:
         raise ValueError(f"'{path}': 'criteria' field is required")
 
     # ── Budget ────────────────────────────────────────────────────────────────
-    budget_usd = float(raw.get("budget_usd", 8.0))
-    time_seconds = float(raw.get("time_seconds", 5400.0))
+    budget_usd = float(raw.get("budget_usd", BudgetDefaults.MAX_USD_DEFAULT))
+    time_seconds = float(raw.get("time_seconds", BudgetDefaults.MAX_TIME_SECONDS_DEFAULT))
     budget = Budget(max_usd=budget_usd, max_time_seconds=time_seconds)
 
     # ── Misc CLI-level settings ───────────────────────────────────────────────

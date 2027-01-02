@@ -40,6 +40,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from ..crosscutting.paths import cache_root
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -49,7 +50,7 @@ logger = logging.getLogger("orchestrator.safety.guardrails")
 # Kill-switch files live beside the rest of this project's local state rather than
 # in world-writable /tmp. Resolved at import so GuardrailConfig's field defaults
 # are plain strings, as they were before.
-_STATE_DIR = Path.home() / ".orchestrator_cache"
+_STATE_DIR = cache_root()
 
 
 @dataclass

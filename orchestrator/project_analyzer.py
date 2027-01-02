@@ -31,6 +31,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 from .knowledge_base import KnowledgeType, get_knowledge_base
+from .architecture_advisor import _get_nexus_search
 from .log_config import get_logger
 from .quality_control import QualityController, TestLevel
 
@@ -38,18 +39,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 logger = get_logger(__name__)
-
-
-# Nexus Search integration for security checks
-def _get_nexus_search():
-    """Lazy import of Nexus Search for security vulnerability checks."""
-    try:
-        from orchestrator.nexus_search import SearchSource
-        from orchestrator.nexus_search import search as nexus_search
-
-        return nexus_search, SearchSource
-    except ImportError:
-        return None, None
 
 
 class SuggestionPriority(Enum):

@@ -14,6 +14,8 @@ import asyncio
 import time
 from dataclasses import dataclass, field
 
+from .config import BudgetDefaults
+
 # ─────────────────────────────────────────────
 # Budget partitioning (soft caps)
 # ─────────────────────────────────────────────
@@ -41,8 +43,8 @@ class Budget:
     when multiple concurrent tasks check budget simultaneously.
     """
 
-    max_usd: float = 8.0
-    max_time_seconds: float = 5400.0  # 90 min
+    max_usd: float = BudgetDefaults.MAX_USD_DEFAULT
+    max_time_seconds: float = BudgetDefaults.MAX_TIME_SECONDS_DEFAULT
     spent_usd: float = 0.0
     start_time: float = field(default_factory=time.time)
     # FIX-RESUME-001: Track original start time for elapsed time calculation when resuming

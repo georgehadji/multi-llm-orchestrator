@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from .meta_orchestrator import StrategyProposal
+from .crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.hitl")
 
@@ -263,9 +264,7 @@ class NotificationService:
         storage_path: Path | None = None,
     ):
         self.channels = channels
-        self._storage_path = storage_path or (
-            Path.home() / ".orchestrator_cache" / "hitl_notifications"
-        )
+        self._storage_path = storage_path or (cache_root() / "hitl_notifications")
         self._storage_path.mkdir(parents=True, exist_ok=True)
 
     async def notify(self, request: ApprovalRequest) -> list[str]:
@@ -342,7 +341,7 @@ class AuditLogger:
     """
 
     def __init__(self, storage_path: Path | None = None):
-        self._storage_path = storage_path or (Path.home() / ".orchestrator_cache" / "hitl_audit")
+        self._storage_path = storage_path or (cache_root() / "hitl_audit")
         self._storage_path.mkdir(parents=True, exist_ok=True)
         self._audit_file = self._storage_path / "audit_log.jsonl"
         self._secret = hashlib.sha256(str(time.time()).encode()).hexdigest()[:16]
@@ -481,7 +480,7 @@ class HITLWorkflow:
 
     def _get_storage_path(self) -> Path:
         """Get storage path."""
-        return self.config.storage_path or (Path.home() / ".orchestrator_cache" / "hitl")
+        return self.config.storage_path or (cache_root() / "hitl")
 
     def _persist_request(self, request: ApprovalRequest):
         """Persist request to disk."""

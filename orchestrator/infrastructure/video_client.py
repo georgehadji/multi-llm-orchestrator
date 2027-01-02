@@ -33,11 +33,11 @@ from typing import Any
 import httpx
 
 from ..domain.model_registry import ModelRegistry
+from ..constants import OPENROUTER_API_BASE as OPENROUTER_BASE
 
 logger = logging.getLogger("orchestrator.infrastructure.video_client")
 
 DEFAULT_MODEL = "google/veo-3.1-fast"
-OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 MAX_RETRIES = 2
 # Video generation is slow — allow well beyond the image-gen timeout.
 TIMEOUT = 240

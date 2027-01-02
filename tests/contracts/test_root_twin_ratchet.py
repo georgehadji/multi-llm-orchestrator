@@ -28,7 +28,6 @@ PACKAGE = Path(__file__).resolve().parents[2] / "orchestrator"
 ALLOWLIST: frozenset[str] = frozenset(
     {
         "adaptive_router.py",
-        "ara_integration.py",
         "architecture_advisor.py",
         "architecture_rules.py",
         "assembler.py",
@@ -39,7 +38,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "concurrency_controller.py",
         "config.py",
         "control_plane.py",
-        "dashboard_bridge.py",
         "deployment_feedback.py",
         "design_system.py",
         "enhancer.py",
@@ -64,7 +62,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "session_watcher.py",
         "swiftstack_integration.py",
         "transfer_learning.py",
-        "website_generator.py",
     }
 )
 

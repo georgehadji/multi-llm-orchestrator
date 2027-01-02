@@ -47,6 +47,7 @@ from .meta.orchestrator import (
     StrategyProposal,
     StrategyType,
 )
+from .crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.transfer")
 
@@ -682,9 +683,7 @@ class TransferLearningEngine:
     ):
         self.archive = archive
 
-        self._storage_path = storage_path or (
-            Path.home() / ".orchestrator_cache" / "transfer_learning"
-        )
+        self._storage_path = storage_path or (cache_root() / "transfer_learning")
         self._storage_path.mkdir(parents=True, exist_ok=True)
 
         # Initialize components

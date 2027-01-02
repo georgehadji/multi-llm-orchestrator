@@ -30,11 +30,11 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from ..constants import OPENROUTER_API_BASE as OPENROUTER_BASE
 
 logger = logging.getLogger("orchestrator.infrastructure.image_client")
 
 DEFAULT_MODEL = "google/gemini-3.1-flash-image"
-OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 MAX_RETRIES = 2
 TIMEOUT = 60
 

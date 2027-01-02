@@ -71,7 +71,7 @@ class JobSpecV2:
     metrics: list[str] = field(default_factory=list)
     task_tree: list[dict] = field(default_factory=list)
     # Backward-compatibility
-    budget: Budget = field(default_factory=lambda: Budget(max_usd=8.0))
+    budget: Budget = field(default_factory=Budget)
     policy_set: PolicySet = field(default_factory=PolicySet)
 
 

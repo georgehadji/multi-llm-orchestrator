@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 from .models import Model, TaskType, get_provider
 from .optimization import GreedyBackend, OptimizationBackend
 from .policy import ModelProfile, Policy, RateLimit
+from .domain.token_estimates import TYPICAL_INPUT_TOKENS, TYPICAL_OUTPUT_TOKENS
 
 if TYPE_CHECKING:
     from .cost import CostPredictor
@@ -137,29 +138,6 @@ class RateLimitTracker:
             return False
 
         return True
-
-
-# ── Typical token volumes per task type ───────────────────────────────────────
-# Used to estimate cost *before* the call (for budget filtering and scoring).
-# Actual costs are charged via Budget.charge() after the real call completes.
-_TYPICAL_INPUT_TOKENS: dict[TaskType, int] = {
-    TaskType.CODE_GEN: 800,
-    TaskType.CODE_REVIEW: 600,
-    TaskType.REASONING: 700,
-    TaskType.WRITING: 500,
-    TaskType.DATA_EXTRACT: 400,
-    TaskType.SUMMARIZE: 300,
-    TaskType.EVALUATE: 400,
-}
-_TYPICAL_OUTPUT_TOKENS: dict[TaskType, int] = {
-    TaskType.CODE_GEN: 1200,
-    TaskType.CODE_REVIEW: 900,
-    TaskType.REASONING: 900,
-    TaskType.WRITING: 800,
-    TaskType.DATA_EXTRACT: 600,
-    TaskType.SUMMARIZE: 300,
-    TaskType.EVALUATE: 400,
-}
 
 
 class ConstraintPlanner:
@@ -492,8 +470,8 @@ class ConstraintPlanner:
             if predicted > 0:
                 return predicted
         # Static fallback: typical token volumes × per-1M-token pricing
-        input_t = _TYPICAL_INPUT_TOKENS.get(task_type, 500)
-        output_t = _TYPICAL_OUTPUT_TOKENS.get(task_type, 600)
+        input_t = TYPICAL_INPUT_TOKENS.get(task_type, 500)
+        output_t = TYPICAL_OUTPUT_TOKENS.get(task_type, 600)
         return profile.estimate_cost(input_t, output_t)
 
     def _score(self, model: Model, task_type: TaskType) -> float:

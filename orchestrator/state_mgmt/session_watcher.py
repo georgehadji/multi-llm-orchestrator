@@ -44,16 +44,10 @@ from typing import Any
 
 # FIXED: from .log_config import get_logger
 from ..log_config import get_logger
+from ..memory_tier import MemoryTier
+from ..crosscutting.paths import cache_root
 
 logger = get_logger(__name__)
-
-
-class MemoryTier(Enum):
-    """Memory tier based on age."""
-
-    HOT = "hot"  # Days 1-3: Raw JSONL, instant search
-    WARM = "warm"  # Days 4-30: Summarized + embedded
-    COLD = "cold"  # Day 30+: Compressed archive
 
 
 class SessionStatus(Enum):
@@ -165,7 +159,7 @@ class SessionWatcher:
         hot_ttl_days: int = 3,
         warm_ttl_days: int = 30,
     ):
-        self.storage_path = storage_path or Path.home() / ".orchestrator_cache" / "sessions"
+        self.storage_path = storage_path or cache_root() / "sessions"
         self.hot_ttl_days = hot_ttl_days
         self.warm_ttl_days = warm_ttl_days
 

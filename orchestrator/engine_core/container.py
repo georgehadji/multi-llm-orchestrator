@@ -826,7 +826,9 @@ class ServiceContainer:
             from ..infrastructure.sandboxes import resolve_sandbox
             from ..infrastructure.test_runners import build_suite_tools
 
-            sandbox = resolve_sandbox()
+            # Docker or nothing: this runs code that nobody has read. It raises when
+            # Docker is not there, also if ORCH_SANDBOX_TIER asks for a subprocess.
+            sandbox = resolve_sandbox(tier="docker")
             return sandbox, build_suite_tools(sandbox)
 
         tests_first = TestsFirstService(client, budget, selector, build_test_tools)

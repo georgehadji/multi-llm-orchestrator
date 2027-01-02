@@ -20,6 +20,8 @@ from dotenv import load_dotenv
 
 load_dotenv(override=True)
 
+from .config import BudgetDefaults  # noqa: E402  (reads USE_* from the .env loaded above)
+
 logger = logging.getLogger("orchestrator.cli")
 
 # ---------------------------------------------------------------------------
@@ -217,8 +219,8 @@ def _supervisor_subparsers(subparsers) -> None:
         "--budget",
         "-b",
         type=float,
-        default=8.0,
-        help="Max LLM budget in USD for the run (default: 8.0)",
+        default=BudgetDefaults.MAX_USD_DEFAULT,
+        help="Max LLM budget in USD for the run (default: %(default)s)",
     )
     p.add_argument(
         "--db-path",
@@ -235,7 +237,7 @@ def cmd_supervisor(args) -> int:
 
     asyncio.run(
         run_repl(
-            budget=getattr(args, "budget", 8.0),
+            budget=getattr(args, "budget", BudgetDefaults.MAX_USD_DEFAULT),
             db_path=getattr(args, "db_path", "") or None,
         )
     )
