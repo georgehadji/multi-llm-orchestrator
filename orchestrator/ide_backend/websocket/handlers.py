@@ -31,6 +31,16 @@ def setup_websocket_handlers(
 ):
     """Set up WebSocket event handlers."""
 
+    async def broadcast_messages(session_id: str) -> None:
+        # The client replaces its whole list with this one.
+        session = await session_manager.get_session(session_id)
+        if session:
+            await connection_manager.send_to_session(
+                session_id,
+                "messages_update",
+                {"messages": [m.to_dict() for m in session.messages[-10:]]},
+            )
+
     @connection_manager.register_handler("chat_message")
     async def handle_chat_message(data: dict[str, Any], websocket: WebSocket):
         """Handle incoming chat message."""
@@ -51,15 +61,7 @@ def setup_websocket_handlers(
             timestamp=datetime.now().strftime("%H:%M"),
         )
         await session_manager.add_message(session_id, user_message)
-
-        # Broadcast updated messages
-        session = await session_manager.get_session(session_id)
-        if session:
-            await connection_manager.send_to_session(
-                session_id,
-                "messages_update",
-                {"messages": [m.to_dict() for m in session.messages[-10:]]},
-            )
+        await broadcast_messages(session_id)
 
         # Simulate AI response (in production, this would call the orchestrator)
         await asyncio.sleep(0.5)
@@ -76,10 +78,7 @@ def setup_websocket_handlers(
         )
         await session_manager.add_message(session_id, thinking_message)
 
-        # Broadcast thinking state
-        await connection_manager.send_to_session(
-            session_id, "messages_update", {"messages": [thinking_message.to_dict()]}
-        )
+        await broadcast_messages(session_id)
 
         # Simulate processing
         await asyncio.sleep(1.5)
@@ -95,15 +94,11 @@ def setup_websocket_handlers(
                 {"label": "Creating tasks...", "done": True},
             ],
         )
-        # Replace last message
-        session = await session_manager.get_session(session_id)
-        if session and session.messages:
-            session.messages[-1] = completed_message
-            await session_manager._save_session(session)
-
-            await connection_manager.send_to_session(
-                session_id, "messages_update", {"messages": [completed_message.to_dict()]}
-            )
+        # By id: another message may have arrived while this one was being answered.
+        if await session_manager.replace_message(
+            session_id, thinking_message.id, completed_message
+        ):
+            await broadcast_messages(session_id)
 
     @connection_manager.register_handler("session_update")
     async def handle_session_update(data: dict[str, Any], websocket: WebSocket):
