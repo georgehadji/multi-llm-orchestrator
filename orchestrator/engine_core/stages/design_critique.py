@@ -56,6 +56,9 @@ class DesignCritiqueStage:
         if not self._is_design_task(ctx.task):
             return ctx
 
+        if ctx.output.lstrip().startswith("{"):
+            return ctx  # JSON, such as a content brief: there is no design to look at
+
         reviewer = self._resolve_reviewer(ctx)
         if reviewer is None:
             return ctx

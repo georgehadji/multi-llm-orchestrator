@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from html import escape
+from pathlib import Path
 
 _CODE_OR_COMMENT = re.compile(
     r"(<(script|style)\b.*?</\2\s*>)|<!--.*?-->", re.DOTALL | re.IGNORECASE
@@ -91,3 +93,33 @@ def resolve_images(text: str, find: Callable[[str], str | None]) -> str:
     text = _IMAGE.sub(lambda m: find(m.group(1)) or f"{_NO_IMAGE}{m.group(1)}", text)
     text = re.sub(rf"<img\b[^>]*{_NO_IMAGE}[^>]*>", "", text, flags=re.IGNORECASE)
     return re.sub(rf"""url\(\s*["']?{_NO_IMAGE}[\w-]+["']?\s*\)""", "none", text)
+
+
+def add_main_landmark(sections: list[tuple[str, str]]) -> list[str]:
+    """Put the sections in one <main>, so that screen readers can jump to the content.
+
+    A header section before them and a footer after them stay outside.
+    """
+    parts = [html for _, html in sections]
+    if not parts or any(re.search(r"<main\b", html, re.IGNORECASE) for html in parts):
+        return parts
+    outside = ["header" in stem or "nav" in stem or "footer" in stem for stem, _ in sections]
+    if all(outside):
+        return parts
+    first = outside.index(False)
+    last = len(outside) - outside[::-1].index(False)
+    return [*parts[:first], "  <main>", *parts[first:last], "  </main>", *parts[last:]]
+
+
+def write_discovery_files(output_dir: Path, site_url: str) -> None:
+    """robots.txt and sitemap.xml for a one-page site at *site_url*."""
+    (output_dir / "robots.txt").write_text(
+        f"User-agent: *\nAllow: /\nSitemap: {site_url}/sitemap.xml\n", encoding="utf-8"
+    )
+    (output_dir / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"  <url><loc>{escape(site_url)}/</loc></url>\n"
+        "</urlset>\n",
+        encoding="utf-8",
+    )

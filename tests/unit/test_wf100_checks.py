@@ -319,3 +319,26 @@ class TestNoCheckCrashes:
         finding = implementation_for(check_id)(hostile)
         assert finding.check.id == check_id
         assert finding.detail.strip()
+
+
+_ACTION = '<a class="hero__action" href="#contact">Contact the shop</a>'
+
+
+def test_a_styled_action_counts_as_a_button_whatever_its_class_is_called():
+    css = ".hero__action{background:#002fa7;min-height:48px}"
+    assert _run("F2", _ev(_ACTION, styles=css)).status is Status.PASS
+    assert _run("F3", _ev(_ACTION, styles=css)).status is Status.PASS
+    assert _run("F2", _ev(_ACTION, styles=".hero__action{color:red}")).status is Status.FAIL
+
+
+def test_a_hair_salon_is_a_local_business():
+    node = '{"@type":"HairSalon","address":"a","geo":"g"}'
+    finding = _run("E10", _ev(f'<script type="application/ld+json">{node}</script>'))
+    assert finding.detail == "HairSalon JSON-LD is missing telephone"
+
+
+def test_a_button_class_inside_a_longer_name_counts():
+    link = '<a class="contact-button" href="/map">Open the map</a><a href="tel:1">Call us</a>'
+    css = ".contact-button{padding:12px;background:blue}"
+    assert _run("F2", _ev(link, styles=css)).status is Status.PASS
+    assert _run("F2", _ev(link, styles=".contact-text{padding:12px}")).status is Status.FAIL

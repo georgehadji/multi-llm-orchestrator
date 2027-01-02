@@ -11,6 +11,7 @@ import pytest
 
 from orchestrator.design_system import DesignSystem
 from orchestrator.generators import html_sections as hs
+from orchestrator.generators.site_facts import gives_contact
 from orchestrator.generators.website_generator import ClientInfo, WebsiteConfig, WebsiteGenerator
 from orchestrator.quality.preflight import PreflightValidator
 
@@ -186,3 +187,64 @@ def test_the_process_ends_after_a_build():
         env={**os.environ, "OPENROUTER_API_KEY": "sk-test-dummy"},
     )
     assert done.returncode == 0
+
+
+def test_the_content_sits_in_one_main_landmark():
+    parts = [("header", "h"), ("hero", "a"), ("about", "b"), ("footer", "f")]
+    assert [p.strip() for p in hs.add_main_landmark(parts)] == [
+        "h",
+        "<main>",
+        "a",
+        "b",
+        "</main>",
+        "f",
+    ]
+    assert hs.add_main_landmark([("hero", "<main>a</main>")]) == ["<main>a</main>"]
+
+
+async def test_a_site_with_an_address_gets_discovery_files(tmp_path):
+    engine = _Engine(hero=[_HERO], services=[_SERVICES])
+    await _build(tmp_path, engine, site_url="https://gadini.example/")
+    html = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "<main>" in html
+    assert "frame-ancestors" not in html and "X-Frame-Options" not in html
+    assert "https://gadini.example/sitemap.xml" in (tmp_path / "robots.txt").read_text()
+    assert "<loc>https://gadini.example/</loc>" in (tmp_path / "sitemap.xml").read_text()
+
+
+def test_the_design_review_sees_the_whole_section_and_survives_an_empty_score():
+    from orchestrator.design.design_rubric import DefaultDesignRubric
+
+    assert "THE-END" in DefaultDesignRubric().build("brief", "<p>" + "x" * 9000 + "THE-END")
+    assert DefaultDesignRubric.parse_score('{"score": null}') == 0.5
+
+
+async def test_a_content_brief_gets_no_design_review():
+    from orchestrator.engine_core.stages.design_critique import DesignCritiqueStage
+
+    ctx = SimpleNamespace(
+        output='{"tagline": "x"}',
+        task=SimpleNamespace(prompt="Write the brief for a website landing page", target_path=""),
+        reviewer_model="r",
+    )
+    assert await DesignCritiqueStage(client=None).process(ctx) is ctx
+
+
+@pytest.mark.parametrize(
+    ("text", "given"),
+    [
+        ("Call 2310 123 456", True),
+        ("Call +30 2310 123456", True),
+        ("a@b.gr", True),
+        ("Shop", False),
+    ],
+)
+def test_contact_details_are_recognised(text, given):
+    assert gives_contact(text) is given
+
+
+def test_a_section_keeps_its_header_element():
+    """The pattern for <head> also took <header>, and with it the layout that hangs on it."""
+    section = '<section><header class="top"><h2>Services</h2></header><p>x</p></section>'
+    parts = WebsiteGenerator._extract_html_component_parts(section)
+    assert '<header class="top"><h2>Services</h2></header>' in parts["body_inner"]

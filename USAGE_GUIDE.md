@@ -369,6 +369,9 @@ These apply to `website` and `website-batch`.
 - **Only parts that work.** An HTML site has no server, so sections get no contact form or
   newsletter signup unless your description gives an e-mail address for a `mailto:` form. A form
   without a receiver, or a link to a section that does not exist, also gets the site rejected.
+- **Contact details.** Put the phone, e-mail, address and opening hours in `--description`. They
+  are never invented, and the audit refuses a site that gives visitors no way to get in touch.
+  With `--site-url`, the site also gets `robots.txt` and `sitemap.xml`.
 - **Images.** Each section writer knows its image, and only images the page uses are bought.
 - **Testimonials are not a default section.** Add `testimonials` to the sections when the
   description holds real quotes.
