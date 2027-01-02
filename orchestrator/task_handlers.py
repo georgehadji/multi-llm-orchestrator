@@ -134,7 +134,7 @@ class _BaseHandler:
 
     def _get_model(self, task: Task) -> Model:
         """Select model for this task type from ROUTING_TABLE."""
-        return ROUTING_TABLE.get(self.task_type, Model.GPT_4O_MINI)
+        return ROUTING_TABLE[self.task_type][0]
 
     async def _call_llm(
         self,

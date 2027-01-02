@@ -36,6 +36,7 @@ from typing import Any
 
 from orchestrator.log_config import get_logger
 from orchestrator.models import cost_rates
+from orchestrator.domain.step_models import ARCHITECTURE_MODEL, HELPER_CODE_MODEL, HELPER_MODEL
 
 logger = get_logger(__name__)
 
@@ -109,18 +110,18 @@ class SpeculativeGenerator:
     # Default model pairs for speculative execution
     DEFAULT_MODEL_PAIRS = {
         "code_generation": {
-            "cheap": "deepseek/deepseek-v4-flash",
-            "premium": "claude-opus-4.6",
+            "cheap": HELPER_MODEL.value,
+            "premium": ARCHITECTURE_MODEL.value,
             "threshold": 0.85,
         },
         "code_review": {
-            "cheap": "deepseek/deepseek-v4-flash",
-            "premium": "claude-sonnet-4.6",
+            "cheap": HELPER_MODEL.value,
+            "premium": HELPER_CODE_MODEL.value,
             "threshold": 0.80,
         },
         "decomposition": {
-            "cheap": "deepseek/deepseek-v4-flash",
-            "premium": "claude-sonnet-4.6",
+            "cheap": HELPER_MODEL.value,
+            "premium": HELPER_CODE_MODEL.value,
             "threshold": 0.90,
         },
     }
@@ -207,8 +208,8 @@ class SpeculativeGenerator:
 
         # Get model pair
         model_pair = self.get_model_pair(task_type)
-        cheap = cheap_model or model_pair.get("cheap", "deepseek/deepseek-v4-flash")
-        premium = premium_model or model_pair.get("premium", "claude-opus-4.6")
+        cheap = cheap_model or model_pair.get("cheap", HELPER_MODEL.value)
+        premium = premium_model or model_pair.get("premium", ARCHITECTURE_MODEL.value)
         score_threshold = threshold or model_pair.get("threshold", 0.85)
 
         logger.info(

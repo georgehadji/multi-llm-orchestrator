@@ -25,6 +25,11 @@ from .domain.reasoning_room import with_reasoning_room
 from .domain.task_factory import VALIDATOR_INSTRUCTION, max_output_tokens, offered_validators
 from .models import TaskType, Task
 from .constants import OPENROUTER_API_BASE
+from orchestrator.domain.step_models import (
+    ARCHITECTURE_MODEL,
+    ARCHITECTURE_REVIEW_MODEL,
+    DECOMPOSITION_MODELS,
+)
 
 # ═══════════════════════════════════════════════════════════════════
 # PYDANTIC MODELS FOR STRUCTURED OUTPUTS
@@ -323,7 +328,7 @@ class TaskDecomposer(StructuredClient):
         self,
         project_description: str,
         success_criteria: str,
-        model: str = "deepseek/deepseek-v4-flash",
+        model: str = DECOMPOSITION_MODELS[0].value,
         max_retries: int = 3,
         extra_body: dict[str, Any] | None = None,
     ) -> TaskDecomposition:
@@ -444,7 +449,7 @@ class CodeReviewer(StructuredClient):
         self,
         code: str,
         criteria: list[str],
-        model: str = "x-ai/grok-4.20",
+        model: str = ARCHITECTURE_REVIEW_MODEL.value,
         threshold: float = 0.80,
         max_retries: int = 2,
     ) -> CodeReview:
@@ -522,7 +527,7 @@ class ArchitecturePlanner(StructuredClient):
         self,
         project_description: str,
         requirements: list[str],
-        model: str = "xiaomi/mimo-v2-pro",
+        model: str = ARCHITECTURE_MODEL.value,
         max_retries: int = 2,
     ) -> ArchitectureDecision:
         """
@@ -587,7 +592,7 @@ Provide clear rationale for each decision based on project requirements.
 
 
 async def decompose_project(
-    project_desc: str, criteria: str, model: str = "deepseek/deepseek-v4-flash"
+    project_desc: str, criteria: str, model: str = DECOMPOSITION_MODELS[0].value
 ) -> tuple[list[Task], list[str]]:
     """
     Convenience function to decompose project.
@@ -606,7 +611,10 @@ async def decompose_project(
 
 
 async def review_code(
-    code: str, criteria: list[str], model: str = "x-ai/grok-4.20", threshold: float = 0.80
+    code: str,
+    criteria: list[str],
+    model: str = ARCHITECTURE_REVIEW_MODEL.value,
+    threshold: float = 0.80,
 ) -> CodeReview:
     """
     Convenience function to review code.
@@ -625,7 +633,7 @@ async def review_code(
 
 
 async def plan_architecture(
-    project_desc: str, requirements: list[str], model: str = "xiaomi/mimo-v2-pro"
+    project_desc: str, requirements: list[str], model: str = ARCHITECTURE_MODEL.value
 ) -> ArchitectureDecision:
     """
     Convenience function to plan architecture.

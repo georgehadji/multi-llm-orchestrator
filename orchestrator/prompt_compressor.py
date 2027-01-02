@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .models import Model
+from orchestrator.domain.step_models import HELPER_MODEL
 
 logger = logging.getLogger("orchestrator.prompt_compressor")
 
@@ -105,7 +106,7 @@ class PromptCompressor:
 
     def __init__(
         self,
-        model: Model = Model.DEEPSEEK_V4_FLASH,
+        model: Model = HELPER_MODEL,
         llm_compression_enabled: bool = True,
         min_tokens_for_llm: int = 1000,  # Only use LLM for prompts > 1000 tokens
     ):

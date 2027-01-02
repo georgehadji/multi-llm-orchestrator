@@ -21,6 +21,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+from orchestrator.domain.step_models import HELPER_CODE_MODEL
 
 if TYPE_CHECKING:
     from ..api_clients import UnifiedClient
@@ -80,7 +81,7 @@ class StudyEngine:
 
         try:
             response = await self._client.call(
-                model="anthropic/claude-sonnet-5",  # vision-capable
+                model=HELPER_CODE_MODEL.value,  # vision-capable
                 prompt=prompt,
                 system="You are a precise design analyst. Extract only what's visible.",
                 max_tokens=500,
@@ -137,7 +138,7 @@ class StudyEngine:
             )
             try:
                 response = await self._client.call(
-                    model="anthropic/claude-sonnet-5",
+                    model=HELPER_CODE_MODEL.value,
                     prompt=prompt,
                     max_tokens=500,
                     temperature=0.1,

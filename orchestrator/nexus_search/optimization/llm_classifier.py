@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
+from orchestrator.domain.step_models import HELPER_MODEL
 
 if TYPE_CHECKING:
     from orchestrator.nexus_search.models import QueryType
@@ -154,9 +155,8 @@ No explanation, no quotes, just the category name.
         model = self.llm_model
         if model is None:
             # Default to FREE models for classification
-            from orchestrator.models import Model
 
-            model = Model.QWEN_3_6_FLASH  # FREE tier, good for classification
+            model = HELPER_MODEL
 
         client = get_client()
 

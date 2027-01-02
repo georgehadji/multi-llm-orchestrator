@@ -26,8 +26,8 @@ from typing import Any
 from ..log_config import get_logger
 
 # FIXED: from ..models import Model
-from ..models import Model
 from ..crosscutting.paths import CACHE_HOME_ENV, cache_root
+from orchestrator.domain.step_models import HELPER_MODEL
 
 logger = get_logger(__name__)
 
@@ -219,7 +219,7 @@ class SystemDiagnostic:
 
         try:
             client = UnifiedClient()
-            await client.call(Model.GPT_4O_MINI, "Hello", max_tokens=5)
+            await client.call(HELPER_MODEL, "Hello", max_tokens=5)
             self.checks_passed += 1
         except Exception as e:
             msg = str(e).lower()

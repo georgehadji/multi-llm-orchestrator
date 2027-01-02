@@ -24,6 +24,7 @@ from typing import Any
 
 from ..models import Model
 from ..engine_core.modes import ModeConfig, ModeManager, OperationMode
+from orchestrator.domain.step_models import HELPER_CODE_MODEL, HELPER_MODEL
 
 logger = logging.getLogger("orchestrator.agents.persona_modes")
 
@@ -135,7 +136,7 @@ class PersonaModeManager:
                     presence_penalty=0.6,
                     frequency_penalty=0.6,
                     stop_sequences=[],
-                    model_override=Model.STEPFUN_STEP_3_5_FLASH,  # Reliable reasoning (was DeepSeek)
+                    model_override=HELPER_CODE_MODEL,
                     validation_level="thorough",
                     creativity_boost=0.4,
                 ),
@@ -173,7 +174,7 @@ class PersonaModeManager:
                     presence_penalty=0.7,
                     frequency_penalty=0.7,
                     stop_sequences=[],
-                    model_override=Model.STEPFUN_STEP_3_5_FLASH,  # Reliable reasoning (was DeepSeek)
+                    model_override=HELPER_CODE_MODEL,
                     validation_level="thorough",
                     creativity_boost=0.3,
                 ),
@@ -211,7 +212,7 @@ class PersonaModeManager:
                     presence_penalty=0.8,
                     frequency_penalty=0.8,
                     stop_sequences=[],
-                    model_override=Model.STEPFUN_STEP_3_5_FLASH,  # Reliable reasoning (was DeepSeek)
+                    model_override=HELPER_CODE_MODEL,
                     validation_level="thorough",
                     creativity_boost=0.3,
                 ),
@@ -230,7 +231,7 @@ class PersonaModeManager:
                     presence_penalty=0.9,
                     frequency_penalty=0.9,
                     stop_sequences=[],
-                    model_override=Model.STEPFUN_STEP_3_5_FLASH,  # Reliable reasoning (was DeepSeek)
+                    model_override=HELPER_CODE_MODEL,
                     validation_level="thorough",
                     creativity_boost=0.1,
                 ),
@@ -319,7 +320,7 @@ class PersonaModeManager:
 
         # Return overridden model if specified, otherwise default
         # NOTE: Default changed from DeepSeek to Xiaomi (reliable alternative)
-        return config.model_override or Model.XIAOMI_MIMO_V2_FLASH
+        return config.model_override or HELPER_MODEL
 
     def adjust_validation_level(self, persona: Persona | None = None) -> str:
         """

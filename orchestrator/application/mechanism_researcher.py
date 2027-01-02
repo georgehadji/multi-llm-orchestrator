@@ -35,6 +35,7 @@ from typing import Any
 
 from ..models import ROUTING_TABLE, TaskType
 from .trace_analyzer import SearchTrace
+from orchestrator.domain.step_models import ARCHITECTURE_MODEL
 
 logger = logging.getLogger("orchestrator.bilevel.mechanism_researcher")
 
@@ -324,9 +325,8 @@ class MechanismResearcher:
         """
         if round_name == "generate_fallback":
             # Claude Opus for fallback code generation
-            from ..models import Model
 
-            return Model.CLAUDE_OPUS_4_8
+            return ARCHITECTURE_MODEL
 
         if self._primary_model:
             return self._primary_model

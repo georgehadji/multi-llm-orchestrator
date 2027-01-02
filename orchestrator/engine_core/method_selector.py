@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..reasoning.ara_pipelines import ReasoningMethod
 from ..models import Task, TaskType
+from orchestrator.domain.step_models import HELPER_MODEL
 
 if TYPE_CHECKING:
     from ..domain.ports import LLMClient
@@ -590,11 +591,11 @@ Recommend the optimal method.
 
     def _get_available_models(self) -> list:
         """Get available models for LLM optimization."""
-        from ..models import ROUTING_TABLE, Model
+        from ..models import ROUTING_TABLE
 
         # Try to get a reasoning-capable model
         routing = ROUTING_TABLE.get(TaskType.REASONING, [])
-        return routing[:3] if routing else [Model.GPT_4O_MINI]
+        return routing[:3] if routing else [HELPER_MODEL]
 
 
 # ─────────────────────────────────────────────

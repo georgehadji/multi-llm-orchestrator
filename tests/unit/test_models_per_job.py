@@ -169,3 +169,48 @@ def test_test_first_phases_follow_the_routing():
         assert models["implementation"] == ROUTING_TABLE[TaskType.CODE_GEN][0].value
         assert models["test_review"] == ROUTING_TABLE[TaskType.CODE_REVIEW][0].value
     assert TDDModelConfig(implementation="a/b").get_model("implementation", "premium") == "a/b"
+
+
+# Files that may name a model outside domain/ and models.py, and why.
+MAY_NAME_MODELS = {
+    "analysis/competitive.py",  # benchmark figures per model
+    "analysis/pareto_frontier.py",  # latency figures per model
+    "model_selector.py",  # tier per model, last-resort model
+    "application/critique_cycle.py",  # a timeout for one model
+    "infrastructure/video_client.py",  # media
+    "generators/website_generator.py",  # media
+    # A stand-in for a result that no model produced, or for an unknown name:
+    "application/executor.py",
+    "application/policy_guard.py",
+    "application/task_executor.py",
+    "control_plane.py",
+    "engine_core/pipeline.py",
+    "engine_core/pipeline_runner.py",
+    "infrastructure/state.py",
+    "infrastructure/state_migration.py",
+    "reasoning/ara_integration.py",
+    "reasoning/ara_pipelines.py",
+}
+
+
+def test_no_other_module_names_a_model():
+    import ast
+
+    package = SNAPSHOT.parent / "orchestrator"
+    ids = {model.value for model in Model}
+    found = set()
+    for path in package.rglob("*.py"):
+        name = path.relative_to(package).as_posix()
+        if name == "models.py" or name.startswith(("domain/", "_vendor/")):
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+            member = (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "Model"
+                and node.attr in Model.__members__
+            )
+            if member or (isinstance(node, ast.Constant) and node.value in ids):
+                found.add(name)
+    assert found <= MAY_NAME_MODELS, "name the model in domain/step_models.py or routing.json"
+    assert found >= MAY_NAME_MODELS, "remove the entries that no longer name a model"

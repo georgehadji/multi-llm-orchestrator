@@ -53,6 +53,7 @@ from ..log_config import get_logger
 
 # FIXED: from ..models import Model, TaskType
 from ..models import Model, TaskType
+from orchestrator.domain.step_models import HELPER_MODEL
 
 logger = get_logger(__name__)
 
@@ -746,7 +747,7 @@ Provide your analysis.""",
             score = self._calculate_variant_score(
                 variant,
                 task_type,
-                Model.XIAOMI_MIMO_V2_FLASH,
+                HELPER_MODEL,
                 context_profile,  # Reliable alternative
             )
             if score["composite"] > best_score:

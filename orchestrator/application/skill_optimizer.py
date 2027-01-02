@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 
 from ..models import TaskType
 from ..models_skill import SkillPatch, SkillUpdateResult, Trajectory
+from orchestrator.domain.step_models import HELPER_MODEL
 
 if TYPE_CHECKING:
     from ..domain.ports import LLMClient, SkillStorePort
@@ -278,16 +279,15 @@ class SkillOptimizer:
 
     async def _propose_patches(self, prompt: str) -> list[SkillPatch]:
         """Call the optimizer LLM and parse the returned patch list."""
-        from ..models import Model
 
         # Use REASONING model for the optimizer
         try:
             from ..models import ROUTING_TABLE
 
             models = ROUTING_TABLE.get(TaskType.REASONING, [])
-            opt_model = models[0] if models else Model.GPT_4O_MINI
+            opt_model = models[0] if models else HELPER_MODEL
         except Exception:
-            opt_model = Model.GPT_4O_MINI
+            opt_model = HELPER_MODEL
 
         response = await self._client.call(
             model=opt_model,
@@ -434,10 +434,9 @@ class SkillOptimizer:
             f"no preamble:\n\n{critique_block}"
         )
         try:
-            from ..models import Model
 
             response = await self._client.call(
-                model=Model.GPT_4O_MINI,
+                model=HELPER_MODEL,
                 prompt=prompt,
                 max_tokens=256,
                 temperature=0.2,
