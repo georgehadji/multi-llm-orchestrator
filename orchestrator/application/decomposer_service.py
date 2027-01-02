@@ -75,11 +75,6 @@ async def decompose_project(
         # The structured call goes to OpenRouter only.
         if len(enhanced_project) <= _INSTRUCTOR_MAX_CHARS and client.has_openrouter_key:
             decomposer_inst = TaskDecomposer(api_client=client)  # type: ignore[no-untyped-call]
-            if decomposer_inst._assess_complexity(enhanced_project) > 0.7 and allows_fn(
-                Model.CLAUDE_SONNET_5
-            ):
-                logger.info("Complex project: decomposing with the larger model")
-                model = Model.CLAUDE_SONNET_5
             decomp_model = model.value
             logger.info("Using Instructor for structured decomposition with %s", decomp_model)
             try:

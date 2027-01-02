@@ -23,13 +23,7 @@ if TYPE_CHECKING:
     # FIXED: from .api_clients import UnifiedClient
     from ..api_clients import UnifiedClient
 
-# FIXED: from .models import Model
-from ..models import Model
-
-# Cheapest available model for the lightweight assumption-surfacing call.
-# UnifiedClient has no get_cheapest_model() method; pin directly to the
-# lowest-cost non-free model so the gate stays at ~$0.001 per call.
-_ASSUMPTION_MODEL = Model.ZHIPU_GLM_5_2
+from ..domain.step_models import ASSUMPTION_MODEL
 
 logger = logging.getLogger("orchestrator.assumption_gate")
 
@@ -109,7 +103,7 @@ async def surface_assumptions(
 
     try:
         response = await client.call(
-            model=_ASSUMPTION_MODEL,
+            model=ASSUMPTION_MODEL,
             prompt=prompt,
             max_tokens=300,
             temperature=0.1,

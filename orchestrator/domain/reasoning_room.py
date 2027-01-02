@@ -1,0 +1,86 @@
+"""
+Models that think before they answer, and the room that takes.
+
+OpenRouter counts thinking inside ``max_tokens``. A caller that asks for a 300-token
+score from such a model can get an empty answer, and is still billed for it:
+https://openrouter.ai/docs/guides/best-practices/reasoning-tokens
+
+Callers keep asking for the length of the answer they want. The LLM client adds the
+room. Source: ``reasoning.mandatory`` or ``reasoning.default_enabled`` in
+openrouter_models.json, read 2027-01-02. A test compares the two.
+"""
+
+from __future__ import annotations
+
+REASONING_ROOM_TOKENS = 8192
+
+THINKS_BY_DEFAULT: frozenset[str] = frozenset(
+    {
+        "anthropic/claude-fable-5",
+        "anthropic/claude-opus-5",
+        "anthropic/claude-opus-5.5",
+        "anthropic/claude-opus-5.6",
+        "anthropic/claude-sonnet-5",
+        "anthropic/claude-sonnet-5.6",
+        "deepseek/deepseek-r1-0528",
+        "deepseek/deepseek-v4.1-flash-1214",
+        "google/gemini-3-pro-image",
+        "google/gemini-3.1-flash-image",
+        "google/gemini-3.1-flash-lite",
+        "google/gemini-3.1-flash-lite-image",
+        "google/gemini-3.1-pro-preview",
+        "google/gemini-3.5-flash",
+        "google/gemini-3.5-flash-lite",
+        "google/gemini-3.6-flash",
+        "google/gemini-4-argon",
+        "google/gemini-4-neon",
+        "google/gemini-helium",
+        "meta/muse-spark-1.1",
+        "minimax/minimax-m2.5",
+        "minimax/minimax-m2.7",
+        "moonshotai/kimi-k2.5",
+        "moonshotai/kimi-k2.6",
+        "moonshotai/kimi-k2.7-code",
+        "moonshotai/kimi-k3",
+        "nvidia/nemotron-3-super-120b-a12b",
+        "nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "openai/gpt-5",
+        "openai/gpt-5-mini",
+        "openai/gpt-5-nano",
+        "openai/gpt-5.1-codex-max",
+        "openai/gpt-5.4-pro",
+        "openai/gpt-5.5",
+        "openai/gpt-5.5-pro",
+        "openai/gpt-5.6-luna",
+        "openai/gpt-5.6-luna-pro",
+        "openai/gpt-5.6-sol",
+        "openai/gpt-5.6-sol-pro",
+        "openai/gpt-5.6-terra",
+        "openai/gpt-5.6-terra-pro",
+        "openai/gpt-6-luna",
+        "openai/gpt-6.2-sol",
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.7-flash",
+        "qwen/qwen3.7-max",
+        "qwen/qwen3.7-plus",
+        "stepfun/step-3.7-flash",
+        "thinkingmachines/inkling",
+        "thinkingmachines/inkling-2-small",
+        "x-ai/grok-4.20-multi-agent",
+        "x-ai/grok-4.3",
+        "x-ai/grok-4.5",
+        "z-ai/glm-4.7-flash",
+        "z-ai/glm-5",
+        "z-ai/glm-5.1",
+        "z-ai/glm-5.2",
+    }
+)
+
+
+def with_reasoning_room(model_id: str, max_tokens: int) -> int:
+    """Return the limit to send so that *max_tokens* are left for the answer."""
+    if model_id.split(":", 1)[0] in THINKS_BY_DEFAULT:
+        return max_tokens + REASONING_ROOM_TOKENS
+    return max_tokens

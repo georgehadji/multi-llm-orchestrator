@@ -14,6 +14,7 @@ from ...budget import Budget
 from ...constants import DEFAULT_MAX_TOKENS
 from ...crosscutting.config import flags
 from ...model_selector import ModelSelector
+from ...domain.reasoning_room import with_reasoning_room
 from ...models import FALLBACK_CHAIN, TaskType, estimate_cost
 from ...prompt_builder import SystemPrompt
 
@@ -282,6 +283,8 @@ class GenerateStage:
     def _estimate_call_cost(
         model: Any, max_tokens: int, prompt_text: str, system_prompt: str
     ) -> float:
-        """Worst-case cost of one call: prompt at ~4 chars/token, full output budget."""
+        """Worst-case cost of one call: prompt at ~4 chars/token, full output and thinking."""
         input_tokens = (len(prompt_text) + len(system_prompt)) // 4
-        return estimate_cost(model, input_tokens, max_tokens)
+        return estimate_cost(
+            model, input_tokens, with_reasoning_room(getattr(model, "value", ""), max_tokens)
+        )

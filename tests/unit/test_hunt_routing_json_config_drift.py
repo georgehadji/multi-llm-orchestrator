@@ -30,6 +30,7 @@ from pathlib import Path
 
 import pytest
 
+from orchestrator.domain.model_registry import ModelRegistry
 from orchestrator.models import Model, ROUTING_TABLE, TaskType
 
 pytestmark = pytest.mark.unit
@@ -50,7 +51,9 @@ _PREVIOUSLY_MISSING_PAIRS = [
 
 @pytest.mark.parametrize("model_id,task_type", _PREVIOUSLY_MISSING_PAIRS)
 def test_previously_dropped_pair_now_routes(model_id: str, task_type: TaskType) -> None:
-    assert Model(model_id) in ROUTING_TABLE[task_type]
+    """A model that OpenRouter has since retired is no longer listed."""
+    retired = model_id in ModelRegistry.UNAVAILABLE_MODELS
+    assert (Model(model_id) in ROUTING_TABLE[task_type]) != retired
 
 
 def test_routing_json_has_no_dead_model_id_keys() -> None:
