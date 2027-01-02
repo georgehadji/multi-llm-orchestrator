@@ -14,8 +14,9 @@ import logging
 from typing import TYPE_CHECKING, Any, Callable
 
 from ..domain.billing import billed_cost
-from ..domain.reasoning_room import with_reasoning_room
+from ..domain.exceptions import OrchestratorError
 from ..models import Model, estimate_cost
+from .plan_check import plan_gaps, save_plan_answer
 from .project_layout import LAYOUT_RULES
 
 if TYPE_CHECKING:
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _INSTRUCTOR_MAX_CHARS = 8_000
+# To charge a planning call whose bill is not known.
+_USUAL_PLAN_TOKENS = 12_000
 
 
 def _is_python(project_context: Any) -> bool:
@@ -79,65 +82,92 @@ async def decompose_project(
     if app_profile is None and _is_python(project_context):
         enhanced_project = f"{enhanced_project}\n\n{LAYOUT_RULES}"
 
-    # ── Fast path: Instructor structured decomposition ──────────────────
+    request = ""
+    if app_profile is None and _is_python(project_context):
+        request = f"{project}\n{criteria}"
+
+    async def plan(description: str) -> dict[str, Task]:
+        tasks = await _structured_plan(description, criteria, model, client, charge_fn)
+        if tasks:
+            return tasks
+        fallback_tasks: dict[str, Task] = await decomposer.decompose(
+            project=description,
+            criteria=criteria,
+            app_profile=app_profile,
+            policy=policy,
+            api_health=api_health,
+            record_failure_fn=record_failure_fn,
+            charge_fn=charge_fn,
+            project_context=project_context,
+        )
+        return fallback_tasks
+
+    tasks = await plan(enhanced_project)
+    gaps = plan_gaps(tasks, request)
+    if gaps:
+        logger.warning("The plan is incomplete, so it is asked for again: %s", "; ".join(gaps))
+        told = "\n".join(f"- {gap}" for gap in gaps)
+        tasks = await plan(
+            f"{enhanced_project}\n\nAn earlier plan was refused:\n{told}\nReturn a complete plan."
+        )
+        gaps = plan_gaps(tasks, request)
+    if gaps:
+        raise OrchestratorError(f"The plan is incomplete, so nothing was built: {'; '.join(gaps)}")
+    return tasks
+
+
+async def _structured_plan(
+    description: str, criteria: str, model: Model, client: Any, charge_fn: Callable[..., Any]
+) -> dict[str, Task]:
+    """Ask for the plan as structured output. Empty when that is not possible or fails."""
+    # The structured call goes to OpenRouter only.
+    if len(description) > _INSTRUCTOR_MAX_CHARS or not client.has_openrouter_key:
+        return {}
     try:
         from ..structured_outputs import TaskDecomposer
-
-        # The structured call goes to OpenRouter only.
-        if len(enhanced_project) <= _INSTRUCTOR_MAX_CHARS and client.has_openrouter_key:
-            decomposer_inst = TaskDecomposer(api_client=client)  # type: ignore[no-untyped-call]
-            decomp_model = model.value
-            logger.info("Using Instructor for structured decomposition with %s", decomp_model)
-            # This call goes past the client, so its cost is charged here. Every answer
-            # counts, also one that could not be used and was asked for again. Instructor
-            # replaces `usage` afterwards, and the amount is lost with it.
-            bills: list[float | None] = []
-            try:
-                result = await decomposer_inst.decompose(
-                    project_description=enhanced_project,
-                    success_criteria=criteria,
-                    model=decomp_model,
-                    max_retries=1,
-                    extra_body=client.openrouter_body(),
-                    on_response=lambda answer: bills.append(
-                        billed_cost(getattr(answer, "usage", None))
-                    ),
-                )
-            finally:
-                estimate = estimate_cost(
-                    model,
-                    (len(enhanced_project) + len(criteria)) // 4,
-                    with_reasoning_room(
-                        decomp_model,
-                        decomposer_inst._calculate_decomposition_tokens(enhanced_project),
-                    ),
-                )
-                # A call that gave no answer may have been billed too.
-                cost = sum(estimate if b is None else b for b in bills or [None])
-                try:
-                    await charge_fn(cost)
-                except Exception:
-                    logger.warning("The planning call was not charged", exc_info=True)
-            tasks = {task.id: task for task in result.to_tasks()}
-            logger.info("Instructor decomposition succeeded: %d tasks", len(tasks))
-            return tasks
     except ImportError:
         logger.warning("Instructor not available, using Decomposer")
+        return {}
+
+    logger.info("Using Instructor for structured decomposition with %s", model.value)
+    # This call goes past the client, so its cost is charged here. Every answer counts,
+    # also one that could not be used. Instructor replaces `usage` afterwards, and the
+    # amount is lost with it.
+    bills: list[float | None] = []
+
+    def note(answer: Any) -> None:
+        bills.append(billed_cost(getattr(answer, "usage", None)))
+        choice = (getattr(answer, "choices", None) or [None])[0]
+        text = getattr(getattr(choice, "message", None), "content", "") or ""
+        save_plan_answer(text, model.value, str(getattr(choice, "finish_reason", "")))
+
+    try:
+        try:
+            result = await TaskDecomposer(api_client=client).decompose(  # type: ignore[no-untyped-call]
+                project_description=description,
+                success_criteria=criteria,
+                model=model.value,
+                max_retries=1,
+                extra_body=client.openrouter_body(),
+                on_response=note,
+            )
+        finally:
+            estimate = estimate_cost(
+                model, (len(description) + len(criteria)) // 4, _USUAL_PLAN_TOKENS
+            )
+            # A call that gave no answer may have been billed too.
+            cost = sum(estimate if b is None else b for b in bills or [None])
+            try:
+                await charge_fn(cost)
+            except Exception:
+                logger.warning("The planning call was not charged", exc_info=True)
+        tasks = {task.id: task for task in result.to_tasks()}
     except Exception as e:
         logger.warning(
-            "Instructor decomposition failed (%s), using Decomposer",
+            "Instructor decomposition failed (%s: %s), using Decomposer",
             type(e).__name__,
+            str(e)[:200],
         )
-
-    # ── Fallback: DAG-based Decomposer from engine_core ────────────────
-    fallback_tasks: dict[str, Task] = await decomposer.decompose(
-        project=enhanced_project,
-        criteria=criteria,
-        app_profile=app_profile,
-        policy=policy,
-        api_health=api_health,
-        record_failure_fn=record_failure_fn,
-        charge_fn=charge_fn,
-        project_context=project_context,
-    )
-    return fallback_tasks
+        return {}
+    logger.info("Instructor decomposition succeeded: %d tasks", len(tasks))
+    return tasks

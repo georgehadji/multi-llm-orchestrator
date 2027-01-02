@@ -297,17 +297,20 @@ async def test_a_broken_file_is_written_again_by_its_author():
 
 
 async def test_what_cannot_be_repaired_is_reported():
-    state = _state({**API, "app/models.py": "from app.db import Base"})
-    writer = _Writer("from app.db import Base\nItem = app = None")
+    state = _state({**API, "app/models.py": "from app.database import Nothing\nItem = 1"})
+    writer = _Writer("from app.database import Nothing\nItem = None")
     report = await ProjectFinisher(writer, Budget()).finish(state)
-    assert not report.ok and "app.db" in report.problems[0]
-    assert [task.target_path for task in writer.tasks] == ["app/models.py"] * 3
+    assert not report.ok and "Nothing from app.database" in report.problems[0]
+    # The same problem came back, so the second and third rounds are not paid for.
+    assert [task.target_path for task in writer.tasks] == ["app/models.py"]
 
 
 async def test_a_repair_that_makes_it_worse_is_dropped():
     state = _state({**API, "app/models.py": "from app.db import Base\nclass Item: ..."})
     before = state.results["task_002"].output
-    report = await ProjectFinisher(_Writer("import app.a\nimport app.b"), Budget()).finish(state)
+    report = await ProjectFinisher(
+        _Writer("from app.database import A\nfrom app.models import B"), Budget()
+    ).finish(state)
     assert not report.ok
     assert state.results["task_002"].output == before
 

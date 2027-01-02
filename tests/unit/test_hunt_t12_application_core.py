@@ -36,13 +36,12 @@ pytestmark = pytest.mark.unit
 @pytest.mark.asyncio
 async def test_c1_instructor_fast_path_charges_budget():
     """The Instructor fast path must charge_fn a non-zero amount, not skip it."""
-    fake_task = SimpleNamespace(id="task_1")
+    fake_task = SimpleNamespace(id="task_1", dependencies=[], target_path="")
     fake_result = MagicMock()
     fake_result.to_tasks.return_value = [fake_task]
 
     fake_decomposer_inst = MagicMock()
     fake_decomposer_inst.decompose = AsyncMock(return_value=fake_result)
-    fake_decomposer_inst._calculate_decomposition_tokens.return_value = 500
     fake_decomposer_inst._assess_complexity.return_value = 0.0
 
     fallback_decomposer = MagicMock()

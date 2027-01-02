@@ -33,7 +33,12 @@ LAYOUT_RULES = """FILE PLAN (required if the project needs code, else ignore thi
 - Tests are code_generation tasks too, with a target_path such as "tests/test_auth.py".
   Never plan a test, a check or a review as an evaluation task.
 - Do not plan requirements.txt, pyproject.toml, Dockerfile or README.md: they are generated.
-- Every prompt says what its file must define, by name, so that other files can import it."""
+  Nothing can be installed or run, so do not plan a task for that.
+- Every prompt says what its file must define, by name, so that other files can import it.
+  Keep each prompt under 120 words."""
+
+# Written from the finished code, after the tasks.
+_GENERATED = {"requirements.txt", "requirements-dev.txt", "README.md"}
 
 _MARK = "FILES OF THIS PROJECT"
 # A folder with one of these names holds the files of a tool, not an importable package.
@@ -55,6 +60,8 @@ class Problem:
 
     path: str
     message: str
+    missing: str = ""
+    """The project file that an import expects and nobody wrote."""
 
     def __str__(self) -> str:
         return f"{self.path}: {self.message}" if self.path else self.message
@@ -97,6 +104,7 @@ def share_layout(tasks: dict[str, Task]) -> bool:
     if not any(task.target_path.endswith(".py") for task in planned.values()):
         return False
 
+    _drop_tasks_without_file(tasks, planned)
     _chain_same_files(tasks, planned)
     _order_entry_and_tests(tasks, planned)
     listing = "\n".join(
@@ -105,23 +113,56 @@ def share_layout(tasks: dict[str, Task]) -> bool:
     )
     for task in planned.values():
         task.context = "\n\n".join(
-            filter(
-                None,
-                [
-                    str(task.context or ""),
-                    f"{_MARK}:\n{listing}\n\n"
-                    f"You write {task.target_path}. Your answer is the complete content of that "
-                    "file, in one code block, and no other file. Import project files by their "
-                    "path from the project root, such as `from app.database import Base`, and "
-                    "only files listed above. Do not write a stand-in for another file. "
-                    "Settings need a default that works on a developer's computer.",
-                ],
-            )
+            filter(None, [str(task.context or ""), _briefing(task.target_path, listing)])
         )
-    for tid, task in tasks.items():
-        if task.type == TaskType.CODE_GEN and tid not in planned:
-            logger.warning("Task %s names no file, so its code is not in the project", tid)
     return True
+
+
+def _drop_tasks_without_file(tasks: dict[str, Task], planned: dict[str, Task]) -> None:
+    """Leave out code tasks that write no file of the project, such as "install packages"."""
+    for tid, task in list(tasks.items()):
+        if task.type != TaskType.CODE_GEN or task.target_path not in {"", *_GENERATED}:
+            continue
+        logger.warning("Task %s writes no file of the project, so it is left out", tid)
+        del tasks[tid]
+        planned.pop(tid, None)
+        for other in tasks.values():
+            if tid in (other.dependencies or []):
+                rest = [dep for dep in other.dependencies if dep != tid]
+                inherited = [dep for dep in task.dependencies or [] if dep not in rest]
+                other.dependencies = [*rest, *inherited]
+
+
+def add_writer(tasks: dict[str, Task], path: str, importers: Mapping[str, str]) -> str:
+    """Plan the file *path*, which the plan forgot. *importers* is path -> code. Return its id."""
+    tid = "added_" + re.sub(r"\W+", "_", path.removesuffix(".py"))
+    like = next(task for task in tasks.values() if in_plan(task))
+    uses = "\n\n".join(f"{name}:\n```python\n{code}```" for name, code in importers.items())
+    task = Task(
+        id=tid,
+        type=TaskType.CODE_GEN,
+        prompt=f"Write {path}. These files import it, so define every name that they use, "
+        f"the way they use it:\n\n{uses}",
+        acceptance_threshold=like.acceptance_threshold,
+        max_output_tokens=like.max_output_tokens,
+        target_path=path,
+    )
+    listing = str(like.context).split(f"{_MARK}:\n", 1)[1].split("\n\n", 1)[0]
+    task.context = _briefing(path, f"{listing}\n- {path}")
+    tasks[tid] = task
+    return tid
+
+
+def _briefing(path: str, listing: str) -> str:
+    """What the writer of *path* must know about the project."""
+    return (
+        f"{_MARK}:\n{listing}\n\n"
+        f"You write {path}. Your answer is the complete content of that "
+        "file, in one code block, and no other file. Import project files by their "
+        "path from the project root, such as `from app.database import Base`, and "
+        "only files listed above. Do not write a stand-in for another file. "
+        "Settings need a default that works on a developer's computer."
+    )
 
 
 def _reaches(tasks: Mapping[str, Task], start: str, goal: str) -> bool:
@@ -300,6 +341,7 @@ def check_files(files: Mapping[str, str], planned: Mapping[str, Task]) -> list[P
     ]
     modules = {_module(p): text for p, text in files.items() if p.endswith(".py")}
     packages = {m.rsplit(".", i)[0] for m in modules for i in range(1, m.count(".") + 1)}
+    packages |= {_module(path) for path in files if path.endswith("/__init__.py")}
     local = local_names(files)
     inner = {part for m in modules for part in m.split(".")} - local
 
@@ -331,7 +373,8 @@ def check_files(files: Mapping[str, str], planned: Mapping[str, Task]) -> list[P
                 else:
                     message = ""
                 if message:
-                    problems.append(Problem(path, message))
+                    absent = _absent_file(module, names, modules, packages) if top in local else ""
+                    problems.append(Problem(path, message, absent))
 
     uses_fastapi = any("fastapi" in text for p, text in files.items() if p.endswith(".py"))
     if uses_fastapi and not web_entry(files):
@@ -350,6 +393,20 @@ def _imports(node: ast.AST, path: str) -> Iterator[tuple[str, list[str]]]:
         module = ".".join([*base, *filter(None, [node.module])])
         if module:
             yield module, [alias.name for alias in node.names]
+
+
+def _absent_file(
+    module: str, names: list[str], modules: Mapping[str, str], packages: set[str]
+) -> str:
+    """Return the file that would answer a failed import of a project module, or ""."""
+    if module not in modules and module not in packages:
+        return f"{module.replace('.', '/')}.py"
+    if module in packages and not defined_names(modules.get(module, "")):
+        # `from app.routers import auth`, where the package itself defines nothing.
+        for name in names:
+            if name != "*" and name.islower() and f"{module}.{name}" not in {*modules, *packages}:
+                return f"{module.replace('.', '/')}/{name}.py"
+    return ""
 
 
 def _missing(module: str, names: list[str], modules: Mapping[str, str], packages: set[str]) -> str:

@@ -30,6 +30,8 @@ from orchestrator.domain.step_models import (
     ARCHITECTURE_MODEL,
     ARCHITECTURE_REVIEW_MODEL,
     DECOMPOSITION_MODELS,
+    PLAN_MAX_TOKENS,
+    PLAN_TIMEOUT_SECONDS,
 )
 
 # ═══════════════════════════════════════════════════════════════════
@@ -275,30 +277,6 @@ class TaskDecomposer(StructuredClient):
         execution_order = result.execution_order
     """
 
-    def _calculate_decomposition_tokens(self, project_desc: str) -> int:
-        """Calculate required tokens based on project complexity."""
-        import math
-
-        # Base tokens for JSON structure overhead
-        base_tokens = 500
-
-        # Estimate based on project description length
-        # Each word in description roughly correlates to task complexity
-        word_count = len(project_desc.split())
-
-        # Estimate number of tasks (rough heuristic: 1 task per 50 words). A plan with
-        # one task per file is long even for a short description.
-        estimated_tasks = max(12, math.ceil(word_count / 50))
-
-        # Each task needs ~300 tokens for complete JSON representation
-        tokens_per_task = 300
-
-        # Calculate total with 30% buffer for safety
-        total_tokens = int((base_tokens + (estimated_tasks * tokens_per_task)) * 1.3)
-
-        # Cap at reasonable maximum (8K for most models)
-        return min(total_tokens, 8192)
-
     def _assess_complexity(self, project_desc: str) -> float:
         """Score project complexity 0.0-1.0 based on heuristics."""
         score = 0.0
@@ -367,8 +345,7 @@ class TaskDecomposer(StructuredClient):
         # Create decomposition prompt
         prompt = self._create_decomposition_prompt(project_description, success_criteria)
 
-        # Calculate required tokens based on project size
-        required_tokens = self._calculate_decomposition_tokens(project_description)
+        required_tokens = PLAN_MAX_TOKENS
         logger.info(
             f"Decomposition token budget: {required_tokens} (complexity: {complexity_score:.2f})"
         )
@@ -387,6 +364,7 @@ class TaskDecomposer(StructuredClient):
                     {"role": "user", "content": prompt},
                 ],
                 max_tokens=with_reasoning_room(model, required_tokens),
+                timeout=PLAN_TIMEOUT_SECONDS,
                 max_retries=max_retries,
                 # This call bypasses UnifiedClient, so the policies' fields are added here.
                 **({"extra_body": body} if body else {}),
