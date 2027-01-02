@@ -78,16 +78,10 @@ async def test_the_next_model_scores_when_the_first_gives_no_score():
     assert report.model_used == Model.GPT_4O_MINI.value
 
 
-async def test_a_missing_score_is_not_averaged_into_a_real_one():
-    client = MagicMock()
-    client.call = AsyncMock(
-        side_effect=[
-            APIResponse(text="", model=Model.GPT_4O),
-            APIResponse(text='{"score": 0.9}', model=Model.GPT_4O),
-        ]
-    )
-    service = EvaluatorService(client, Budget(), get_models_fn=lambda _type: [Model.GPT_4O])
-    assert (await service.evaluate(_task(), CODE)).score == pytest.approx(0.9)
+async def test_a_model_without_a_score_is_not_asked_twice():
+    client = _Client({Model.GPT_4O: "", Model.GPT_4O_MINI: '{"score": 0.95}'})
+    assert (await _evaluator(client).evaluate(_task(), CODE)).score == pytest.approx(0.95)
+    assert client.asked == [Model.GPT_4O, Model.GPT_4O_MINI]
 
 
 async def test_an_unscored_task_says_so_and_is_not_written_again():
@@ -109,8 +103,8 @@ async def test_an_unscored_task_says_so_and_is_not_written_again():
     assert result.status == TaskStatus.DEGRADED
     assert result.metadata["not_scored"]
     assert writer.asked == [Model.GPT_4O_MINI]
-    # One answer and two scoring calls, which were missing from the task's cost.
-    assert result.cost_usd == pytest.approx(0.03) == pytest.approx(budget.spent_usd)
+    # One answer and one scoring call, which was missing from the task's cost.
+    assert result.cost_usd == pytest.approx(0.02) == pytest.approx(budget.spent_usd)
 
 
 async def test_tasks_that_run_side_by_side_are_metered_apart():

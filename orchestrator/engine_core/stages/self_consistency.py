@@ -14,6 +14,12 @@ import logging
 from typing import Any
 
 from ..pipeline import PipelineContext
+from ..retry_decision import (
+    DEFAULT_QUALITY_THRESHOLD,
+    MAX_TASK_ATTEMPTS,
+    threshold_of,
+    why_no_retry,
+)
 from ...crosscutting.config import flags
 from ...models import AttemptRecord, FALLBACK_CHAIN, TaskType
 
@@ -51,10 +57,6 @@ def _get_vs_sampler(client):
 logger = logging.getLogger("orchestrator.engine_core.stages.self_consistency")
 
 
-# Retries per task, so a task gets one attempt more. The unattended guard reads it too.
-MAX_TASK_ATTEMPTS = 2
-
-
 class EnhancedSelfConsistencyStage:
     """Check if output quality meets threshold; signal retry if not.
 
@@ -77,21 +79,24 @@ class EnhancedSelfConsistencyStage:
     def build_kwargs(cls, **deps):
         return {
             "max_attempts": MAX_TASK_ATTEMPTS,
-            "quality_threshold": 0.7,
+            "quality_threshold": DEFAULT_QUALITY_THRESHOLD,
             "ara_strategy": deps.get("ara_strategy"),
+            "write_reserve": deps.get("write_reserve"),
         }
 
     def __init__(
         self,
         max_attempts: int = MAX_TASK_ATTEMPTS,
-        quality_threshold: float = 0.7,
+        quality_threshold: float = DEFAULT_QUALITY_THRESHOLD,
         ara_strategy: Any = None,
         verifier: Any = None,
+        write_reserve: Any = None,
     ) -> None:
         self._max_attempts = max_attempts
         self._quality_threshold = quality_threshold
         self._ara_strategy = ara_strategy
         self._verifier = verifier
+        self._write_reserve = write_reserve
 
     async def process(self, ctx: PipelineContext) -> PipelineContext:
         """Check quality and signal retry if needed."""
@@ -124,23 +129,22 @@ class EnhancedSelfConsistencyStage:
                 except Exception as exc:
                     logger.warning("Objective verifier failed for task %s: %s", ctx.task.id, exc)
 
-        # The task's own bar, so the retry gate and the final pass/fail agree.
-        threshold = getattr(ctx.task, "acceptance_threshold", None) or self._quality_threshold
-        if ctx.score >= threshold:
-            return ctx
-
-        if ctx.evaluation_failed and ctx.deterministic_check_passed:
-            # Writing it again would not mend the scorer.
-            logger.warning("Task %s has no score, so it is not retried", ctx.task.id)
-            return ctx
-
-        if ctx.attempt >= self._max_attempts:
-            logger.info(
-                "Max attempts (%d) reached for task %s, best score=%.3f",
-                self._max_attempts,
-                ctx.task.id,
-                ctx.score,
-            )
+        reason = why_no_retry(
+            ctx,
+            max_attempts=self._max_attempts,
+            default_threshold=self._quality_threshold,
+            write_reserve=self._write_reserve,
+        )
+        threshold = threshold_of(ctx, self._quality_threshold)
+        if reason:
+            if ctx.score < threshold:
+                logger.warning(
+                    "Task %s stays at score %.3f, below %.2f: %s",
+                    ctx.task.id,
+                    ctx.score,
+                    threshold,
+                    reason,
+                )
             return ctx
 
         # Record this attempt for diagnostics
@@ -209,7 +213,16 @@ class EnhancedSelfConsistencyStage:
                 fallback.value,
             )
 
-        ctx.task.revision_context = ctx.critique
+        # With the answer itself at hand, the next model can mend it. From the review alone
+        # it starts over, and often ends up no better.
+        ctx.task.revision_context = (
+            f"Your task below was answered before. A review of that answer:\n{ctx.critique}\n\n"
+            f"That answer:\n{ctx.output}\n\n"
+            "Change what the review is right about, keep the rest, and return the complete "
+            "answer again."
+            if ctx.output.strip()
+            else ctx.critique
+        )
         ctx.reset_for_retry()
         ctx.should_abort = True
         ctx.abort_reason = abort_reason

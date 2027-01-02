@@ -14,6 +14,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from ..domain.task_outcome import was_scored, why_stopped
+
 
 def safe_print(msg: str, **kwargs: Any) -> None:
     """Print message with UTF-8 to ASCII fallback for restricted terminals."""
@@ -135,10 +137,11 @@ def _print_results(state: Any, orch: Any = None) -> None:
         )
         safe_print(
             f"  {emoji} {tid}: "
-            f"score={'none' if 'not_scored' in result.metadata else f'{result.score:.3f}'} "
+            f"score={f'{result.score:.3f}' if was_scored(result) else 'none'} "
             f"[{result.model_used.value}] "
             f"iters={result.iterations} "
             f"cost=${result.cost_usd:.4f}"
+            + (f" ({why_stopped(result)})" if result.status.value == "failed" else "")
         )
 
     tasks_usd = sum(result.cost_usd for result in state.results.values())
@@ -146,6 +149,9 @@ def _print_results(state: Any, orch: Any = None) -> None:
     degraded = sum(r.status.value == "degraded" for r in state.results.values())
     if degraded:
         print(f"  {degraded} of {len(state.results)} tasks scored below their target")
+    failed = sum(r.status.value == "failed" for r in state.results.values())
+    if failed:
+        print(f"  {failed} of {len(state.results)} tasks failed")
     print("=" * 60)
 
     if orch is not None and hasattr(orch, "meta_v2") and orch.meta_v2:

@@ -9,6 +9,7 @@ import pytest
 
 pytestmark = pytest.mark.unit
 
+from orchestrator.budget import Budget
 from orchestrator.api_clients import APIResponse
 from orchestrator.models import Model, Task, TaskType
 from orchestrator.application.evaluator import EvaluatorService
@@ -48,8 +49,7 @@ def _make_service(responses: list[str] | None = None) -> EvaluatorService:
     else:
         client.call = AsyncMock(return_value=_api_response('{"score": 0.85}'))
 
-    budget = MagicMock()
-    budget.charge = AsyncMock()
+    budget = Budget()
 
     def get_models(task_type: TaskType) -> list[Model]:
         return [Model.GPT_4O_MINI]
@@ -68,16 +68,16 @@ def _make_service(responses: list[str] | None = None) -> EvaluatorService:
 
 @pytest.mark.asyncio
 async def test_evaluate_returns_score():
-    svc = _make_service(['{"score": 0.9}', '{"score": 0.88}'])
+    svc = _make_service(['{"score": 0.9}'])
     score = await svc.evaluate(_task(), "good output")
-    assert 0.88 <= score.score <= 0.90
+    assert score.score == 0.9
 
 
 @pytest.mark.asyncio
 async def test_evaluate_charges_budget_per_run():
     svc = _make_service(['{"score": 0.8}', '{"score": 0.82}'])
     await svc.evaluate(_task(), "output")
-    assert svc._budget.charge.call_count == 2
+    assert svc._client._budget.phase_spent["evaluation"] == pytest.approx(0.002)
 
 
 @pytest.mark.asyncio
@@ -111,7 +111,7 @@ async def test_evaluate_falls_back_on_api_error():
 @pytest.mark.asyncio
 async def test_evaluate_uses_lower_score_on_inconsistency():
     # scores differ by more than 0.05 → use min
-    svc = _make_service(['{"score": 0.9}', '{"score": 0.7}'])
+    svc = _make_service(['{"score": 0.82}', '{"score": 0.7}'])
     score = await svc.evaluate(_task(), "output")
     assert score.score == pytest.approx(0.7)
 
@@ -202,8 +202,7 @@ async def test_evaluate_propagates_cancellation():
         return _api_response('{"score": 0.9}')
 
     client.call = _slow_call
-    budget = MagicMock()
-    budget.charge = AsyncMock()
+    budget = Budget()
 
     svc = EvaluatorService(
         client=client,

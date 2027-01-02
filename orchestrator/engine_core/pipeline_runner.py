@@ -62,6 +62,7 @@ class PipelineRunner:
         event_bus: Any = None,
         dashboard: Any = None,
         budget: Any = None,
+        write_reserve: Any = None,
     ):
         self._pipeline = pipeline
         self._planner = planner
@@ -69,6 +70,7 @@ class PipelineRunner:
         self._event_bus = event_bus
         self._dashboard = dashboard
         self._budget = budget
+        self._write_reserve = write_reserve
 
     async def execute_all(
         self,
@@ -94,6 +96,8 @@ class PipelineRunner:
         levels = self._planner.get_execution_levels(tasks)
         semaphore = asyncio.Semaphore(max_parallel_tasks or self._max_parallel_tasks)
         results: dict[str, Any] = {}
+        if self._write_reserve is not None:
+            self._write_reserve.plan(tid for level in levels for tid in level)
         results_lock = asyncio.Lock()
         persist_lock = asyncio.Lock()
 
@@ -147,6 +151,8 @@ class PipelineRunner:
                                 exc_info=exc,
                             )
                             res = _build_failure_result(task, str(exc))
+                        if self._write_reserve is not None:
+                            self._write_reserve.drop(tid)
                         async with results_lock:
                             results[tid] = res
                         # Outside the lock (ProgressWriter has its own), and a failed

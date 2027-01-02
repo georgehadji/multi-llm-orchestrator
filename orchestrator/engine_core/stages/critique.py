@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..pipeline import PipelineContext
+from ..retry_decision import why_no_retry
 from ...domain.ports import LLMClient
 from ...crosscutting.config import flags
 from ...models import ProbabilityFormat, TaskType, VSConfig
@@ -36,17 +37,18 @@ class CritiqueStage:
     model sees concrete errors and warnings alongside generated code.
     """
 
-    # Pipeline stage ordering — lower values run first
-    priority: int = 200
+    # After the score: a review is only read by a retry, so without one it is not paid for.
+    priority: int = 650
 
     @classmethod
     def build_kwargs(cls, **deps):
         return {
-            "client": deps["client"],
-            "budget": deps.get("budget"),
+            # This one charges the budget itself, and sends nothing that would pass the cap.
+            "client": deps["review_client"],
             "get_reviewer_fn": getattr(deps.get("selector"), "reviewer", None),
             "lsp_validator": deps.get("lsp_validator"),
             "vs_sampler": deps.get("vs_sampler"),
+            "write_reserve": deps.get("write_reserve"),
         }
 
     def __init__(
@@ -56,8 +58,11 @@ class CritiqueStage:
         lsp_validator: LSPValidatorPort | None = None,
         vs_sampler: VSSamplerPort | None = None,
         budget: object = None,
+        write_reserve: object = None,
     ) -> None:
         self._client = client
+        self._budget = budget
+        self._write_reserve = write_reserve
         if get_reviewer_fn is None:
             # No construction path ever supplied one, so _resolve_reviewer
             # always returned None and critique never ran. Default to the
@@ -66,13 +71,16 @@ class CritiqueStage:
 
             get_reviewer_fn = _select_reviewer
         self._get_reviewer_fn = get_reviewer_fn
-        self._budget = budget
         self._lsp_validator = lsp_validator
         self._vs_sampler = vs_sampler
 
     async def process(self, ctx: PipelineContext) -> PipelineContext:
-        """Run critique if a reviewer model is available."""
-        if ctx.model is None:
+        """Review an answer that will be written again, if a reviewer model is available."""
+        if ctx.model is None or not ctx.output:
+            return ctx
+        if not ctx.deterministic_check_passed:
+            return ctx  # the failed check already says what to change
+        if why_no_retry(ctx, write_reserve=self._write_reserve):
             return ctx
 
         reviewer = self._resolve_reviewer(ctx)
@@ -104,7 +112,7 @@ class CritiqueStage:
                     timeout=60,
                 )
                 if candidates:
-                    ctx.critique = "\n\n".join(
+                    review = "\n\n".join(
                         f"## Review {i+1} (confidence: {c.probability:.0%})\n{c.text[:1500]}"
                         for i, c in enumerate(candidates)
                     )
@@ -123,12 +131,14 @@ class CritiqueStage:
                     timeout=60,
                     retries=STAGE_RETRY_CRITIQUE,
                 )
-                ctx.critique = response.text[:2000]
+                review = response.text[:2000]
                 ctx.cost_usd += getattr(response, "cost_usd", 0.0) or 0.0
                 if self._budget is not None:
                     await self._budget.charge(
                         getattr(response, "cost_usd", 0.0) or 0.0, "cross_review"
                     )
+            # Next to what the scorer found.
+            ctx.critique = "\n\n".join(filter(None, [ctx.critique, review]))
         except Exception as e:
             logger.warning("Critique failed for task %s: %s", ctx.task.id, e)
 
@@ -150,7 +160,7 @@ class CritiqueStage:
         if self._lsp_validator is not None and ctx.task is not None:
             try:
                 language = self._detect_language(ctx.task)
-                diags = await self._lsp_validator.validate(ctx.output, language)
+                diags = language and await self._lsp_validator.validate(ctx.output, language)
                 if diags:
                     summary = self._build_diag_summary(diags)
                     if summary:
@@ -210,7 +220,8 @@ class CritiqueStage:
                 ".jsx": "typescript",
                 ".jl": "julia",
             }
-            return ext_map.get(ext, "python")
+            # Another kind of file, such as a template, has no language server here.
+            return ext_map.get(ext, "" if ext else "python")
         return "python"
 
     def _resolve_reviewer(self, ctx: PipelineContext):

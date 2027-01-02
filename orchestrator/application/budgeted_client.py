@@ -6,6 +6,7 @@ from typing import Any
 
 from ..domain.exceptions import BudgetExceededError
 from ..domain.ports import LLMClient
+from ..domain.reasoning_room import with_reasoning_room
 from ..models import estimate_cost
 
 
@@ -31,7 +32,8 @@ class BudgetedClient:
         Same signature and defaults as ``UnifiedClient.call``. Raises
         BudgetExceededError, before anything is sent, when the estimate does not fit.
         """
-        reserved = estimate_cost(model, (len(prompt) + len(system or "")) // 4, max_tokens)
+        longest = with_reasoning_room(getattr(model, "value", str(model)), max_tokens)
+        reserved = estimate_cost(model, (len(prompt) + len(system or "")) // 4, longest)
         if not await self._budget.reserve(reserved, wait=True):
             raise BudgetExceededError(self._budget.spent_usd, self._budget.max_usd)
         try:

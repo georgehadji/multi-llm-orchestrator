@@ -6,7 +6,7 @@ Fully extracted from engine.py._evaluate() and engine.py._parse_score().
 Part of Application Layer (Phase 4) — Canonical location.
 
 Responsibilities:
-  - Run 2-pass self-consistency evaluation (delta <= 0.05 guard)
+  - Score once; ask again only when a second opinion can change the decision
   - Normalise raw LLM score text -> float in [0.0, 1.0]
   - Charge evaluation cost to budget
 
@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING, Any, Callable
 from ..domain.verification import DeterministicResult
 from ..domain.ports import LLMClient, TelemetryPort, TracingPort
 from ..budget import Budget
+from .budgeted_client import BudgetedClient
+from .project_layout import in_plan
 from ..operations.feedback import CritiqueItem, CritiqueReport, CritiqueSeverity
 from ..models import Model, Task, TaskType
 from ..resilience import ResiliencePolicy as _ResiliencePolicy
@@ -38,6 +40,20 @@ logger = logging.getLogger("orchestrator.services.evaluator")
 _SCORE_MAX_TOKENS = 1500
 # When a model gives no score, the next one in the list is asked.
 _MAX_SCORERS = 2
+# A score this near the threshold is asked for again: two scores of one text differ by about
+# as much. Further away, a second score costs the same and decides nothing.
+_CLOSE_CALL = 0.05
+
+
+def _project_note(task: Task) -> str:
+    """Tell the scorer about the files that it does not see."""
+    if not in_plan(task):
+        return ""
+    return (
+        f"The output is one file of a project: {task.target_path}. Judge that file only. The "
+        "other files listed here are written separately, so importing them is right, and "
+        f"what they do is not missing here.\n{task.context}\n"
+    )
 
 
 class EvaluatorService:
@@ -50,9 +66,10 @@ class EvaluatorService:
         get_models_fn:  Callable (TaskType) -> list[Model] — returns ordered
                         model list for a given task type. Provided by engine's
                         _get_available_models.
-        consistency_runs:   Number of independent scoring runs (default 2).
+        consistency_runs:   Scoring runs for a close call (default 2); otherwise one.
         consistency_delta:  Max allowed delta between runs before using the lower
                             score (default 0.05).
+        write_reserve:      Says whether scoring leaves enough budget to write the rest.
     """
 
     _SYSTEM_PROMPT = (
@@ -73,9 +90,11 @@ class EvaluatorService:
         telemetry: TelemetryPort | None = None,
         verification_gate: "VerificationGate | None" = None,
         gate_non_blocking: set[str] | None = None,
+        write_reserve: Any = None,
     ) -> None:
-        self._client = client
-        self._budget = budget
+        # Charges the budget, and refuses a call that could pass the cap.
+        self._client = BudgetedClient(client, budget, "evaluation")
+        self._write_reserve = write_reserve
         self._get_models = get_models_fn
         self._consistency_runs = consistency_runs
         self._consistency_delta = consistency_delta
@@ -126,6 +145,7 @@ class EvaluatorService:
         policy: _ResiliencePolicy | None = None,
         workspace: Workspace | None = None,
     ) -> CritiqueReport:
+        target_path = getattr(task, "target_path", "") or ""
         # Deterministic gate runs first — hard veto before any LLM opinion.
         gate_result = None
         if self._gate is not None:
@@ -133,6 +153,7 @@ class EvaluatorService:
                 output,
                 workspace=workspace,
                 non_blocking=self._gate_non_blocking,
+                target_path=target_path,
             )
             if not gate_result.passed:
                 from .verification_gate import VerificationGate
@@ -169,6 +190,7 @@ class EvaluatorService:
             f"Identify specific issues as BLOCKER (must fix), MAJOR (should fix), "
             f"MINOR (nice to fix), or SUGGESTION (optional).\n\n"
             f"TASK: {task.prompt}\n"
+            f"{_project_note(task)}"
             f"ACCEPTANCE THRESHOLD: {task.acceptance_threshold}\n\n"
             f"OUTPUT:\n{output}\n\n"
             f'Return ONLY JSON: {{"score": <float>, '
@@ -183,7 +205,7 @@ class EvaluatorService:
         response: Any = None
         for eval_model in eval_models[:_MAX_SCORERS]:
             logger.debug("  %s: evaluating with %s", task.id, eval_model.value)
-            scores, response = await self._score_with(eval_model, eval_prompt, task.id, policy)
+            scores, response = await self._score_with(eval_model, eval_prompt, task, policy)
             if scores:
                 break
             logger.warning("  %s: %s gave no usable score", task.id, eval_model.value)
@@ -252,12 +274,13 @@ class EvaluatorService:
     # -- Helpers -------------------------------------------------------------
 
     async def _score_with(
-        self, model: Model, prompt: str, task_id: str, policy: _ResiliencePolicy | None
+        self, model: Model, prompt: str, task: Task, policy: _ResiliencePolicy | None
     ) -> tuple[list[float], Any]:
         """Ask *model* for its scores; also return its last response.
 
         A run that fails, or whose answer holds no score, adds none: a made-up number
-        would look like a verdict.
+        would look like a verdict. The same question to the same model would fail the same
+        way, so the next model is asked instead.
         """
         scores: list[float] = []
         response: Any = None
@@ -274,7 +297,6 @@ class EvaluatorService:
                     task_type=TaskType.EVALUATE,
                 )
                 response = answer
-                await self._budget.charge(answer.cost_usd, "evaluation")
                 score = self.read_score(answer.text)
             except asyncio.CancelledError:
                 raise
@@ -282,9 +304,14 @@ class EvaluatorService:
                 logger.warning(
                     "Evaluation run %d/%d failed: %s", run + 1, self._consistency_runs, exc
                 )
-                continue
-            if score is not None:
-                scores.append(score)
+                break
+            if score is None:
+                break
+            scores.append(score)
+            if abs(score - task.acceptance_threshold) > _CLOSE_CALL:
+                break
+            if self._write_reserve is not None and not self._write_reserve.allows_extra():
+                break
         return scores, response
 
     def _aggregate(self, scores: list[float], task_id: str) -> float:

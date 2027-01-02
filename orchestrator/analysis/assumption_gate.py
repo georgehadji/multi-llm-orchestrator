@@ -105,7 +105,7 @@ async def surface_assumptions(
         response = await client.call(
             model=ASSUMPTION_MODEL,
             prompt=prompt,
-            max_tokens=300,
+            max_tokens=1000,  # the model thinks first; 300 left no room for the answer
             temperature=0.1,
         )
         if charge_fn is not None:

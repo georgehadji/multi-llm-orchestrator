@@ -44,6 +44,7 @@ class GenerateStage:
             "record_failure_fn": deps.get("record_failure_fn"),
             "record_success_fn": deps.get("record_success_fn"),
             "tests_first": deps.get("tests_first"),
+            "write_reserve": deps.get("write_reserve"),
         }
 
     def __init__(
@@ -58,9 +59,11 @@ class GenerateStage:
         record_failure_fn: Any | None = None,
         record_success_fn: Any | None = None,
         tests_first: Any | None = None,
+        write_reserve: Any | None = None,
     ) -> None:
         self._client = client
         self._tests_first = tests_first
+        self._write_reserve = write_reserve
         # async (model, error) -> None; the engine late-binds its health tracker.
         self._record_failure_fn = record_failure_fn
         # async (model, response) -> None; resets the failure count. Without it
@@ -237,6 +240,8 @@ class GenerateStage:
             # reaches Budget and max_usd caps nothing.
             await self._budget.commit_reservation(reserved, response.cost_usd, "generation")
             committed = True
+            if self._write_reserve is not None:
+                self._write_reserve.wrote(task.id, response.cost_usd, reserved)
         finally:
             if not committed:
                 await self._budget.release_reservation(reserved)
