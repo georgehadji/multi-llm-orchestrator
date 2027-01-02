@@ -68,4 +68,4 @@ safety check
 - **300+ flat modules** in orchestrator/ — most modules live at package root, not in deep subdirectories.
 - **Ruff ignores 40+ rule codes** as pre-existing baseline violations (F401, F811, F821, E402, I001, etc.) — new code should NOT rely on these ignores.
 - **mypy overrides list** in pyproject.toml must not grow — modules should be removed from it as they are typed.
-- **.claude/worktrees/**, **openevolve-main/**, **Search/**, **ide_outputs/** are external dependencies or worktrees — not part of the orchestrator source.
+- **.claude/worktrees/**, **openevolve-main/**, **ide_outputs/** are external dependencies or worktrees — not part of the orchestrator source.
