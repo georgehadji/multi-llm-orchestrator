@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..domain.ports import ProjectProbePort, ProjectProbeResult
+from ..domain.project_services import SERVICES
 from ..domain.pypi_names import imported_names
 from ..domain.upstream_context import with_upstream_context
 from ..models import ProjectState, Task, TaskResult, TaskStatus, TaskType
@@ -30,6 +31,7 @@ from .project_layout import (
     requirements,
     web_entry,
 )
+from .project_services import service_settings
 from .project_settings import unsafe_settings
 from .static_site import StaticSite
 from .web_kinds import WebKind, kind_of_files
@@ -37,6 +39,11 @@ from .web_kinds import WebKind, kind_of_files
 logger = logging.getLogger("orchestrator.application.project_finisher")
 
 MAX_ROUNDS = 3
+_SERVICE_WORDS = {
+    "used": "ran during the check, and the project connected to it",
+    "unused": "ran during the check, but the project did not connect to it: not tested",
+    "missing": "was not there during the check, so what needs it is not tested",
+}
 _FRAME = re.compile(r'(?:File "/tmp/project/|^)([\w./-]+\.py)(?:", line |:)\d+', re.M)
 
 _NO_PACKAGE = re.compile(r"No matching distribution found for ([\w.-]+)")
@@ -86,6 +93,11 @@ class DeliveryReport:
                 *([f"Builds: {words[self.probe.built]}"] if self.probe.built is not None else []),
                 f"Starts: {words[self.probe.started]}",
                 f"Tests: {self.probe.tests_summary or 'not run'}",
+                *(
+                    f"{service.label}: {_SERVICE_WORDS[self.probe.services[service.name]]}"
+                    for service in SERVICES
+                    if service.name in self.probe.services
+                ),
             ]
         if self.unpaid:
             tried.insert(
@@ -201,7 +213,7 @@ class ProjectFinisher:
         run, dev = requirements(files)
         entry = web_entry(files)
         try:
-            probe = await self._probe.try_out(files, run, entry, dev)
+            probe = await self._probe.try_out(files, run, entry, dev, service_settings(files))
         except Exception as exc:
             logger.warning("The project could not be tried out: %s", exc)
             return [], None

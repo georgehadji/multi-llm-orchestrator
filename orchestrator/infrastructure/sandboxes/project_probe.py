@@ -34,6 +34,13 @@ from .site_check import (
     SITE_CHECK,
     SITE_CHECK_NAME,
 )
+from .with_services import (
+    LABELS,
+    PROVIDED,
+    SERVICE_LINE,
+    WITH_SERVICES,
+    WITH_SERVICES_NAME,
+)
 
 logger = logging.getLogger("orchestrator.infrastructure.sandboxes.project_probe")
 
@@ -122,6 +129,10 @@ _NO_DATABASE = re.compile(
     r"|Name or service not known|Temporary failure in name resolution"
 )
 
+# The server still waited for something when its time was up, and said nothing.
+_ONLY_SILENCE = re.compile(r"(?:INFO:.*\n|\s)*the server did not start\s*")
+_SERVICE_STATE = re.compile(rf"^{SERVICE_LINE} (\w+) (\w+)\n?", re.M)
+
 # Starts the server and asks it for its API description. Runs inside the container.
 _START = """
 import subprocess, sys, time, urllib.error, urllib.request
@@ -182,6 +193,43 @@ process.exit(failed.length ? 97 : 0);
 """
 
 
+class _Runner:
+    """Runs commands in fresh copies of one project, next to the servers that it needs."""
+
+    def __init__(
+        self,
+        sandbox: DockerSandbox,
+        root: Path,
+        services: Mapping[str, Mapping[str, str]],
+        provided: list[str],
+        result: ProjectProbeResult,
+    ) -> None:
+        self._sandbox, self._root, self._result = sandbox, root, result
+        self._before = ["python", f"/workspace/{WITH_SERVICES_NAME}"] if provided else []
+        self._env = {name: value for key in provided for name, value in services[key].items()}
+
+    async def __call__(self, command: str, *args: str) -> tuple[int, str]:
+        """Return (exit code, all output), and note which servers the project reached."""
+        # The workspace is read-only, and a project may create its database in it.
+        copy = "cp -r /workspace /tmp/project && cd /tmp/project && export HOME=/tmp && "
+        code, out, err = await self._sandbox.exec(
+            [*self._before, "sh", "-c", copy + command, *args],
+            cwd=self._root,
+            env=self._env,
+            timeout_s=_RUN_TIMEOUT_S,
+        )
+        for name, state in _SERVICE_STATE.findall(out):
+            if self._result.services.get(name) != "used":
+                self._result.services[name] = state
+        return code, (_SERVICE_STATE.sub("", out) + err).strip()
+
+    def lacks_service(self, text: str) -> bool:
+        """True when this failure comes from a server that is not there."""
+        return "missing" in self._result.services.values() and bool(
+            _NO_DATABASE.search(text) or _ONLY_SILENCE.fullmatch(text)
+        )
+
+
 class DockerProjectProbe:
     """Tries a project out in Docker; does nothing at all when Docker is not there."""
 
@@ -191,55 +239,63 @@ class DockerProjectProbe:
         requirements: list[str],
         entry: str,
         test_requirements: list[str],
+        services: Mapping[str, Mapping[str, str]] | None = None,
     ) -> ProjectProbeResult | None:
-        """Install, start (*entry* is "module:app") and test *files*; None without Docker."""
+        """Install, start (*entry* is "module:app") and test *files*; None without Docker.
+
+        *services* names the servers that the project needs, each with the settings that
+        hold its address. One that cannot be there is no fault of the project.
+        """
         # Asks the docker command line, which can take seconds.
         if not await asyncio.to_thread(_docker_available):
             return None
+        services = services or {}
         manifest = "\n".join([*requirements, *test_requirements]) + "\n"
-        image, error = await self._image("python", manifest)
+        provided = [name for name in services if name in PROVIDED]
+        image, error = await self._image("python", manifest, "".join(map(PROVIDED.get, provided)))
         if error:
             return ProjectProbeResult(installed=_blame(error), error=_errors(error))
 
         result = ProjectProbeResult(installed=True)
-        sandbox = DockerSandbox(image)
+        result.services = {name: "missing" for name in services if name not in PROVIDED}
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            _write(root, {**files, "_start_check.py": _START})
-            # The workspace is read-only, and a project may create its database in it.
-            copy = "cp -r /workspace /tmp/project && cd /tmp/project && export HOME=/tmp && "
+            _write(root, {**files, "_start_check.py": _START, WITH_SERVICES_NAME: WITH_SERVICES})
+            run = _Runner(DockerSandbox(image), root, services, provided, result)
             if entry:
                 start = 'python _start_check.py "$0"'
                 migrate = _MIGRATE if MIGRATION_SETTINGS in files else ""
-                code, out, err = await sandbox.exec(
-                    ["sh", "-c", copy + migrate + start, entry], cwd=root, timeout_s=_RUN_TIMEOUT_S
-                )
+                code, text = await run(migrate + start, entry)
                 if migrate:
                     result.migrated = code not in _MIGRATION_FAILED
-                    if not result.migrated and _NO_DATABASE.search(out + err):
+                    if not result.migrated and _NO_DATABASE.search(text):
                         # It wants a database server, which the sandbox does not have.
                         result.migrated = None
-                        code, out, err = await sandbox.exec(
-                            ["sh", "-c", copy + start, entry], cwd=root, timeout_s=_RUN_TIMEOUT_S
-                        )
-                if code != 0:
-                    result.error = (out + err).strip()[-3000:]
-                if result.migrated is False:
-                    return result
-                result.started = code == 0
-                if code != 0:
-                    return result
+                        code, text = await run(start, entry)
+                if result.migrated is not False and code != 0 and run.lacks_service(text):
+                    result.started = None
+                else:
+                    if code != 0:
+                        result.error = text[-3000:]
+                    if result.migrated is False:
+                        return result
+                    result.started = code == 0
+                    if code != 0:
+                        return result
             if any(Path(p).name.startswith("test_") and p.endswith(".py") for p in files):
-                code, out, err = await sandbox.exec(
-                    ["sh", "-c", copy + "python -m pytest -q --tb=short -p no:cacheprovider"],
-                    cwd=root,
-                    timeout_s=_RUN_TIMEOUT_S,
-                )
-                text = (out + err).strip()
-                result.tests_ok = code == 0
-                result.tests_summary = text.splitlines()[-1] if text else f"exit code {code}"
+                code, text = await run("python -m pytest -q --tb=short -p no:cacheprovider")
                 result.tests_passed = _count(r"(\d+) passed", text)
                 result.tests_failed = _count(r"(\d+) failed", text) + _count(r"(\d+) error", text)
+                result.tests_summary = text.splitlines()[-1] if text else f"exit code {code}"
+                if code != 0 and run.lacks_service(text):
+                    lost = ", ".join(
+                        LABELS[n] for n, s in result.services.items() if s == "missing"
+                    )
+                    result.tests_summary = (
+                        f"not tested, because they need {lost} ({result.tests_summary})"
+                    )
+                    return result
+                result.tests_ok = code == 0
                 if code != 0:
                     result.error = text[-3000:]
         return result
@@ -382,9 +438,13 @@ class DockerProjectProbe:
             trial.outcomes.append(CommandOutcome(code, text[-3000:], needs_network=blocked))
         return trial
 
-    async def _image(self, runtime: str, manifest: str) -> tuple[str, str]:
-        """Return (image with *manifest* installed, error). It is kept for later runs."""
-        dockerfile, manifest_name = _RUNTIMES[runtime].dockerfile, _RUNTIMES[runtime].manifest
+    async def _image(self, runtime: str, manifest: str, extra: str = "") -> tuple[str, str]:
+        """Return (image with *manifest* installed, error). It is kept for later runs.
+
+        *extra* holds more lines for the Dockerfile.
+        """
+        dockerfile = _RUNTIMES[runtime].dockerfile + extra
+        manifest_name = _RUNTIMES[runtime].manifest
         name = "orch-project-" + hashlib.sha256((dockerfile + manifest).encode()).hexdigest()[:16]
         code, _ = await _docker("image", "inspect", name, timeout_s=30.0)
         if code == 0:

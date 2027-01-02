@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .application.project_layout import requirements
+from .application.project_services import service_settings
 from .domain.ports import ProjectProbePort
 from .log_config import get_logger
 
@@ -689,12 +690,20 @@ class OutputOrganizer:
             if path.is_file() and path.suffix in _PROJECT_FILES
         }
         run, dev = requirements(files)
-        found = await self.probe.try_out(files, run, "", dev) if self.probe else None
+        found = (
+            await self.probe.try_out(files, run, "", dev, service_settings(files))
+            if self.probe
+            else None
+        )
         if found is None or found.tests_ok is None:
             self.report.tests_not_run = (
                 found.error
                 if found and found.error
-                else "they run generated code, which needs Docker to isolate it"
+                else (
+                    found.tests_summary
+                    if found and found.tests_summary
+                    else "they run generated code, which needs Docker to isolate it"
+                )
             )
             return []
         self.report.tests_not_run = ""

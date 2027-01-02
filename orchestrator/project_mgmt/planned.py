@@ -13,10 +13,12 @@ from ..application.project_layout import (
     requirements,
     web_entry,
 )
+from ..application.project_services import needed_services
 from ..application.project_settings import settings_of
 from ..application.static_site import StaticSite
 from ..application.web_kinds import WebKind, kind_of_files
 from ..domain.project_commands import MIGRATE, PAGE_SCRIPT, SERVE_SITE, TEST_SITE
+from ..domain.project_services import start_command
 from ..models import ProjectState
 from ..safety.secure_execution import SecurePath
 from .assembler import emit_docker_files
@@ -103,12 +105,19 @@ def _readme(state: ProjectState, files: dict[str, str], entry: str, delivery: An
         ".venv\\Scripts\\activate      (Windows; elsewhere: source .venv/bin/activate)",
         "pip install -r requirements.txt",
     ]
+    services = needed_services(files)
+    for service in services:
+        if command := start_command(service):
+            steps.append(f"{command}      (starts {service.label})")
     if has_migrations(files):
         steps.append(f"{MIGRATE}      (creates or updates the database tables)")
     if entry:
         steps.append(f"uvicorn {entry}")
     lines = _heading(state, delivery)
     lines += ["## Run", "", "```", *steps, "```", ""]
+    by_hand = [service.label for service in services if not start_command(service)]
+    if by_hand:
+        lines += [f"Before you start it, {' and '.join(by_hand)} must be running.", ""]
     if not entry and any("fastapi" in text for text in files.values()):
         lines += ["There is no start command: the file that creates the server is missing.", ""]
     if entry:
