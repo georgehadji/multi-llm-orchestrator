@@ -66,10 +66,12 @@ from .html_sections import (
     looks_cut_off,
     namespace_ids,
     needs_server,
+    page_description,
     rename_id,
     resolve_images,
     strip_comments,
     write_discovery_files,
+    write_not_found_page,
 )
 from .site_facts import DEFAULT_SECTIONS, FACTS_RULE, invented_facts
 from .web_fonts import loaded_weights, save_fonts
@@ -1850,11 +1852,15 @@ OUTPUT: {_output_contract(config.framework)}
             return (
                 "CONTACT SECTION: Show the address, phone, e-mail, opening hours and social links "
                 "that the brief gives, with tel: and mailto: links. If it gives no way to get in "
-                "touch, say where the business is and do not promise a reply."
+                "touch, say where the business is and do not promise a reply. For a local business, "
+                'add one <script type="application/ld+json"> with the schema.org type that fits '
+                "(HairSalon, Restaurant, Dentist, ...), holding only what the brief gives of: name, "
+                "telephone, email, address, openingHoursSpecification, areaServed."
             )
         if "footer" in name:
             return (
-                "FOOTER SECTION: Brand name, links to the sections of the page, and copyright. "
+                "FOOTER SECTION: Brand name, links to the sections of the page, and copyright. If "
+                "the brief gives a phone number or e-mail address, show it with a tel: or mailto: link. "
                 "Use multi-column layout. Include a back-to-top link to #top."
             )
         if config.sections and section == config.sections[0]:
@@ -2670,8 +2676,7 @@ OUTPUT: {_output_contract(config.framework)}
         )
         page_type = getattr(config, "page_type", "landing") or "landing"
         page_desc = getattr(config, "description", "") or f"A premium {page_type} website"
-        if len(page_desc) > 160:
-            page_desc = page_desc[:157] + "..."
+        page_desc = page_description(page_desc)
         # Given text may hold quotes (a real testimonial does): escape it for where it goes.
         name_json, desc_json = (
             json.dumps(text, ensure_ascii=False).replace("</", "<\\/")
@@ -2883,6 +2888,7 @@ OUTPUT: {_output_contract(config.framework)}
         js_path.write_text("\n".join(js_lines) + "\n", encoding="utf-8")
         if site_url:
             write_discovery_files(output_dir, site_url)
+        write_not_found_page(output_dir, site_name, site_url, index_html)
 
         # ── Post-assembly structural validation ──
         # The Python AST validator only covers code_generation tasks; assembled

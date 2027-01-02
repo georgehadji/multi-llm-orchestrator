@@ -11,7 +11,7 @@ import pytest
 
 from orchestrator.design_system import DesignSystem
 from orchestrator.generators import html_sections as hs
-from orchestrator.generators.site_facts import gives_contact
+from orchestrator.generators.site_facts import gives_contact, invented_facts
 from orchestrator.generators.website_generator import ClientInfo, WebsiteConfig, WebsiteGenerator
 from orchestrator.quality.preflight import PreflightValidator
 
@@ -38,13 +38,16 @@ class _Engine:
 
 
 async def _build(tmp_path, engine, **config):
-    settings = {"image_model": "none", "sections": ["hero", "services"], **config}
+    settings = {
+        "image_model": "none",
+        "sections": ["hero", "services"],
+        "description": "A barber shop",
+        **config,
+    }
     return await WebsiteGenerator(orchestrator_engine=engine).generate(
         design_system=DesignSystem(tone="modern"),
         client_info=ClientInfo(name="Gadini", industry="barber", description="A barber shop"),
-        config=WebsiteConfig(
-            framework="html", description="A barber shop", brand_name="Gadini", **settings
-        ),
+        config=WebsiteConfig(framework="html", brand_name="Gadini", **settings),
         output_dir=tmp_path,
     )
 
@@ -248,3 +251,49 @@ def test_a_section_keeps_its_header_element():
     section = '<section><header class="top"><h2>Services</h2></header><p>x</p></section>'
     parts = WebsiteGenerator._extract_html_component_parts(section)
     assert '<header class="top"><h2>Services</h2></header>' in parts["body_inner"]
+
+
+def test_the_page_description_ends_at_a_sentence():
+    first = "A barber shop in Thessaloniki."
+    assert hs.page_description(f"{first} {'Word ' * 40}hello@shop.example") == first
+    cut = hs.page_description("word " * 60)
+    assert cut.endswith("word…") and len(cut) <= 160
+    assert hs.page_description("Short") == "Short"
+
+
+async def test_a_site_has_a_not_found_page_with_a_way_back_and_the_phone(tmp_path):
+    call = '<a href="tel:+302310000123">+30 2310 000 123</a>'
+    services = _SERVICES.replace("</section>", f"{call}</section>")
+    engine = _Engine(hero=[_HERO], services=[services])
+    await _build(
+        tmp_path,
+        engine,
+        site_url="https://shop.example/barber",
+        description="A barber shop. Phone: +30 2310 000 123",
+    )
+    page = (tmp_path / "404.html").read_text(encoding="utf-8")
+    assert 'href="/barber/"' in page and 'href="/barber/styles.css"' in page
+    assert call in page
+    assert "noindex" in page and "<main" in page and page.count("<h1") == 1
+
+
+async def test_contact_and_footer_writers_are_told_what_to_publish(tmp_path):
+    contact = _SERVICES.replace("services", "contact")
+    footer = f'<footer id="footer"><h2>Gadini</h2>{_TEXT}</footer>'
+    hero = _HERO.replace("#services", "#contact")
+    engine = _Engine(hero=[hero], contact=[contact], footer=[footer])
+    await _build(tmp_path, engine, sections=["hero", "contact", "footer"])
+    assert "openingHoursSpecification" in engine.prompts["contact"][0]
+    assert "tel:" in engine.prompts["footer"][0]
+
+
+def test_structured_data_is_checked_for_invented_contacts():
+    data = '<script type="application/ld+json">{"telephone": "+30 2310 999 888"}</script>'
+    assert invented_facts(data, "A barber shop") == ["phone number +30 2310 999 888"]
+    assert invented_facts(data, "Call +30 2310 999888") == []
+
+
+def test_the_design_reviewer_gets_the_whole_brief():
+    from orchestrator.design.design_rubric import DefaultDesignRubric
+
+    assert "BRIEF-END" in DefaultDesignRubric().build("x" * 2000 + "BRIEF-END", "<p></p>")

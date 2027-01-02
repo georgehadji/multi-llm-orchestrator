@@ -12,6 +12,7 @@ import re
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
+from urllib.parse import urlparse
 
 _CODE_OR_COMMENT = re.compile(
     r"(<(script|style)\b.*?</\2\s*>)|<!--.*?-->", re.DOTALL | re.IGNORECASE
@@ -121,5 +122,52 @@ def write_discovery_files(output_dir: Path, site_url: str) -> None:
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         f"  <url><loc>{escape(site_url)}/</loc></url>\n"
         "</urlset>\n",
+        encoding="utf-8",
+    )
+
+
+def page_description(text: str, limit: int = 160) -> str:
+    """The start of *text* for search results: whole sentences if one fits, else whole words."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    sentences = re.match(rf".{{1,{limit - 1}}}[.!?](?=\s)", text)
+    if sentences:
+        return sentences.group(0)
+    return text[: limit - 1].rsplit(" ", 1)[0] + "…"
+
+
+def write_not_found_page(output_dir: Path, name: str, site_url: str, page: str) -> None:
+    """A 404.html that leads back to the site and repeats its contact links."""
+    base = urlparse(site_url).path.rstrip("/")  # it is served at any address, so no relative links
+    contacts = []
+    for scheme in ("tel", "mailto"):
+        link = re.search(rf"""<a\b[^>]*href=["']({scheme}:[^"']+)["'][^>]*>(.*?)</a>""", page, re.S)
+        if link:
+            label = re.sub(r"<[^>]+>", "", link.group(2)).strip()
+            contacts.append(f'    <p><a href="{link.group(1)}">{label}</a></p>\n')
+    title = f"Page not found — {escape(name)}"
+    (output_dir / "404.html").write_text(
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '  <meta charset="UTF-8">\n'
+        '  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
+        '  <meta name="robots" content="noindex, follow">\n'
+        f"  <title>{title}</title>\n"
+        '  <meta name="description" content="This page could not be found.">\n'
+        f'  <link rel="stylesheet" href="{base}/styles.css">\n'
+        "  <style>main { padding-block: 96px; } p { margin-top: 16px; }</style>\n"
+        "</head>\n"
+        "<body>\n"
+        f'  <header><div class="site-width"><a href="{base}/">{escape(name)}</a></div></header>\n'
+        '  <main class="site-width">\n'
+        "    <h1>Page not found</h1>\n"
+        "    <p>The link may be out of date, or the page may have moved.</p>\n"
+        f'    <p><a href="{base}/">Go to the home page</a></p>\n'
+        f"{''.join(contacts)}"
+        "  </main>\n"
+        "</body>\n"
+        "</html>\n",
         encoding="utf-8",
     )
