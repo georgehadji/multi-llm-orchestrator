@@ -141,7 +141,7 @@ async def test_structured_decomposition_obeys_the_policy(make, monkeypatch):
         criteria="tests pass",
         model=Model.DEEPSEEK_V4_FLASH,
         client=orch.client,
-        decomposer=AsyncMock(),
+        decomposer=MagicMock(decompose=AsyncMock(return_value={})),
         api_health={},
         record_failure_fn=MagicMock(),
         charge_fn=AsyncMock(),

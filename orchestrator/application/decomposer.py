@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from ..api_clients import UnifiedClient
 from ..domain.security import is_safe_id
+from ..domain.step_models import PLAN_MAX_TOKENS, PLAN_TIMEOUT_SECONDS
 from ..domain.task_factory import VALIDATOR_INSTRUCTION, max_output_tokens, offered_validators
 from ..crosscutting.config import flags
 from ..exceptions import OrchestratorError, TaskError
@@ -28,6 +29,8 @@ from ..resilience import ResiliencePolicy
 from ..tracing import Tracer
 from ..resilience import ResiliencePolicy as _ResiliencePolicy
 from ..project_context import ProjectContext as _ProjectContext
+
+from .plan_check import save_plan_answer
 
 _service_logger = logging.getLogger("orchestrator.services.generator")
 
@@ -249,6 +252,19 @@ logger = logging.getLogger(
 )  # Legacy — preserved for Decomposer class logs
 
 
+def _finish_reason(response: Any) -> str:
+    """Return why the model stopped writing, or "" when that is not known."""
+    choices = getattr(getattr(response, "raw_response", None), "choices", None)
+    reason = getattr(choices[0], "finish_reason", "") if isinstance(choices, list) else ""
+    return reason if isinstance(reason, str) else ""
+
+
+def _is_whole(text: str, finish_reason: str, found: int) -> bool:
+    """True when *text* ends like a finished plan and all its tasks were *found*."""
+    ends = text.strip().removesuffix("```").rstrip().endswith(("]", "}"))
+    return finish_reason != "length" and ends and found >= len(re.findall(r'"id"\s*:', text))
+
+
 class Decomposer:
     """Project decomposition into atomic tasks.
 
@@ -412,12 +428,14 @@ Each task JSON element MUST also include:
                     model=model,
                     prompt=prompt,
                     system=system,
-                    max_tokens=8192,
+                    max_tokens=PLAN_MAX_TOKENS,
                     temperature=0.3,
-                    timeout=160,
+                    timeout=PLAN_TIMEOUT_SECONDS,
                     retries=2,
                 )
                 last_response_text = response.text
+                finish_reason = _finish_reason(response)
+                save_plan_answer(response.text, model_name, finish_reason)
                 # Paid for whether or not the answer can be parsed.
                 if charge_fn is not None:
                     try:
@@ -435,9 +453,9 @@ Each task JSON element MUST also include:
                     )
                     return parsed
 
-                # Try partial recovery
+                # The JSON may have a small fault. A plan that was cut off is no plan.
                 partial = self._try_parse_partial_json_array(response.text)
-                if partial:
+                if partial and _is_whole(response.text, finish_reason, len(partial)):
                     recovered = self._repair_partial_tasks(partial)
                     if recovered:
                         logger.info(
@@ -448,9 +466,10 @@ Each task JSON element MUST also include:
                         return recovered
 
                 logger.warning(
-                    "Decomposition attempt %d with %s produced unparseable JSON",
+                    "Decomposition attempt %d with %s gave no complete plan (finish reason: %s)",
                     attempt + 1,
                     model_name,
+                    finish_reason or "unknown",
                 )
 
             except (json.JSONDecodeError, ValueError) as e:
@@ -515,17 +534,19 @@ Each task JSON element MUST also include:
                 except json.JSONDecodeError:
                     pass
 
-        # Strategy 2: Extract individual JSON objects using regex
-        objects = []
-        pattern = r"\{(?:[^{}]|(?:\{[^{}]*\}))*\}"
-        matches = re.findall(pattern, text)
-        for match in matches:
+        # Strategy 2: Extract each JSON object, whatever braces its texts contain
+        objects: list[Any] = []
+        decoder = json.JSONDecoder(strict=False)
+        at = text.find("{")
+        while at >= 0:
             try:
-                obj = json.loads(match)
-                if isinstance(obj, dict):
-                    objects.append(obj)
+                obj, end = decoder.raw_decode(text, at)
             except json.JSONDecodeError:
-                continue
+                end = at + 1
+            else:
+                plan = obj.get("tasks")
+                objects.extend(plan if isinstance(plan, list) else [obj])
+            at = text.find("{", end)
 
         if objects:
             logger.info("Recovered %d task objects via pattern extraction", len(objects))

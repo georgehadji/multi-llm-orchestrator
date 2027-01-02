@@ -18,8 +18,10 @@ from ..domain.ports import ProjectProbePort, ProjectProbeResult
 from ..domain.pypi_names import imported_names
 from ..domain.upstream_context import with_upstream_context
 from ..models import ProjectState, Task, TaskResult, TaskStatus, TaskType
+from .plan_check import missing_parts
 from .project_layout import (
     Problem,
+    add_writer,
     check_files,
     defined_names,
     is_test,
@@ -102,6 +104,8 @@ class ProjectFinisher:
     async def finish(self, state: ProjectState) -> DeliveryReport:
         """Repair *state*'s results in place where needed; return what is left."""
         best: tuple[int, dict[str, TaskResult]] | None = None
+        seen: set[frozenset[Problem]] = set()
+        wanted_before: set[str] = set()
         for round_number in range(MAX_ROUNDS + 1):
             problems, probe = await self._look(state)
             if best is None or len(problems) < best[0]:
@@ -113,15 +117,25 @@ class ProjectFinisher:
                 round_number + 1,
                 "; ".join(map(str, problems[:10])),
             )
+            added = await self._write_missing(state, problems, wanted_before)
+            wanted_before = {problem.missing for problem in problems} - {""}
+            if added:
+                continue
+            if frozenset(problems) in seen:
+                logger.warning("The last repair changed nothing, so no more money is spent")
+                break
+            seen.add(frozenset(problems))
             if not await self._repair(state, problems):
                 break
         if best is not None and len(problems) > best[0]:
             state.results.update(best[1])
             problems, probe = await self._look(state)
+        files = project_files(state)
+        absent = missing_parts(files, f"{state.project_description}\n{state.success_criteria}")
         return DeliveryReport(
-            problems=[str(problem) for problem in problems],
+            problems=[*map(str, problems), *absent],
             probe=probe,
-            entry=web_entry(project_files(state)),
+            entry=web_entry(files),
             unpaid=[
                 task.target_path
                 for tid, task in _writers(state).items()
@@ -160,6 +174,38 @@ class ProjectFinisher:
             path = _blame(probe.error, files)
             return [Problem(path, f"tests fail ({probe.tests_summary}):\n{probe.error}")], probe
         return [], probe
+
+    async def _write_missing(
+        self, state: ProjectState, problems: list[Problem], wanted_before: set[str]
+    ) -> bool:
+        """Write the files that the plan forgot. True when one was written.
+
+        One file that imports a missing one has most likely misnamed it, and is repaired
+        first. Two that agree on the name, or a repair that kept it, show a real gap.
+        """
+        importers: dict[str, list[str]] = {}
+        for problem in problems:
+            if problem.missing and problem.path not in importers.setdefault(problem.missing, []):
+                importers[problem.missing].append(problem.path)
+        planned = {task.target_path for task in state.tasks.values()}
+        written = False
+        for path, users in importers.items():
+            if path in planned or (len(users) < 2 and path not in wanted_before):
+                continue
+            if self._budget.remaining_usd <= 0 or not self._budget.time_remaining():
+                logger.warning("No budget or time left to write %s", path)
+                break
+            logger.warning("The plan left out %s, so it is written now", path)
+            files = project_files(state)
+            tid = add_writer(state.tasks, path, {user: files.get(user, "") for user in users})
+            result = await self._execute_task(state.tasks[tid])
+            if not (result.output or "").strip():
+                del state.tasks[tid]  # the import that fails is reported already
+                continue
+            state.execution_order.insert(0, tid)
+            state.results[tid] = result
+            written = True
+        return written
 
     async def _repair(self, state: ProjectState, problems: list[Problem]) -> bool:
         """Let the writer of each broken file write it again. False when nothing was done."""

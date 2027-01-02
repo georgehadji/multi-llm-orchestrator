@@ -54,3 +54,9 @@ DECOMPOSITION_MODELS: tuple[Model, ...] = (
     Model.DEEPSEEK_V4_FLASH,
     Model.GPT_4O_MINI,
 )
+
+# Room for the plan itself. A plan of 20 files took about 17,000 tokens; one that is cut off
+# is worthless and paid for all the same. Only what is used is billed.
+PLAN_MAX_TOKENS = 32_768
+# Writing that much takes minutes.
+PLAN_TIMEOUT_SECONDS = 900

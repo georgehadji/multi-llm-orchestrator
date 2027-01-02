@@ -159,9 +159,6 @@ async def test_b5_failed_instructor_decomposition_is_still_charged(monkeypatch) 
         async def decompose(self, **kwargs):
             raise RuntimeError("schema validation failed")
 
-        def _calculate_decomposition_tokens(self, project):
-            return 1000
-
         def _assess_complexity(self, project):
             return 0.0
 

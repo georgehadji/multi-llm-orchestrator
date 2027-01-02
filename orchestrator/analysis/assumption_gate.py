@@ -111,7 +111,9 @@ async def surface_assumptions(
         if charge_fn is not None:
             await charge_fn(response.cost_usd)
 
-        data = json.loads(response.text)
+        # The object may stand in a code fence, or after a sentence.
+        text = response.text
+        data = json.loads(text[text.find("{") : text.rfind("}") + 1])
         return AssumptionReport(
             has_ambiguity=data.get("has_ambiguity", False),
             assumptions=data.get("assumptions", []),
@@ -119,8 +121,8 @@ async def surface_assumptions(
             clarification_questions=data.get("clarification_questions", []),
             confidence=data.get("confidence", 1.0),
         )
-    except Exception:
-        logger.warning("Assumption surfacing failed, proceeding without check")
+    except Exception as exc:
+        logger.warning("Assumption surfacing failed, proceeding without check: %s", exc)
         return AssumptionReport(has_ambiguity=False)
 
 
