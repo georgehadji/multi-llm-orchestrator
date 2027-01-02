@@ -54,6 +54,21 @@ def requirements_of(prompt: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def questions_about(requirements: list[str]) -> dict[str, Any]:
+    """One yes-or-no question per requirement, named r1, r2 and so on."""
+    return {
+        f"r{number}": {
+            "type": "noul",
+            "instructions": f"Does `code` meet this requirement from `task`? {text}",
+            "criteria": {
+                "true": "`code` does everything this requirement says",
+                "false": "Something this requirement says is missing or wrong in `code`",
+            },
+        }
+        for number, text in enumerate(requirements, 1)
+    }
+
+
 class RequirementCheck:
     """Asks about one attempt's output and returns what to record."""
 
@@ -86,17 +101,7 @@ class RequirementCheck:
         if not asked:
             return None
         state = {"file": ctx.task.target_path, "task": ctx.task.prompt, "code": ctx.output}
-        questions = {
-            f"r{number}": {
-                "type": "noul",
-                "instructions": f"Does `code` meet this requirement from `task`? {text}",
-                "criteria": {
-                    "true": "`code` does everything this requirement says",
-                    "false": "Something this requirement says is missing or wrong in `code`",
-                },
-            }
-            for number, text in enumerate(asked, 1)
-        }
+        questions = questions_about(asked)
         reply = await self._pay_and_send(state, questions)
         answers = reply["answers"]
         check = {
