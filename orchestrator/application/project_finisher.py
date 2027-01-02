@@ -24,11 +24,13 @@ from .project_layout import (
     add_writer,
     check_files,
     defined_names,
+    first_migration,
     is_test,
     project_files,
     requirements,
     web_entry,
 )
+from .project_settings import unsafe_settings
 
 logger = logging.getLogger("orchestrator.application.project_finisher")
 
@@ -66,6 +68,11 @@ class DeliveryReport:
             words = {True: "yes", False: "NO", None: "not tried"}
             tried = [
                 f"Installs: {words[self.probe.installed]}",
+                *(
+                    [f"Migrations run on an empty database: {words[self.probe.migrated]}"]
+                    if self.probe.migrated is not None
+                    else []
+                ),
                 f"Starts: {words[self.probe.started]}",
                 f"Tests: {self.probe.tests_summary or 'not run'}",
             ]
@@ -148,6 +155,12 @@ class ProjectFinisher:
 
     async def _look(self, state: ProjectState) -> tuple[list[Problem], ProjectProbeResult | None]:
         files = project_files(state)
+        problems, probe = await self._try(state, files)
+        return [*problems, *unsafe_settings(files)], probe
+
+    async def _try(
+        self, state: ProjectState, files: dict[str, str]
+    ) -> tuple[list[Problem], ProjectProbeResult | None]:
         problems = check_files(files, _writers(state))
         if problems or self._probe is None:
             return problems, None
@@ -166,6 +179,9 @@ class ProjectFinisher:
                 wrong or [Problem("", f"the libraries cannot be installed: {probe.error}")],
                 probe,
             )
+        if probe.migrated is False:
+            path = _blame(probe.error, files) or first_migration(files)
+            return [Problem(path, f"the migrations do not work:\n{probe.error}")], probe
         if probe.started is False:
             main = entry.split(":")[0].replace(".", "/") + ".py"
             path = _blame(probe.error, files) or main
@@ -190,7 +206,9 @@ class ProjectFinisher:
         planned = {task.target_path for task in state.tasks.values()}
         written = False
         for path, users in importers.items():
-            if path in planned or (len(users) < 2 and path not in wanted_before):
+            # Only an import can misname its file; a tool's settings file has one name.
+            unsure = path.endswith(".py") and len(users) < 2 and path not in wanted_before
+            if path in planned or unsure:
                 continue
             if self._budget.remaining_usd <= 0 or not self._budget.time_remaining():
                 logger.warning("No budget or time left to write %s", path)
@@ -226,7 +244,7 @@ class ProjectFinisher:
             if repaired:
                 # An earlier repair of this round may have solved it: a file that
                 # imports from a broken one looks broken itself.
-                now = check_files(files, _writers(state))
+                now = [*check_files(files, _writers(state)), *unsafe_settings(files)]
                 messages = [problem.message for problem in now if problem.path == path]
                 if not messages:
                     continue

@@ -217,16 +217,23 @@ async def test_the_report_names_what_the_project_still_lacks():
 # ── From the plan to a tested service ─────────────────────────────────────────
 
 SERVICE = {
+    "alembic.ini": "[alembic]\nscript_location = migrations\n",
     "app/config.py": """
+import logging
+import secrets
+
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
     database_url: str = "sqlite:///./app.db"
-    secret_key: str = "only-for-development-change-me-please"
+    secret_key: str = ""
 
 
 settings = Settings()
+if not settings.secret_key:
+    settings.secret_key = secrets.token_urlsafe(32)
+    logging.getLogger(__name__).warning("SECRET_KEY is not set: tokens end with this process")
 """,
     "app/database.py": """
 from sqlalchemy import create_engine
@@ -308,21 +315,11 @@ def login(data: Credentials):
     return {"access_token": make_token(data.email)}
 """,
     "app/main.py": """
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
 
-from app.database import Base, engine
 from app.routers import auth
 
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    Base.metadata.create_all(engine)
-    yield
-
-
-app = FastAPI(lifespan=lifespan)
+app = FastAPI()
 app.include_router(auth.router)
 """,
     "migrations/env.py": """
@@ -362,11 +359,13 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
+from app.database import Base, engine
 from app.main import app
 
 
 @pytest.fixture(scope="module")
 def client():
+    Base.metadata.create_all(engine)
     with TestClient(app) as running:
         yield running
 
@@ -410,7 +409,7 @@ async def test_a_service_is_planned_written_installed_started_and_tested(
 
     async def answer(*, messages, **_kwargs):
         prompt = "\n".join(message["content"] for message in messages)
-        written = re.search(r"You write (\S+\.py)\.", prompt)
+        written = re.search(r"You write (\S+)\. Your answer", prompt)
         if "Break down the given project" in prompt:
             text = plans.pop(0)
         elif written and prompt.startswith("You are a senior software engineer"):
@@ -427,10 +426,13 @@ async def test_a_service_is_planned_written_installed_started_and_tested(
     report = orch.delivery
     assert report is not None and report.ok, report and report.lines()
     assert report.probe is not None
-    assert (report.probe.installed, report.probe.started) == (True, True)
+    assert (report.probe.installed, report.probe.migrated, report.probe.started) == (True,) * 3
     assert (report.probe.tests_ok, report.probe.tests_passed) == (True, 3)
     assert state.status == ProjectStatus.SUCCESS
     path = write_output_dir(state, str(tmp_path / "out"), project_id="p", delivery=report)
     await _finish_planned(path, report)
     assert "Starts: yes" in capsys.readouterr().out
-    assert "uvicorn app.main:app" in (path / "README.md").read_text()
+    readme = (path / "README.md").read_text()
+    assert readme.index("alembic upgrade head") < readme.index("uvicorn app.main:app")
+    assert "| `SECRET_KEY` | " in readme and "**Set your own before going live.**" in readme
+    assert "alembic upgrade head && exec uvicorn" in (path / "Dockerfile").read_text()

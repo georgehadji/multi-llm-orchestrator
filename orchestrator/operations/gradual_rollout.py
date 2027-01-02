@@ -45,7 +45,6 @@ USAGE:
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from collections import defaultdict
@@ -54,9 +53,11 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from ..crosscutting.jsonl import read_jsonl, upsert_jsonl
+from ..crosscutting.paths import cache_root
+
 # FIXED: from ..meta.orchestrator import ExecutionArchive, StrategyProposal
 from ..meta.orchestrator import ExecutionArchive, StrategyProposal
-from ..crosscutting.paths import cache_root
 
 logger = logging.getLogger("orchestrator.rollout")
 
@@ -354,12 +355,9 @@ class GradualRolloutManager:
             return
 
         try:
-            with open(rollouts_file) as f:
-                for line in f:
-                    if line.strip():
-                        data = json.loads(line)
-                        rollout = Rollout.from_dict(data)
-                        self._rollouts[rollout.rollout_id] = rollout
+            for data in read_jsonl(rollouts_file):
+                rollout = Rollout.from_dict(data)
+                self._rollouts[rollout.rollout_id] = rollout
 
             logger.info(f"Loaded {len(self._rollouts)} rollouts from disk")
         except Exception as e:
@@ -368,22 +366,7 @@ class GradualRolloutManager:
     def _persist_rollout(self, rollout: Rollout):
         """Persist rollout to disk."""
         rollouts_file = self._storage_path / "rollouts.jsonl"
-
-        # Read existing, update/add, write back
-        rollouts = []
-        if rollouts_file.exists():
-            with open(rollouts_file) as f:
-                for line in f:
-                    if line.strip():
-                        data = json.loads(line)
-                        if data["rollout_id"] != rollout.rollout_id:
-                            rollouts.append(data)
-
-        rollouts.append(rollout.to_dict())
-
-        with open(rollouts_file, "w") as f:
-            for r in rollouts:
-                f.write(json.dumps(r) + "\n")
+        upsert_jsonl(rollouts_file, "rollout_id", rollout.to_dict())
 
     async def start_rollout(
         self,

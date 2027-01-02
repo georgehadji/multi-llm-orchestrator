@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from ...domain.ports import AppTrial, CommandOutcome, ProjectProbeResult
+from ...domain.project_commands import COMPARE_MIGRATIONS, MIGRATE, MIGRATION_SETTINGS
 from .docker_sandbox import DockerSandbox, _docker_available
 
 logger = logging.getLogger("orchestrator.infrastructure.sandboxes.project_probe")
@@ -56,6 +57,22 @@ _INSTALLER_ERROR = re.compile(
 _NO_NETWORK = re.compile(
     r"Retrying \(|Temporary failure in name resolution|Network is unreachable"
     r"|EAI_AGAIN|ENOTFOUND|ENETUNREACH"
+)
+
+# The server then starts with the database that the migrations made. A table or column that
+# only the models have is a fault; other differences are often a matter of taste.
+_MIGRATION_FAILED = (97, 98)
+_MIGRATE = f"""{MIGRATE} > /tmp/migrate.log 2>&1 || {{ cat /tmp/migrate.log; exit 97; }}
+case "$({COMPARE_MIGRATIONS} 2>&1)" in
+*"('add_table'"*|*"('add_column'"*)
+    echo "The models have tables or columns that no migration creates:"
+    {COMPARE_MIGRATIONS} 2>&1 | tail -n 5
+    exit 98;;
+esac
+"""
+_NO_DATABASE = re.compile(
+    r"[Cc]onnection refused|could not (?:connect|translate host)|Can't connect|Connect call failed"
+    r"|Name or service not known|Temporary failure in name resolution"
 )
 
 # Starts the server and asks it for its API description. Runs inside the container.
@@ -119,14 +136,25 @@ class DockerProjectProbe:
             # The workspace is read-only, and a project may create its database in it.
             copy = "cp -r /workspace /tmp/project && cd /tmp/project && export HOME=/tmp && "
             if entry:
+                start = 'python _start_check.py "$0"'
+                migrate = _MIGRATE if MIGRATION_SETTINGS in files else ""
                 code, out, err = await sandbox.exec(
-                    ["sh", "-c", copy + 'python _start_check.py "$0"', entry],
-                    cwd=root,
-                    timeout_s=_RUN_TIMEOUT_S,
+                    ["sh", "-c", copy + migrate + start, entry], cwd=root, timeout_s=_RUN_TIMEOUT_S
                 )
-                result.started = code == 0
+                if migrate:
+                    result.migrated = code not in _MIGRATION_FAILED
+                    if not result.migrated and _NO_DATABASE.search(out + err):
+                        # It wants a database server, which the sandbox does not have.
+                        result.migrated = None
+                        code, out, err = await sandbox.exec(
+                            ["sh", "-c", copy + start, entry], cwd=root, timeout_s=_RUN_TIMEOUT_S
+                        )
                 if code != 0:
                     result.error = (out + err).strip()[-3000:]
+                if result.migrated is False:
+                    return result
+                result.started = code == 0
+                if code != 0:
                     return result
             if any(Path(p).name.startswith("test_") and p.endswith(".py") for p in files):
                 code, out, err = await sandbox.exec(
