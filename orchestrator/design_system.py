@@ -28,6 +28,7 @@ class ColorTokens:
     text_secondary: str = "#a1a1aa"
     text: str = "#fafafa"
     border: str = "#27272a"
+    on_primary: str = "#09090b"
     success: str = "#34d399"
     warning: str = "#fbbf24"
     error: str = "#f87171"
@@ -178,6 +179,7 @@ class DesignSystem:
     tone: str = "modern"
     font_heading: str = "Inter"
     font_body: str = "Inter"
+    font_kinds: tuple[str, str] = ("sans-serif", "sans-serif")
     accessibility: Any = None
 
     def __post_init__(self):

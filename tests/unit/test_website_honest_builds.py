@@ -128,7 +128,9 @@ class TestInventedFacts:
         assert "500+" in engine.prompts["about"][1]
         assert result.success is True
         assert result.quality_gate_passed is None
-        assert result.total_cost == pytest.approx(0.03), "the refused answer is paid for too"
+        assert result.total_cost == pytest.approx(
+            0.04
+        ), "the design and the refused answer are paid for too"
 
     async def test_rejects_the_build_when_the_claim_stays(self, tmp_path, capsys):
         from orchestrator.commands.website import _report

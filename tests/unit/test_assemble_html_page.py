@@ -6,13 +6,13 @@ multiple importmaps.
 """
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 pytestmark = pytest.mark.unit
 
-from orchestrator.generators.website_generator import WebsiteGenerator
+from orchestrator.design_system import DesignSystem
+from orchestrator.generators.website_generator import WebsiteConfig, WebsiteGenerator
 
 
 def _component(section: str, three_version: str) -> str:
@@ -49,25 +49,10 @@ def _build(tmp_path: Path, *, with_images: bool) -> str:
         (img_dir / "og-image.webp").write_bytes(b"RIFF....WEBP")
         (img_dir / "apple-touch-icon.webp").write_bytes(b"RIFF....WEBP")
 
-    design_system = SimpleNamespace(
-        colors=SimpleNamespace(
-            primary="#818cf8",
-            accent="#6366f1",
-            surface="#0b0d1a",
-            surface_alt="#111827",
-            text_primary="#f1f5f9",
-            text_secondary="#94a3b8",
-        ),
-        font_heading="Inter",
-        font_body="Inter",
-        spacing=SimpleNamespace(unit="8px"),
-        shadow=SimpleNamespace(sm="0 1px 2px", md="0 4px 8px", lg="0 8px 24px"),
-    )
-    config = SimpleNamespace(
+    design_system = DesignSystem()
+    config = WebsiteConfig(
         framework="html",
         brand_name="Test Clinic",
-        client_name="Test Clinic",
-        page_type="landing",
         description="A clinic.",
         sections=["hero", "about"],
     )

@@ -1,14 +1,28 @@
-# taste-skill upstream source
+# The four design skills that website builds use
+
+George asked for these on 2 January 2027. All copies are unmodified; licence texts are in
+`licenses/` and beside the data. The loader leaves out the YAML front matter.
+
+| Project | Copied | Commit | Licence | Used for |
+|---|---|---|---|---|
+| https://github.com/pbakaus/impeccable | `plugin/skills/impeccable/reference/craft-floor.md` as `impeccable.SKILL.md` | a4c48620 | Apache-2.0 | What to check and refuse, in every frontend task; `refused()` in `generators/website_design.py` checks four of its rules |
+| https://github.com/Leonxlnx/taste-skill | `skills/taste-skill/SKILL.md` as `default.SKILL.md`, `skills/taste-copywriting/SKILL.md` | 033b4aa6 (2.6) | MIT | Layout, wording and finish, in every frontend task |
+| https://github.com/Ilm-Alan/frontend-design | `SKILL.md` as `frontend_design.SKILL.md` | f8966e6c | MIT | The directions to choose from, where the design of a site is decided |
+| https://github.com/nextlevelbuilder/ui-ux-pro-max-skill | `products`, `colors`, `typography` and `ui-reasoning` CSV files, in `design/catalogs/ui_ux_pro_max/` | 06e6878a | MIT | Colours, fonts and cautions of a trade (`design/catalogs/product_design.py`) |
+
+**Not copied:** their scripts, browser checkers and reference files. Those are made for a coding
+agent with a shell. The models here only write text, and no third-party script runs in a build.
+
+# Other taste-skill files
 
 **Repository:** https://github.com/Leonxlnx/taste-skill  
-**Last pushed:** 2026-05-26T19:31:39Z  
+**Last pushed:** 2026-05-26T19:31:39Z (the files below, except `default.SKILL.md`)  
 **License:** MIT — Copyright (c) 2026 Leonxlnx  
 
 ## Files vendored
 
 | Local filename | Upstream path |
 |---|---|
-| `default.SKILL.md` | `skills/taste-skill/SKILL.md` |
 | `redesign.SKILL.md` | `skills/redesign-skill/SKILL.md` |
 | `soft.SKILL.md` | `skills/soft-skill/SKILL.md` |
 | `minimalist.SKILL.md` | `skills/minimalist-skill/SKILL.md` |
@@ -33,7 +47,7 @@
 **Version vendored:** 2.0.0, fetched 2026-11-11, unmodified.
 **License:** MIT, author claude-code-templates. The skill's own workflow text is original to that project.
 **Not vendored:** `references/` (ui-checklist.md, react-patterns.md, NOTICE.md: adapted from Vercel Labs and Addy Osmani MIT material) and `scripts/` (a Node + Playwright browser checker). They add about 22 KB per frontend task, and this model only writes code, so it cannot run the checker. `taste_skill_service.py` prefixes the injected text with a note saying so.
-**Refresh:** `scripts/refresh_taste_skills.py` does not cover this file; re-fetch it with `gh api -H "Accept: application/vnd.github.raw" repos/davila7/claude-code-templates/contents/<path above>`.
+**Refresh:** re-fetch it with `gh api -H "Accept: application/vnd.github.raw" repos/davila7/claude-code-templates/contents/<path above>`.
 
 ## awwwards-mcp (not vendored, run at build time)
 
@@ -41,8 +55,4 @@
 
 ## To refresh
 
-```bash
-python scripts/refresh_taste_skills.py
-```
-
-Or manually re-run the gh api commands in Phase 0 of the integration plan.
+Copy the files again from the paths above, keep them unmodified, and update the commits.

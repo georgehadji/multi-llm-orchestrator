@@ -8,6 +8,7 @@ delegates prefix assembly to TasteSkillInjector.
 from __future__ import annotations
 
 import logging
+import re
 
 from orchestrator.models import DesignVariant, Task
 
@@ -49,13 +50,21 @@ _ANIMATION_REVIEW_CUES = frozenset(
 )
 
 
-# The upstream skill points at reference files and a browser script that are not
-# bundled, and it tells an agent with tools to run commands. This model only writes code.
-_SENIOR_FRONTEND_NOTE = (
-    "Note: the references/ files and scripts/ named below are not available here. "
-    "Apply the rules inline. You only write the code; do not claim you ran a browser, "
-    "a build or a checker. Reuse the tokens and components given in the task."
+# The upstream skills point at reference files and scripts that are not bundled, and they tell
+# an agent with tools to run commands. This model only writes code. They also disagree in
+# places, so the note says what wins.
+_NOTE = (
+    "The design skills below guide how the result looks and reads. What the task says comes "
+    "first: its facts, its files, what it may load, and the colours, fonts and design it gives. "
+    "If the task asks for one file or section, write only that. Where skills disagree, "
+    "impeccable wins. The references/ files, commands and scripts they name are not available "
+    "here. Apply the rules inline. You only write the answer; do not claim you ran a browser, a "
+    "build or a checker. DESIGN_VARIANCE (layout), MOTION_INTENSITY and VISUAL_DENSITY go from "
+    "1, little, to 10, much."
 )
+
+# The file with a site's colours and fonts is where its one direction is chosen.
+_STYLE_FILE = re.compile(r"(?:\.css|(?:^|/)tailwind\.config\.\w+)$")
 
 
 def _infer_variant_from_prompt(prompt: str) -> DesignVariant | None:
@@ -141,12 +150,15 @@ class TasteSkillService:
         prefix = self._injector.get_prefix(variant, dials)
 
         # senior-frontend: states, semantics, keyboard and phone-width rules apply to every UI.
-        senior = self._injector.get_skill_content("senior_frontend")
-        if senior:
-            prefix = (
-                f"{prefix}\n\n<senior_frontend>\n{_SENIOR_FRONTEND_NOTE}\n\n{senior}\n"
-                "</senior_frontend>"
-            )
+        skills = ["taste_copywriting", "impeccable", "senior_frontend"]
+        if _STYLE_FILE.search((getattr(task, "target_path", "") or "").lower()):
+            skills.append("frontend_design")
+        for name in skills:
+            text = self._injector.get_skill_content(name)
+            if text:
+                prefix = f"{prefix}\n\n<{name}>\n{text}\n</{name}>"
+        if prefix:
+            prefix = f"{_NOTE}\n\n{prefix}"
 
         # ── Auto-inject animation skills based on motion intensity ──
         if dials.motion_intensity >= 4:

@@ -29,6 +29,7 @@ __all__ = [
     "hue_distance",
     "hue_of",
     "palette_to_css",
+    "readable_on",
 ]
 
 SCHEMES = {
@@ -90,7 +91,7 @@ def _with_lightness(value: str, lightness: float) -> str:
     return _hex(colorsys.hls_to_rgb(h, max(0.0, min(1.0, lightness)), s))
 
 
-def _darken_until(value: str, background: str, target: float) -> str:
+def readable_on(value: str, background: str, target: float) -> str:
     """Walk lightness toward whichever pole gains contrast, until target is met."""
     h, lightness, s = colorsys.rgb_to_hls(*_parse(value))
     bg_light = _relative_luminance(_parse(background)) > 0.5
@@ -124,8 +125,8 @@ def derive_palette(accent: str, scheme: str = "analogous") -> dict[str, str]:
     line = _hex(colorsys.hls_to_rgb(h, 0.90, min(s, 0.15)))
 
     # Text: start from a very dark tint of the hue, then force it to AAA.
-    ink = _darken_until(_hex(colorsys.hls_to_rgb(h, 0.14, min(s, 0.35))), paper, 7.0)
-    ink_soft = _darken_until(_hex(colorsys.hls_to_rgb(h, 0.40, min(s, 0.25))), paper, 4.5)
+    ink = readable_on(_hex(colorsys.hls_to_rgb(h, 0.14, min(s, 0.35))), paper, 7.0)
+    ink_soft = readable_on(_hex(colorsys.hls_to_rgb(h, 0.40, min(s, 0.25))), paper, 4.5)
 
     # Button label: whichever pole reads on the accent as given.
     accent_ink = (
@@ -135,10 +136,10 @@ def derive_palette(accent: str, scheme: str = "analogous") -> dict[str, str]:
     )
     if contrast_ratio(accent_ink, accent) < 4.5:
         # The brand colour itself cannot carry a label; darken a copy for buttons.
-        accent = _darken_until(accent, accent_ink, 4.5)
+        accent = readable_on(accent, accent_ink, 4.5)
 
     # Links must read on the page even when the brand colour is pale.
-    link = _darken_until(accent, paper, 4.5)
+    link = readable_on(accent, paper, 4.5)
 
     return {
         "accent": accent,

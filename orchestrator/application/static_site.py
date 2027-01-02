@@ -36,6 +36,8 @@ _PLANNING_RULES = f"""FILE PLAN (required if the project needs code, else ignore
   after the files are written.
 - Keep logic that can be tested, such as prices and filters, in modules that do not touch the
   page. Put a header and footer that every page shares in one module, such as "js/layout.js".
+- One stylesheet, "css/styles.css", sets the colours, fonts and shared parts of every page. Its
+  author chooses the look, so a prompt names colours or fonts only if the project does.
 - Plan every file that another file uses, pictures included. Plan at most eight pictures, and
   let several products share one.
 - "dependencies" must list the tasks that write the files which this task's file uses. Styles,

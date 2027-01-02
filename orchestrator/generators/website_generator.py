@@ -70,6 +70,8 @@ from .html_sections import (
     strip_comments,
 )
 from .site_facts import DEFAULT_SECTIONS, FACTS_RULE, invented_facts
+from .web_fonts import save_fonts
+from .website_design import SiteDesign, choose_design, is_open, refused
 
 _COMPONENT_EXTENSIONS = {"react": ".tsx", "svelte": ".svelte", "html": ".html"}
 
@@ -215,6 +217,9 @@ class WebsiteConfig:
     design_reference: str = ""
     # ── Brand tagline from the content brief (set by WebsiteGenerator.generate) ──
     tagline: str = ""
+    # ── The look that all sections share (set by WebsiteGenerator.generate) ──
+    design: SiteDesign = field(default_factory=SiteDesign)
+    font_css: str = ""  # Loads the fonts saved beside the page
     # ── Hero video background ──
     hero_video: bool = False  # Generate an MP4 hero background (image used as poster)
     hero_video_model: str = ""  # OpenRouter video model ID; empty = per-tier auto-select
@@ -1157,6 +1162,23 @@ class WebsiteGenerator:
                     )
                     extraction_data = None
 
+            # A copied site, a theme or given brand colours are a design already.
+            if not config.source_url and not config.atelier_theme and is_open(design_system):
+                logger.info("WebsiteGenerator: choosing the design...")
+                config.design = await choose_design(
+                    self._engine,
+                    self._design_request(client_info, config),
+                    str(getattr(design_system.tone, "value", design_system.tone)),
+                    config.sections,
+                    config.framework,
+                )
+                result.total_cost += config.design.cost_usd
+                config.design.apply(design_system)
+                if config.framework == "html" and self._engine and config.design.heading_font:
+                    config.font_css = await save_fonts(
+                        [config.design.heading_font, config.design.body_font], output_dir
+                    )
+
             # Step 2: Select components
             logger.info("WebsiteGenerator: selecting components...")
             components = await self._registry.select_components(
@@ -1215,21 +1237,27 @@ class WebsiteGenerator:
                                 # Checked in HTML only: in TSX, text and code cannot be told apart.
                                 invented: list[str] = []
                                 broken: list[str] = []
+                                habits: list[str] = []
                                 if ext == ".html":
                                     cleaned = strip_comments(cleaned)
                                     invented = invented_facts(cleaned, known_facts)
                                     broken = needs_server(cleaned)
-                                if (invented or broken) and attempt == 0:
+                                    if config.design.direction:
+                                        habits = refused(cleaned)
+                                faults = invented + broken + habits
+                                if faults and attempt == 0:
                                     logger.info(
-                                        f"  ↻ {section_name}: retrying without {'; '.join(invented + broken)}"
+                                        f"  ↻ {section_name}: retrying without {'; '.join(faults)}"
                                     )
                                     task.prompt += (
                                         "\n\nYour last answer held these things, which nobody "
-                                        "provided or which cannot work on a static site. Write the "
-                                        "section again without them:\n- "
-                                        + "\n- ".join(invented + broken)
+                                        "provided, which cannot work on a static site or which the "
+                                        "design refuses. Write the section again without them:\n- "
+                                        + "\n- ".join(faults)
                                     )
                                     continue
+                                if habits:
+                                    logger.warning(f"  {section_name}: {'; '.join(habits)}")
                                 result.invented_facts += [f"{section_name}: {f}" for f in invented]
                                 result.broken_parts += [f"{section_name}: {b}" for b in broken]
 
@@ -1408,6 +1436,19 @@ class WebsiteGenerator:
                 await close()
 
     @staticmethod
+    def _design_request(client_info, config) -> str:
+        """What the person said about the business, for the choice of a design."""
+        description = client_info.description or config.description
+        parts = [
+            f"{client_info.name or config.brand_name}, {client_info.industry}",
+            f"Kind of page: {config.page_type}",
+            description,
+            f"For: {client_info.target_audience}" if client_info.target_audience else "",
+            *(f"{name}: {value}" for name, value in client_info.preferences.items()),
+        ]
+        return "\n".join(part for part in parts if part)
+
+    @staticmethod
     def _known_facts(client_info, config, extraction_data) -> str:
         """Everything the person gave about the business: what the site may state."""
         parts = [
@@ -1577,6 +1618,19 @@ class WebsiteGenerator:
                 project_brief = "PROJECT BRIEF:\n" + "\n".join(brief_parts) + "\n\n"
                 project_brief += "IMPORTANT: This is NOT a generic SaaS site. Tailor ALL content, tone, and design to this specific brand and industry.\n"
 
+        # ── What the brief holds for this section ──
+        brief_content = self._brief_content(section, content_brief)
+
+        # A library component brings its own look, so it is left out when the site has one.
+        component_reference = f"""COMPONENT REFERENCE:
+Name: {component_name}
+Source: {source_str}
+Category: {category}
+
+DESCRIPTION:
+{desc}"""
+        design = config.design.for_section(section)
+
         # ── SECTION-TYPE GUIDANCE — tells LLM what each section should be ──
         section_guidance = self._get_section_guidance(section, config.page_type)
         is_html = config.framework == "html"
@@ -1627,15 +1681,9 @@ class WebsiteGenerator:
 You are building a premium website section using design system-driven development.
 
 {project_brief}
-{design_system.to_prompt_context()}
+{self._static_site_tokens(design_system, config) if is_html else design_system.to_prompt_context()}
 
-COMPONENT REFERENCE:
-Name: {component_name}
-Source: {source_str}
-Category: {category}
-
-DESCRIPTION:
-{desc}
+{design or component_reference}
 
 SECTION: {section}
 PAGE TYPE: {config.page_type}
@@ -1646,6 +1694,7 @@ PAGE TYPE: {config.page_type}
 CONTENT:
 Headline: {headline}
 CTA: {cta}
+{brief_content}
 
 CONFIGURATION:
 Framework: {config.framework}
@@ -1699,6 +1748,55 @@ RULES:
 OUTPUT: {_output_contract(config.framework)}
 {'Only the HTML content (no ``` fences).' if config.framework == 'html' else 'Export as default export. Include TypeScript types.'}
 """
+
+    @staticmethod
+    def _brief_content(section: str, content_brief) -> str:
+        """The selling points or questions that the brief holds for this section."""
+        name = section.lower()
+        if "faq" in name:
+            lines = [
+                f"{item.get('question', '')} {item.get('answer', '')}"
+                for item in getattr(content_brief, "faqs", None) or []
+                if isinstance(item, dict)
+            ]
+            title = "Questions and answers"
+        elif any(key in name for key in ("hero", "feature", "service", "about")):
+            lines = [str(item) for item in getattr(content_brief, "value_props", None) or []]
+            title = "Selling points (use those that suit this section)"
+        else:
+            return ""
+        return f"{title}:\n- " + "\n- ".join(lines) if lines else ""
+
+    @staticmethod
+    def _css_tokens(design_system: DesignSystem) -> dict[str, str]:
+        """The variables that styles.css of an HTML site defines, and sections use."""
+        colors, kinds = design_system.colors, design_system.font_kinds
+        names = ("primary", "on_primary", "secondary", "accent", "background", "surface")
+        names += ("surface_alt", "text_primary", "text_secondary", "border")
+        return {
+            **{f"--color-{n.replace('_', '-')}": getattr(colors, n) for n in names},
+            "--font-heading": f"'{design_system.font_heading}', {kinds[0]}",
+            "--font-body": f"'{design_system.font_body}', {kinds[1]}",
+            "--spacing-unit": design_system.spacing.unit,
+            "--shadow-sm": design_system.shadow.sm,
+            "--shadow-md": design_system.shadow.md,
+            "--shadow-lg": design_system.shadow.lg,
+        }
+
+    @classmethod
+    def _static_site_tokens(cls, design_system: DesignSystem, config: WebsiteConfig) -> str:
+        """The design system as the variables that the page really has."""
+        tokens = "\n".join(f"{k}: {v}" for k, v in cls._css_tokens(design_system).items())
+        loaded = (
+            "The page loads both fonts itself: add no font link, @import or @font-face.\n"
+            if config.font_css
+            else ""
+        )
+        return (
+            "DESIGN SYSTEM: styles.css of the page defines these CSS variables. Use them by name, "
+            f"such as var(--color-primary), and do not define them again.\n{tokens}\n{loaded}"
+            "Text on --color-primary has the colour --color-on-primary."
+        )
 
     @staticmethod
     def _section_image(section: str, config: WebsiteConfig) -> str | None:
@@ -1781,9 +1879,9 @@ OUTPUT: {_output_contract(config.framework)}
             ),
             "services": (
                 "SERVICES SECTION: List what the company offers. "
-                "Use icon + title + description cards with clear visual hierarchy. "
+                "Show what sets each one apart, with clear visual hierarchy. "
                 "Include prices or packages only if the brief gives them. "
-                "Consider alternating layout, numbered list, or split-panel design."
+                "Consider a priced list, alternating rows, or a split panel."
             ),
             "about": (
                 "ABOUT SECTION: Tell the company story. "
@@ -1810,9 +1908,10 @@ OUTPUT: {_output_contract(config.framework)}
                 "for customers to share their experience, with no quotes, names or ratings."
             ),
             "features": (
-                "FEATURES SECTION: Product/service capabilities with icons. "
-                "Use grid layout with clear icon+title+description pattern. "
-                "Consider bento grid, alternating rows, or numbered stepper."
+                "FEATURES SECTION: Product/service capabilities. "
+                "Give the most important one more room than the rest. "
+                "Consider a large example beside a list, or alternating rows; no row of equal "
+                "icon cards."
             ),
             "pricing": (
                 "PRICING SECTION: The prices that the brief gives, in comparison cards. "
@@ -1827,7 +1926,7 @@ OUTPUT: {_output_contract(config.framework)}
             "cta": (
                 "CTA SECTION: Strong call-to-action before footer. "
                 "Bold headline, supporting text, primary button. "
-                "Consider dramatic background treatment (gradient, geometric, 3D)."
+                "Set it apart with colour or scale."
             ),
             "footer": (
                 "FOOTER SECTION: Site map, social links, copyright, newsletter signup. "
@@ -2527,19 +2626,9 @@ OUTPUT: {_output_contract(config.framework)}
         brand = getattr(config, "brand_name", "") or "Site"
         css_lines = [
             f"/* {brand} — Generated Styles */",
+            *([config.font_css] if config.font_css else []),
             ":root {",
-            f"  --color-primary: {design_system.colors.primary};",
-            f"  --color-accent: {design_system.colors.accent};",
-            f"  --color-surface: {design_system.colors.surface};",
-            f"  --color-surface-alt: {design_system.colors.surface_alt};",
-            f"  --color-text-primary: {design_system.colors.text_primary};",
-            f"  --color-text-secondary: {design_system.colors.text_secondary};",
-            f"  --font-heading: '{design_system.font_heading}', sans-serif;",
-            f"  --font-body: '{design_system.font_body}', sans-serif;",
-            f"  --spacing-unit: {design_system.spacing.unit};",
-            f"  --shadow-sm: {design_system.shadow.sm};",
-            f"  --shadow-md: {design_system.shadow.md};",
-            f"  --shadow-lg: {design_system.shadow.lg};",
+            *(f"  {name}: {value};" for name, value in self._css_tokens(design_system).items()),
             "}",
             "",
             "*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }",
@@ -2547,9 +2636,10 @@ OUTPUT: {_output_contract(config.framework)}
             "body {",
             "  font-family: var(--font-body);",
             "  color: var(--color-text-primary);",
-            "  background: var(--color-surface);",
+            "  background: var(--color-background);",
             "  line-height: 1.6;",
             "}",
+            "h1, h2, h3, h4 { font-family: var(--font-heading); text-wrap: balance; }",
         ]
         css_path.write_text("\n".join(css_lines) + "\n", encoding="utf-8")
 
