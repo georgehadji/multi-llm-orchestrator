@@ -369,7 +369,7 @@ export function createCart(storage) {
         "filter",
         "js/catalog.js",
         [
-            "filterProducts(products, options) returns the products that match every option that is given.",
+            "filterProducts(products, options) returns an array of products.",
             "options.query is looked for in the name, and capitals make no difference.",
             "options.maxPrice keeps the products that cost that much or less.",
             "options.inStock, when true, keeps only the products with stock above 0.",
