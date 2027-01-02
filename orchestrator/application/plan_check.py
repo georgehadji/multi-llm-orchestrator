@@ -15,7 +15,7 @@ from pathlib import PurePosixPath
 from ..crosscutting.paths import cache_root
 from ..models import Task
 from .project_layout import is_test
-from .web_project import missing_pages
+from .web_kinds import WebKind
 
 logger = logging.getLogger("orchestrator.application.plan_check")
 
@@ -46,7 +46,9 @@ def missing_parts(paths: Collection[str], request: str) -> list[str]:
     return missing
 
 
-def plan_gaps(tasks: Mapping[str, Task], request: str = "", web: bool = False) -> list[str]:
+def plan_gaps(
+    tasks: Mapping[str, Task], request: str = "", web: WebKind | None = None
+) -> list[str]:
     """Return why this plan cannot build the project. *request* is set for a file plan."""
     gaps = [
         f"task {tid} depends on {dep}, which is not in the plan"
@@ -55,8 +57,8 @@ def plan_gaps(tasks: Mapping[str, Task], request: str = "", web: bool = False) -
         if isinstance(dep, str) and dep not in tasks
     ]
     paths = [task.target_path for task in tasks.values() if task.target_path]
-    if web:
-        gaps += missing_pages(paths)
+    if web is not None:
+        gaps += web.missing(paths)
     elif request and any(path.endswith(".py") for path in paths):
         gaps += missing_parts(paths, request)
     return gaps

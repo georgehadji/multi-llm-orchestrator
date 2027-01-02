@@ -32,12 +32,13 @@ from typing import Any
 from ..models import RESUMABLE_STATUSES, ProjectState, ProjectStatus, TaskStatus, TaskType
 from ..policy import PolicySet
 from ..resilience import RetryTemplate
-from .project_layout import is_planned, share_layout
-from .web_project import is_next_request
-from .project_runner_deps import ProjectRunnerCallables, ProjectRunState
 from ..unified_events.core import ProjectCompletedEvent, ProjectStartedEvent
+from .project_layout import is_planned, share_layout
+from .project_runner_deps import ProjectRunnerCallables, ProjectRunState
 from .run_events import publish
+from .static_site import StaticSite
 from .unattended_guard import RunContext, UnattendedGuard
+from .web_kinds import web_kind
 
 logger = logging.getLogger("orchestrator")
 
@@ -72,8 +73,9 @@ def _detect_primary_language(description: str) -> str:
         return "julia"
 
     # Its description names Tailwind and layouts too, and it is not written in CSS.
-    if is_next_request(desc_lower):
-        return "typescript"
+    web = web_kind(desc_lower)
+    if web is not None:
+        return "html" if isinstance(web, StaticSite) else "typescript"
 
     # A named Python stack settles it, unless a web language is named as well: an
     # "interactive Python CLI" is not JavaScript. Nor does it settle what a page is
@@ -400,7 +402,7 @@ class ProjectRunner:
                             if (
                                 not getattr(task, "target_language", "")
                                 # Each file of a plan names its own kind.
-                                and not (task.target_path and _primary_lang == "typescript")
+                                and not (task.target_path and web_kind(project_description))
                                 and task.type == TaskType.CODE_GEN
                             ):
                                 task.target_language = _primary_lang
@@ -620,13 +622,13 @@ class ProjectRunner:
         Makes one real API call (decomposition) then stops.
         Returns an ``ExecutionPlan`` that can be printed with ``plan.render()``.
         """
+        from ..models import ROUTING_TABLE, estimate_cost
         from ..operations.dry_run import (
             _DEFAULT_TOKENS,
             _TOKEN_ESTIMATES,
             ExecutionPlan,
             TaskPlan,
         )
-        from ..models import ROUTING_TABLE, estimate_cost
 
         # Surface assumptions (Karpathy pattern)
         try:

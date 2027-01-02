@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from ..domain.project_commands import MIGRATION_SETTINGS
+from ..domain.project_commands import MIGRATION_SETTINGS, PAGE_SCRIPT
 from ..domain.pypi_names import IMPORT_TO_PYPI, requirements_for
 from ..models import Task, TaskType
 
@@ -58,6 +58,8 @@ class LayoutKind:
     writing_rules: str
     """What the author of every file must know."""
     python: bool = True
+    pages_last: bool = False
+    """True when pages use scripts and styles without saying so in an import."""
 
 
 PYTHON = LayoutKind(
@@ -143,6 +145,8 @@ def share_layout(tasks: dict[str, Task], request: str = "") -> bool:
     _chain_same_files(tasks, planned)
     if kind.python:
         _order_entry_and_tests(tasks, planned)
+    elif kind.pages_last:
+        _order_pages(tasks, planned)
     listing = "\n".join(
         f"- {path}: {' '.join(prompt.split())[:160]}"
         for path, prompt in {t.target_path: t.prompt for t in planned.values()}.items()
@@ -156,10 +160,11 @@ def share_layout(tasks: dict[str, Task], request: str = "") -> bool:
 
 def _kind_of(paths: Collection[str], request: str) -> LayoutKind | None:
     """Return which kind of project *paths* make, or None for no file plan."""
-    from .web_project import is_web, web_stack  # needs this module in turn
+    from .web_kinds import kind_of_files  # needs this module in turn
 
-    if is_web(paths):
-        return web_stack(request).layout
+    web = kind_of_files(paths, request)
+    if web is not None:
+        return web.layout
     return PYTHON if any(path.endswith(".py") for path in paths) else None
 
 
@@ -262,6 +267,25 @@ def _order_entry_and_tests(tasks: Mapping[str, Task], planned: Mapping[str, Task
         if is_test(task.target_path) or tid not in code:
             for other in entries or code:
                 _depend(tasks, tid, other)
+
+
+def _order_pages(tasks: Mapping[str, Task], planned: Mapping[str, Task]) -> None:
+    """Write styles and scripts before the pages and the tests that use them."""
+    used = [
+        tid
+        for tid, task in planned.items()
+        if task.target_path.endswith((".css", ".js", ".mjs"))
+        and not is_test(task.target_path)
+        and task.target_path != PAGE_SCRIPT
+    ]
+    for tid, task in planned.items():
+        if task.target_path.endswith(".html") or task.target_path == PAGE_SCRIPT:
+            for other in used:
+                _depend(tasks, tid, other)
+        elif is_test(task.target_path):
+            for other in used:
+                if not planned[other].target_path.endswith(".css"):
+                    _depend(tasks, tid, other)
 
 
 # ── The finished files ────────────────────────────────────────────────────────

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 import re
 import shlex
@@ -19,8 +20,20 @@ from pathlib import Path
 from typing import Any
 
 from ...domain.ports import AppTrial, CommandOutcome, ProjectProbeResult
-from ...domain.project_commands import COMPARE_MIGRATIONS, MIGRATE, MIGRATION_SETTINGS
+from ...domain.project_commands import (
+    COMPARE_MIGRATIONS,
+    MIGRATE,
+    MIGRATION_SETTINGS,
+    TEST_SITE,
+)
 from .docker_sandbox import DockerSandbox, _docker_available
+from .site_check import (
+    BROWSER_DOCKERFILE,
+    PAGES_LIST,
+    PAGES_LIST_NAME,
+    SITE_CHECK,
+    SITE_CHECK_NAME,
+)
 
 logger = logging.getLogger("orchestrator.infrastructure.sandboxes.project_probe")
 
@@ -72,6 +85,12 @@ _RUNTIMES = {
         "/app",
         {"memory": "4g", "copied": "/app", "pids": "2048"},
         timeout_s=600.0,
+    ),
+    "site": _Runtime(
+        BROWSER_DOCKERFILE,
+        "package.json",
+        "/tmp/site",  # nosec B108
+        {"memory": "2g", "pids": "1024", "scratch": {"/dev/shm": "512m"}},  # nosec B108
     ),
 }
 
@@ -225,6 +244,63 @@ class DockerProjectProbe:
                     result.error = text[-3000:]
         return result
 
+    async def try_out_site(
+        self, files: Mapping[str, str], pages: list[str], others: list[str], has_tests: bool
+    ) -> ProjectProbeResult | None:
+        """Open *pages* of a plain website in a browser and run its tests; None without Docker.
+
+        *others* are requested without a browser.
+        """
+        asked = shlex.join([*pages, "--", *others])
+        commands = [f"NODE_PATH=/browser/node_modules node {SITE_CHECK_NAME} {asked}"]
+        if has_tests:
+            commands.append(f"{TEST_SITE} --test-reporter=tap")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            _write(Path(folder), {**files, SITE_CHECK_NAME: SITE_CHECK})
+            # The same image for every website: it holds the browser and nothing of the site.
+            trial = await self.run_commands(Path(folder), "site", "{}", commands)
+        if trial is None:
+            return None
+        if not trial.installed:
+            return ProjectProbeResult(installed=None, error=trial.error)
+        opened = trial.outcomes[0]
+        result = ProjectProbeResult(installed=True, started=opened.code == 0)
+        result.error = "" if result.started else opened.output
+        if has_tests:
+            tests = trial.outcomes[1]
+            result.tests_ok = tests.code == 0
+            result.tests_passed = _count(r"^# pass (\d+)", tests.output)
+            result.tests_failed = _count(r"^# fail (\d+)", tests.output)
+            result.tests_summary = f"{result.tests_passed} passed, {result.tests_failed} failed"
+            result.tests_error = "" if result.tests_ok else tests.output
+        return result
+
+    async def run_page_script(
+        self, files: Mapping[str, str], script: str
+    ) -> tuple[dict[str, str] | None, str]:
+        """Run *script* of a plain website. Return the .html files that it wrote.
+
+        None for the files says that it failed, or that it could not be run: no error then.
+        """
+        if not await asyncio.to_thread(_docker_available):
+            return None, ""
+        image, error = await self._image("site", "{}")
+        if error:
+            logger.warning("The pages could not be made: %s", error)
+            return None, ""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            _write(Path(folder), {**files, PAGES_LIST_NAME: PAGES_LIST})
+            run = (
+                "cp -r /workspace /tmp/site && cd /tmp/site && export HOME=/tmp && "
+                f"node {shlex.quote(script)} 1>&2 && node {PAGES_LIST_NAME}"
+            )
+            code, out, err = await DockerSandbox(image).exec(
+                ["sh", "-c", run], cwd=Path(folder).resolve(), timeout_s=_RUN_TIMEOUT_S
+            )
+        if code != 0:
+            return None, (err or out).strip()[-3000:] or f"exit code {code}"
+        return dict(json.loads(out)), ""
+
     async def try_out_web(
         self, files: Mapping[str, str], pages: list[str], has_tests: bool
     ) -> ProjectProbeResult | None:
@@ -345,7 +421,7 @@ def _errors(log: str) -> str:
 
 
 def _count(pattern: str, text: str) -> int:
-    found = re.findall(pattern, text)
+    found = re.findall(pattern, text, re.M)
     return int(found[-1]) if found else 0
 
 

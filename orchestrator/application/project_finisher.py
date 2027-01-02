@@ -31,18 +31,8 @@ from .project_layout import (
     web_entry,
 )
 from .project_settings import unsafe_settings
-from .web_project import (
-    blame,
-    check_web_files,
-    exports_list,
-    is_web,
-    lost_packages,
-    pages,
-    settings_files,
-    test_files,
-    type_errors,
-    web_stack,
-)
+from .static_site import StaticSite
+from .web_kinds import WebKind, kind_of_files
 
 logger = logging.getLogger("orchestrator.application.project_finisher")
 
@@ -62,6 +52,10 @@ class DeliveryReport:
     unpaid: list[str] = field(default_factory=list)
     """Files that were not written because the budget ran out."""
     budget_usd: float = 0.0
+    web: WebKind | None = None
+    """What kind of web project it is, if it is one."""
+    made: dict[str, str] = field(default_factory=dict)
+    """Pages that the project's own script wrote, path -> content."""
 
     @property
     def ok(self) -> bool:
@@ -70,7 +64,11 @@ class DeliveryReport:
 
     def lines(self) -> list[str]:
         """Return the report as text, one finding per line."""
-        if self.probe is None and self.problems:
+        whole = self.probe is not None or not self.problems
+        own = self.web.verdict(self.probe, whole) if self.web is not None else []
+        if own:
+            tried = own
+        elif self.probe is None and self.problems:
             tried = ["Not installed, started or tested: files are missing or do not fit together."]
         elif self.probe is None:
             tried = ["Not installed, started or tested: that needs Docker."]
@@ -120,6 +118,7 @@ class ProjectFinisher:
         self._execute_task = execute_task
         self._budget = budget
         self._probe = probe
+        self._made: dict[str, str] = {}
 
     async def finish(self, state: ProjectState) -> DeliveryReport:
         """Repair *state*'s results in place where needed; return what is left."""
@@ -156,6 +155,8 @@ class ProjectFinisher:
             problems=[*map(str, problems), *absent],
             probe=probe,
             entry=web_entry(files),
+            web=_web(state, files),
+            made=self._made,
             unpaid=[
                 task.target_path
                 for tid, task in _writers(state).items()
@@ -168,44 +169,26 @@ class ProjectFinisher:
 
     async def _look(self, state: ProjectState) -> tuple[list[Problem], ProjectProbeResult | None]:
         files = project_files(state)
-        if is_web(files):
-            return await self._try_web(state, files)
-        problems, probe = await self._try(state, files)
-        return [*problems, *unsafe_settings(files)], probe
-
-    async def _try_web(
-        self, state: ProjectState, files: dict[str, str]
-    ) -> tuple[list[Problem], ProjectProbeResult | None]:
-        stack = web_stack(state.project_description)
-        problems = check_web_files(files, _writers(state), stack)
+        web = _web(state, files)
+        if web is None:
+            problems, probe = await self._try(state, files)
+            return [*problems, *unsafe_settings(files)], probe
+        problems = web.check(files, _writers(state))
+        self._made = {}
         if problems or self._probe is None:
             return problems, None
-        whole = {**settings_files(files, stack), **files}
         try:
-            probe = await self._probe.try_out_web(whole, pages(files), bool(test_files(files)))
+            if not isinstance(web, StaticSite):
+                return await web.try_out(self._probe, files)
+            made, problems = await web.make_pages(self._probe, files)
+            whole = {**files, **made}
+            if made:
+                problems += web.check(whole, _writers(state))
+            self._made = made
+            return (problems, None) if problems else await web.try_out(self._probe, whole, made)
         except Exception as exc:
             logger.warning("The project could not be tried out: %s", exc)
             return [], None
-        if probe is None or probe.installed is None:
-            return [], probe
-        said = ""
-        if not probe.installed:
-            wrong = lost_packages(probe.error, files)
-            if wrong:
-                return wrong, probe
-            said = "the packages cannot be installed"
-        elif probe.built is False:
-            wrong = type_errors(probe.error, files)
-            if wrong:
-                return wrong, probe
-            said = "the project does not build"
-        elif probe.started is False:
-            said = "the server does not show every page"
-        elif probe.tests_ok is False:
-            said = f"tests fail ({probe.tests_summary})"
-        if not said:
-            return [], probe
-        return [Problem(blame(probe.error, files), f"{said}:\n{probe.error}")], probe
 
     async def _try(
         self, state: ProjectState, files: dict[str, str]
@@ -257,7 +240,7 @@ class ProjectFinisher:
         for path, users in importers.items():
             # Only an import can misname its file; a tool's settings file has one name.
             unsure = (
-                path.endswith((".py", ".ts", ".tsx"))
+                path.endswith((".py", ".ts", ".tsx", ".js"))
                 and len(users) < 2
                 and path not in wanted_before
             )
@@ -311,7 +294,7 @@ class ProjectFinisher:
             task.revision_context = (
                 f"The file {path} is written, but the project does not work with it:\n- "
                 + "\n- ".join(messages)
-                + f"\n\nWhat the project's files define:\n{_contents(files)}\n\n"
+                + f"\n\nWhat the project's files define:\n{_contents(state, files)}\n\n"
                 f"The file as it is now:\n```\n{files.get(path, '')}```\n\n"
                 "Return the whole corrected file. Change only what these problems need."
             )
@@ -327,10 +310,15 @@ class ProjectFinisher:
         return repaired
 
 
+def _web(state: ProjectState, files: dict[str, str]) -> WebKind | None:
+    return kind_of_files(files, state.project_description)
+
+
 def _static_problems(state: ProjectState, files: dict[str, str]) -> list[Problem]:
     """Return what can be seen without running anything."""
-    if is_web(files):
-        return check_web_files(files, _writers(state), web_stack(state.project_description))
+    web = _web(state, files)
+    if web is not None:
+        return web.check(files, _writers(state))
     return [*check_files(files, _writers(state)), *unsafe_settings(files)]
 
 
@@ -363,10 +351,11 @@ def _not_on_pypi(log: str, files: dict[str, str]) -> list[Problem]:
     ]
 
 
-def _contents(files: dict[str, str]) -> str:
+def _contents(state: ProjectState, files: dict[str, str]) -> str:
     """List the public names of each Python file."""
-    if is_web(files):
-        return exports_list(files)
+    web = _web(state, files)
+    if web is not None:
+        return web.exports(files)
     lines = []
     for path, text in files.items():
         if path.endswith(".py") and text.strip():

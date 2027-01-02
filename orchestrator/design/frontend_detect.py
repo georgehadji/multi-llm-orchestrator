@@ -62,7 +62,7 @@ def is_web_frontend_task(prompt: str, target_path: str = "") -> bool:
 
     # A file that shows nothing has no design, whatever its prompt is about.
     name = path_lower.rsplit("/", 1)[-1]
-    if name.endswith((".json", ".d.ts")) or ".test." in name or ".spec." in name:
+    if name.endswith((".json", ".svg", ".d.ts")) or ".test." in name or ".spec." in name:
         return False
     if name.endswith(".ts") and not name.startswith("tailwind.config"):
         return False
