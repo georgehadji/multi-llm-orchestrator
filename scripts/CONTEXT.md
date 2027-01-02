@@ -11,6 +11,7 @@
 | `check_silent_failure.py`, `check_shell_injection.py`, `check_subprocess_cleanup.py` | Defect-class scans |
 | `check_duplicate_pairs.py`, `find_duplicates.py`, `reachability_census.py` | Duplicates and dead code |
 | `audit_openrouter_models.py`, `fetch_openrouter_models.py` | Model id liveness |
+| `compare_scorers.py` | Compares models as scorer and reviewer on code with known faults (paid calls) |
 
 ## Ops helpers
 `git/` (commit and push helpers), `setup/` (scaffold generators), `utils/`, `batch/`, and many `*.bat` launchers (dashboard, server).

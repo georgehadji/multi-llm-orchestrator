@@ -12,6 +12,8 @@ openrouter_models.json, read 2027-01-02. A test compares the two.
 
 from __future__ import annotations
 
+from typing import Any
+
 REASONING_ROOM_TOKENS = 8192
 # The time critique_cycle already gives its reasoning models.
 REASONING_MIN_TIMEOUT_SECONDS = 240
@@ -40,6 +42,7 @@ THINKS_BY_DEFAULT: frozenset[str] = frozenset(
         "meta/muse-spark-1.1",
         "minimax/minimax-m2.5",
         "minimax/minimax-m2.7",
+        "minimax/minimax-m4",
         "moonshotai/kimi-k2.5",
         "moonshotai/kimi-k2.6",
         "moonshotai/kimi-k2.7-code",
@@ -81,9 +84,20 @@ THINKS_BY_DEFAULT: frozenset[str] = frozenset(
 )
 
 
+# Models the catalogue does not mark, that were seen thinking all the same. MiniMax M3
+# spent its whole limit on thinking in 63 of 65 scoring calls (trial build, 2027-01-02).
+SEEN_THINKING: frozenset[str] = frozenset({"minimax/minimax-m3"})
+
+# How hard a model should think, where its own default is a poor fit. MiniMax M4
+# defaults to "max", which took a median of 38 minutes per task:
+# https://artificialanalysis.ai/models/minimax-m4
+REASONING_EFFORT: dict[str, str] = {"minimax/minimax-m4": "low"}
+
+
 def thinks_by_default(model_id: str) -> bool:
     """True when the model thinks before it answers unless told not to."""
-    return model_id.split(":", 1)[0] in THINKS_BY_DEFAULT
+    base_id = model_id.split(":", 1)[0]
+    return base_id in THINKS_BY_DEFAULT or base_id in SEEN_THINKING
 
 
 def with_reasoning_room(model_id: str, max_tokens: int) -> int:
@@ -98,3 +112,11 @@ def with_reasoning_time(model_id: str, timeout: float) -> float:
     if thinks_by_default(model_id):
         return max(timeout, REASONING_MIN_TIMEOUT_SECONDS)
     return timeout
+
+
+def with_reasoning_effort(model_id: str, body: dict[str, Any] | None) -> dict[str, Any]:
+    """Return the extra OpenRouter fields in *body*, plus the effort set for the model."""
+    effort = REASONING_EFFORT.get(model_id.split(":", 1)[0])
+    if effort is None:
+        return dict(body or {})
+    return {"reasoning": {"effort": effort}, **(body or {})}

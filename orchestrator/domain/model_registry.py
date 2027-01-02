@@ -391,6 +391,7 @@ class ModelRegistry:
         "x-ai/grok-4.3",
         "x-ai/grok-4.20-multi-agent",
         "minimax/minimax-m3",
+        "minimax/minimax-m4",
         "deepseek/deepseek-v3.2",
         "qwen/qwen3-235b-a22b-thinking-2507",
         "qwen/qwen3-next-80b-a3b-thinking",

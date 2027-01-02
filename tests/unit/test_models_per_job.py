@@ -13,9 +13,12 @@ from orchestrator.domain import step_models
 from orchestrator.domain.model_registry import ModelRegistry
 from orchestrator.domain.no_train_models import NO_TRAIN_MODEL_IDS
 from orchestrator.domain.reasoning_room import (
+    REASONING_EFFORT,
     REASONING_MIN_TIMEOUT_SECONDS,
     REASONING_ROOM_TOKENS,
+    SEEN_THINKING,
     THINKS_BY_DEFAULT,
+    with_reasoning_effort,
     with_reasoning_room,
 )
 from orchestrator.engine_core.stages.generate import GenerateStage
@@ -96,7 +99,50 @@ def test_room_is_added_only_for_models_that_think():
     assert with_reasoning_room(Model.GPT_4O_MINI.value, 300) == 300
 
 
-async def test_client_sends_the_room(monkeypatch):
+def test_a_model_seen_thinking_gets_room_although_the_catalogue_is_silent():
+    assert with_reasoning_room(Model.MINIMAX_M3.value, 300) == 300 + REASONING_ROOM_TOKENS
+    assert not SEEN_THINKING & THINKS_BY_DEFAULT
+
+
+def test_every_set_effort_is_one_the_model_supports(catalogue):
+    for model_id, effort in REASONING_EFFORT.items():
+        assert effort in catalogue[model_id]["reasoning"]["supported_efforts"], model_id
+
+
+def test_effort_keeps_the_other_request_fields():
+    body = {"provider": {"data_collection": "deny"}}
+    assert with_reasoning_effort(Model.MINIMAX_M4.value, body) == {
+        **body,
+        "reasoning": {"effort": "low"},
+    }
+    assert with_reasoning_effort(Model.GPT_4O_MINI.value, body) == body
+    assert body == {"provider": {"data_collection": "deny"}}
+
+
+async def test_client_sends_the_effort(monkeypatch):
+    create = _raw_create(monkeypatch)
+    client = create.client
+    await client.call(Model.MINIMAX_M4, "score", max_tokens=300, bypass_cache=True)
+    assert create.await_args.kwargs["extra_body"] == {"reasoning": {"effort": "low"}}
+    await client.call(Model.GPT_4O_MINI, "score", max_tokens=300, bypass_cache=True)
+    assert "extra_body" not in create.await_args.kwargs
+
+
+async def test_structured_call_sends_the_effort(monkeypatch):
+    from orchestrator.structured_outputs import TaskDecomposer
+
+    create = AsyncMock()
+    raw = MagicMock()
+    raw.chat.completions.create = create
+    monkeypatch.setattr(TaskDecomposer, "get_client", lambda *_a: raw)
+    await TaskDecomposer(api_client=MagicMock()).decompose(
+        project_description="an API", success_criteria="works", model=Model.MINIMAX_M4.value
+    )
+    assert create.await_args.kwargs["extra_body"] == {"reasoning": {"effort": "low"}}
+
+
+def _raw_create(monkeypatch):
+    """A client whose raw API call is a mock; the client is on ``.client``."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "k")
     client = UnifiedClient()
     create = AsyncMock(
@@ -108,8 +154,13 @@ async def test_client_sends_the_room(monkeypatch):
     raw = MagicMock()
     raw.client.with_options.return_value.chat.completions.create = create
     monkeypatch.setattr(client, "_get_client_for_model", AsyncMock(return_value=raw))
+    create.client = client
+    return create
 
-    await client.call(
+
+async def test_client_sends_the_room(monkeypatch):
+    create = _raw_create(monkeypatch)
+    await create.client.call(
         ROUTING_TABLE[TaskType.EVALUATE][0], "score", max_tokens=300, timeout=60, bypass_cache=True
     )
     assert create.await_args.kwargs["max_tokens"] == 300 + REASONING_ROOM_TOKENS
