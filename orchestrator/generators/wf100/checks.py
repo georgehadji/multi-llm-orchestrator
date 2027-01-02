@@ -1195,7 +1195,8 @@ _OG_REQUIRED = ("og:title", "og:description", "og:image", "og:url", "og:type")
 @implements("D12")
 def _d12_social_cards(ev: SiteEvidence) -> Finding:
     problems = []
-    for page in ev.pages:
+    pages = _content_pages(ev)
+    for page in pages:
         missing = [p for p in _OG_REQUIRED if not _meta(page.markup, p, attr="property")]
         if missing:
             problems.append(f"{page.path}: missing {', '.join(missing)}")
@@ -1206,7 +1207,7 @@ def _d12_social_cards(ev: SiteEvidence) -> Finding:
     return _judge(
         "D12",
         not problems,
-        f"all {len(ev.pages)} pages carry complete Open Graph and Twitter card metadata",
+        f"all {len(pages)} pages carry complete Open Graph and Twitter card metadata",
         f"{len(problems)} social-card {_plural(len(problems), 'gap')}",
         _sample(problems),
     )

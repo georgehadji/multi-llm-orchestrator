@@ -374,6 +374,7 @@ These apply to `website` and `website-batch`.
   With `--site-url`, the site also gets `robots.txt` and `sitemap.xml`.
   Every HTML site also gets a `404.html` that repeats the page's phone and e-mail links.
 - **Images.** Each section writer knows its image, and only images the page uses are bought.
+  With Pillow installed, the preview for shared links is cut from the page's own picture.
 - **Testimonials are not a default section.** Add `testimonials` to the sections when the
   description holds real quotes.
 - **Site address.** Give `--site-url` (`site_url` in a manifest) to get canonical and social

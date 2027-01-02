@@ -206,7 +206,9 @@ class WebsiteQualityValidator:
             f"{sum(1 for t in imgs if not re.search(r'.salt.s*=', t, re.I))} <img> without alt",
         )
         # 3. Exactly one h1.
-        h1s = len(re.findall(r"<h1\b", markup, re.I))
+        not_found = output_dir / "404.html"  # a page of its own, with its own h1
+        extra = not_found.read_text("utf-8", "ignore") if not_found.exists() else ""
+        h1s = len(re.findall(r"<h1\b", markup, re.I)) - len(re.findall(r"<h1\b", extra, re.I))
         criterion(h1s == 1, f"expected exactly one <h1>, found {h1s}")
         # 4. Landmarks rather than a soup of divs.
         criterion(

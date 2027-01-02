@@ -342,3 +342,13 @@ def test_a_button_class_inside_a_longer_name_counts():
     css = ".contact-button{padding:12px;background:blue}"
     assert _run("F2", _ev(link, styles=css)).status is Status.PASS
     assert _run("F2", _ev(link, styles=".contact-text{padding:12px}")).status is Status.FAIL
+
+
+def test_an_error_page_needs_no_social_card():
+    og = "".join(
+        f'<meta property="og:{p}" content="x">'
+        for p in ("title", "description", "image", "url", "type")
+    )
+    home = Page(path="index.html", markup=f'{og}<meta name="twitter:card" content="summary">')
+    lost = Page(path="404.html", markup="<h1>Not found</h1>")
+    assert _run("D12", _ev(pages=[home, lost])).status is Status.PASS
