@@ -9,6 +9,7 @@ Change a fact in its owner and nowhere else. Other code imports it, and other do
 | Model names and prices | `orchestrator/models.py` |
 | Which model does which task, and fallbacks | `orchestrator/config/routing.json`, `orchestrator/config/fallbacks.json` |
 | Models for steps that have no task type (architecture, splitting, enhancing, detecting) | `orchestrator/domain/step_models.py` |
+| The model that answers typed questions (requirement check), and its price | `orchestrator/domain/decision_model.py` |
 | Which models think first, how hard, and the room and time they get | `orchestrator/domain/reasoning_room.py` |
 | Which models have a no-retention endpoint | `orchestrator/domain/no_train_models.py` |
 | Output limit per task type, testing limits | `orchestrator/config/limits.json` |

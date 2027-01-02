@@ -198,6 +198,7 @@ def _result_to_dict(r: TaskResult) -> dict:
         "attempt_history": [_attempt_to_dict(a) for a in r.attempt_history],
         "stop_reason": r.metadata.get("stop_reason", ""),
         "claim_check": r.metadata.get("claim_check"),
+        "requirement_checks": r.metadata.get("requirement_checks"),
     }
 
 
@@ -232,7 +233,11 @@ def _result_from_dict(d: dict) -> TaskResult:
         deterministic_check_passed=d.get("deterministic_check_passed", True),
         degraded_fallback_count=d.get("degraded_fallback_count", 0),
         attempt_history=[_attempt_from_dict(a) for a in d.get("attempt_history", [])],
-        metadata={key: d[key] for key in ("stop_reason", "claim_check") if d.get(key)},
+        metadata={
+            key: d[key]
+            for key in ("stop_reason", "claim_check", "requirement_checks")
+            if d.get(key)
+        },
     )
 
 

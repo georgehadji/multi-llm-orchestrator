@@ -67,6 +67,7 @@ class PipelineContext:
         evaluation_error: Error message when evaluation_failed is True.
         deterministic_check_passed: False when a hard validator rejected the output.
         claim_check: What the claim check found in the output, or None.
+        requirement_checks: What the requirement check said about each attempt, in order.
         before_veto: Score and critique from before that rejection, or None.
     """
 
@@ -102,6 +103,7 @@ class PipelineContext:
     gate_rejected: bool = False
     before_veto: tuple[float, str] | None = None
     claim_check: dict[str, Any] | None = None
+    requirement_checks: list[dict[str, Any]] = field(default_factory=list)
     # Tests-first: the suite written for the task, kept across its attempts, and
     # how this attempt's output did against it (a TestExecutionResult), or None.
     test_spec: Any = None
@@ -174,7 +176,11 @@ class PipelineContext:
             ),
             tests_passed=self.test_run.tests_passed if self.test_run else 0,
             tests_total=self.test_run.tests_run if self.test_run else 0,
-            metadata={"claim_check": self.claim_check} if self.claim_check else {},
+            metadata={
+                name: value
+                for name in ("claim_check", "requirement_checks")
+                if (value := getattr(self, name))
+            },
         )
 
 

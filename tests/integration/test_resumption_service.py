@@ -259,9 +259,19 @@ async def test_a_kept_answer_keeps_its_own_claim_check():
         )
 
     earlier = answer(
-        "earlier", 0.6, stop_reason="budget_exhausted", claim_check={"would_block": False}
+        "earlier",
+        0.6,
+        stop_reason="budget_exhausted",
+        claim_check={"would_block": False},
+        requirement_checks=[{"output": "earlier"}],
     )
-    later = answer("later", 0.3, stop_reason="max_iterations", claim_check={"would_block": True})
+    later = answer(
+        "later",
+        0.3,
+        stop_reason="max_iterations",
+        claim_check={"would_block": True},
+        requirement_checks=[{"output": "later"}],
+    )
     task = Task(id="t1", type=TaskType.CODE_GEN, prompt="write it")
     results: dict = {}
     service = ResumptionService(
@@ -277,4 +287,5 @@ async def test_a_kept_answer_keeps_its_own_claim_check():
     assert results["t1"].metadata == {
         "stop_reason": "max_iterations",
         "claim_check": {"would_block": False},
+        "requirement_checks": [{"output": "earlier"}, {"output": "later"}],
     }

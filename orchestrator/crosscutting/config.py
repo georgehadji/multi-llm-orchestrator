@@ -86,6 +86,9 @@ class FeatureFlags(BaseSettings):
     # ── Objective verifier gates (Router Enhancements Phase 1) ───────────
     # Ask three times per attempt whether the code keeps its claims. Recorded, never acted on.
     claim_check_enabled: bool = False
+    # Ask a small model, per attempt, whether each requirement is met. Recorded, never acted on.
+    # About $0.0001 a file.
+    requirement_check_enabled: bool = True
     use_objective_verifiers: bool = False  # E1: wire Verifier port into cascade + self-consistency
 
     # ── Verbalized Sampling gates (CodeWhale Phase 0) ────────────────────

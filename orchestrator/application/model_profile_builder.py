@@ -12,9 +12,21 @@ layer where it can freely import from both models.py and policy.py.
 from __future__ import annotations
 
 from ..domain.model_registry import resolve_retired
+from ..domain.decision_model import DECISION_MODEL
 from ..domain.no_train_models import NO_TRAIN_MODEL_IDS
 from ..models import COST_TABLE, Model, ROUTING_TABLE, TaskType, get_provider
 from ..policy import ModelProfile
+
+
+def decision_model_profile() -> ModelProfile:
+    """What policies need to know about the decision model, which tasks are never routed to."""
+    return ModelProfile(
+        model=DECISION_MODEL,  # type: ignore[arg-type]  # judged by its ``value`` only
+        provider=DECISION_MODEL.provider,
+        cost_per_1m_input=DECISION_MODEL.usd_per_1m_input,
+        cost_per_1m_output=0.0,
+        compliance_tags=["no_train"],  # every call asks for the endpoint that keeps nothing
+    )
 
 
 def build_default_profiles() -> dict[Model, ModelProfile]:

@@ -224,3 +224,13 @@ def _no_font_download(request, monkeypatch):
         return ""
 
     monkeypatch.setattr("orchestrator.generators.web_fonts._faces", nothing)
+
+
+@pytest.fixture(autouse=True)
+def _no_decision_calls(monkeypatch):
+    """A task run in a test must not send its code to the decision model."""
+
+    async def offline(*_args):
+        raise RuntimeError("no decision model in tests")
+
+    monkeypatch.setattr("orchestrator.infrastructure.decisions.ask", offline)

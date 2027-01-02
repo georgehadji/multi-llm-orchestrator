@@ -593,7 +593,15 @@ class ServiceContainer:
 
         from ..application.policy_guard import PolicyGuard
 
-        policy_guard = PolicyGuard(engine=policy_engine, profiles=profiles)
+        from ..application.model_profile_builder import decision_model_profile
+        from ..domain.decision_model import DECISION_MODEL
+
+        # Beside the profiles and not among them: the selector must not pick this model.
+        policy_guard = PolicyGuard(
+            engine=policy_engine,
+            profiles=profiles,
+            unrouted={DECISION_MODEL: decision_model_profile()},
+        )
         client.enforce_policy = policy_guard.enforce
         client.policy_allows = policy_guard.allows
         client.forbids_training = policy_guard.forbids_training
@@ -951,10 +959,18 @@ class ServiceContainer:
         try:
             from .pipeline_executor import PipelineExecutor as _PipelineExecutor
 
+            requirement_check = None
+            from ..crosscutting.config import flags as _check_flags
+
+            if _check_flags.requirement_check_enabled:
+                from ..application.requirement_check import RequirementCheck
+
+                requirement_check = RequirementCheck(client, budget)
             pipeline_executor = _PipelineExecutor(
                 pipeline=pipeline,
                 selector=selector,
                 client=client,
+                requirement_check=requirement_check,
             )
             logger.debug("PipelineExecutor wired in ServiceContainer")
         except ImportError:

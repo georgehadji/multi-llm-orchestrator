@@ -109,6 +109,14 @@ class ResumptionService:
                             **result.metadata,
                             "claim_check": best.metadata.get("claim_check"),
                         }
+                        # Every attempt's checks count, whichever answer is kept.
+                        checks = [
+                            check
+                            for answer in (earlier, result)
+                            for check in answer.metadata.get("requirement_checks") or []
+                        ]
+                        if checks:
+                            metadata["requirement_checks"] = checks
                         result = _dc.replace(best, metadata=metadata)
                     self._results[task_id] = result
                     # M7: build a new state instead of mutating in place
